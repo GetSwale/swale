@@ -24,16 +24,7 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 from opencode_pipelines.core.runner import CommandRunner
-
-
-def plan_field(key: str, plan: Path) -> str:
-    if not plan.exists():
-        return ""
-    for line in plan.read_text(encoding="utf-8").splitlines():
-        if key in line and ":" in line:
-            _, _, value = line.partition(":")
-            return value.strip().strip("`").strip("*").strip()
-    return ""
+from opencode_pipelines.core.plan import PlanFile, Status
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -62,21 +53,20 @@ def main(runner: CommandRunner | None = None) -> None:
     needs_attention = []
 
     for plan in plans:
-        impl_status = plan_field("Implementation status", plan)
-        val_status = plan_field("Validation status", plan)
-        human_review = plan_field("Requires human review", plan)
+        pf = PlanFile(plan)
+        state = pf.read_state()
 
-        if human_review == "YES":
+        if state.requires_human_review:
             print(f"⛔  Skipping (requires human review): {plan}")
             skipped += 1
             continue
 
-        if val_status == "ALL_PASSED":
+        if state.validation_status == Status.ALL_PASSED:
             print(f"✅  Skipping (already validated): {plan}")
             skipped += 1
             continue
 
-        if impl_status != "COMPLETE":
+        if state.implementation_status != Status.COMPLETE:
             print(f"⏳  Skipping (not yet implemented): {plan}")
             skipped += 1
             continue
@@ -85,9 +75,9 @@ def main(runner: CommandRunner | None = None) -> None:
         ec = runner.run_oc("qa-validator", f"your plan is: {plan}")
         if ec == 0:
             validated += 1
-            val_status_after = plan_field("Validation status", plan)
-            if val_status_after != "ALL_PASSED":
-                needs_attention.append(f"{plan} ({val_status_after or 'UNKNOWN'})")
+            state_after = pf.read_state()
+            if state_after.validation_status != Status.ALL_PASSED:
+                needs_attention.append(f"{plan} ({state_after.validation_status.value if state_after.validation_status else 'UNKNOWN'})")
         else:
             print(f"    ⚠️  Validator failed for {plan}")
             errors += 1

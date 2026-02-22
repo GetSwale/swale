@@ -35,6 +35,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner
+from opencode_pipelines.core.plan import PipelineState, PlanFile, Status, ReviewStatus
 
 
 # ── Path Resolution ───────────────────────────────────────────────────────────
@@ -105,10 +106,9 @@ def validate_plan(plan: Path) -> bool:
 
 def plan_is_complete(plan: Path) -> bool:
     """Return True if the plan is done (ALL_PASSED or requires human review)."""
-    human_review = plan_field("Requires human review", plan)
-    if human_review == "YES":
-        return True
-    return plan_field("Validation status", plan) == "ALL_PASSED"
+    pf = PlanFile(plan)
+    state = pf.read_state()
+    return state.requires_human_review or state.validation_status == Status.ALL_PASSED
 
 
 def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
@@ -337,8 +337,9 @@ def step_review(runner: CommandRunner, php_file: Path, plan: Path, run_dir: Path
     print("  Step 2: Reviewing")
     print("──────────────────────────────────────")
 
-    human_review = plan_field("Requires human review", plan)
-    if human_review == "YES" and start_at != 2:
+    pf = PlanFile(plan)
+    state = pf.read_state()
+    if state.requires_human_review and start_at != 2:
         print("⛔  Plan flagged for human review — stopping")
         sys.exit(1)
 
@@ -484,7 +485,9 @@ def run_pipeline(
         # Strategic re-review
         if _start_at is None or _start_at <= 2:
             step_review(runner, php_file, plan, run_dir, _start_at)
-            if plan_field("Requires human review", plan) == "YES":
+            pf = PlanFile(plan)
+            state = pf.read_state()
+            if state.requires_human_review:
                 print("⛔  Plan flagged for human review — stopping")
                 sys.exit(1)
 
@@ -494,12 +497,12 @@ def run_pipeline(
         while not plan_is_complete(plan) or (_start_at is not None and _start_at >= 3):
             tactical_retry_count += 1
             loop_count += 1
-            set_plan_field("Loop count", str(loop_count), plan)
-            set_plan_field(
-                "Last action",
-                f"orchestrator-script — {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-                plan,
-            )
+
+            pf = PlanFile(plan)
+            state = pf.read_state()
+            state.loop_count = loop_count
+            state.last_action = f"orchestrator-script — {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+            pf.write_state(state)
 
             print("  ────────────────────────────────────")
             print(f"    Tactical Loop {tactical_retry_count} of {max_tactical_retries} (Total Loops: {loop_count})")
@@ -508,14 +511,17 @@ def run_pipeline(
             if tactical_retry_count > max_tactical_retries:
                 print(f"    ⚠️  Max tactical retries ({max_tactical_retries}) reached. Escalating to strategic loop.")
                 loop_count -= 1
-                set_plan_field("Loop count", str(loop_count), plan)
+                state.loop_count = loop_count
+                pf.write_state(state)
                 break
 
             # Step 3
             if _start_at is None or _start_at <= 3:
                 step_implement(runner, plan, run_dir, tactical_retry_count)
                 if not enforce_tests_only_diff(rel_path, plan, runner):
-                    set_plan_field("Requires human review", "YES", plan)
+                    state = pf.read_state()
+                    state.requires_human_review = True
+                    pf.write_state(state)
                     print("⛔  Non-test edits detected. Marked plan for human review.")
                     sys.exit(1)
 
@@ -529,17 +535,6 @@ def run_pipeline(
             # Step 5
             if _start_at is None or _start_at <= 5:
                 step_validate(runner, plan, run_dir, test_ec)
-
-            human_review = plan_field("Requires human review", plan)
-            val_status = plan_field("Validation status", plan)
-
-            if human_review == "YES":
-                print("⛔  Plan flagged for human review — stopping tactical loop")
-                break
-
-            if val_status == "ALL_PASSED":
-                print("✨  Tactical success!")
-                break
 
             _start_at = None  # reset after first use
 

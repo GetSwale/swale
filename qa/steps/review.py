@@ -25,16 +25,7 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 from opencode_pipelines.core.runner import CommandRunner
-
-
-def plan_field(key: str, plan: Path) -> str:
-    if not plan.exists():
-        return ""
-    for line in plan.read_text(encoding="utf-8").splitlines():
-        if key in line and ":" in line:
-            _, _, value = line.partition(":")
-            return value.strip().strip("`").strip("*").strip()
-    return ""
+from opencode_pipelines.core.plan import PlanFile, ReviewStatus
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -64,17 +55,17 @@ def main(runner: CommandRunner | None = None) -> None:
     needs_attention = []
 
     for plan in plans:
-        plan_status = plan_field("Plan status", plan)
-        human_review = plan_field("Requires human review", plan)
+        pf = PlanFile(plan)
+        state = pf.read_state()
         source_file = Path(str(plan).replace(".testing-plan.md", ".php"))
 
-        if human_review == "YES":
+        if state.requires_human_review:
             print(f"⛔  Skipping (requires human review): {plan}")
             needs_attention.append(f"{plan} (human review required)")
             skipped += 1
             continue
 
-        if plan_status in ("REVIEW_COMPLETE", "REVIEW_COMPLETE_AGAIN") and not args.force:
+        if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not args.force:
             print(f"✅  Skipping (already reviewed): {plan}")
             skipped += 1
             continue
