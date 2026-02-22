@@ -17,9 +17,18 @@ from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.cli import parse_pipeline_args, PipelineArgs
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+# Allow tests (and CI) to override the project root via environment variable.
 _env_root = os.environ.get("QA_PROJECT_ROOT")
-PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../..").resolve()
+PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
+
+
+def get_oc_run_path(project_root: Path) -> Path:
+    """Resolve oc-run.sh path, allowing for environment override or fallback."""
+    env_path = os.environ.get("QA_OC_RUN_PATH")
+    if env_path:
+        return Path(env_path).resolve()
+    return project_root / ".opencode/bin/oc-run.sh"
 
 
 PHP_EXCLUDE = {"tests", "Tests", "vendor", "node_modules", ".opencode"}
@@ -57,7 +66,7 @@ def main(runner: CommandRunner | None = None) -> None:
     args = parse_pipeline_args()
 
     if runner is None:
-        runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+        runner = CommandRunner(PROJECT_ROOT, get_oc_run_path(PROJECT_ROOT))
 
     target = (runner.project_root / args.target).resolve()
 

@@ -57,8 +57,13 @@ def parse_pipeline_args() -> PipelineArgs:
         action="store_true",
         help="Force execution even if plan is complete"
     )
+    parser.add_argument(
+        "--print-logs",
+        action="store_true",
+        help="No-op for compatibility with opencode run flags"
+    )
 
-    args = parser.parse_args()
+    args, unknown = parser.parse_known_args()
 
     return PipelineArgs(
         target=args.target,

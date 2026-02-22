@@ -11,6 +11,7 @@ Usage:
 """
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -45,13 +46,19 @@ def main(runner: CommandRunner | None = None) -> None:
 
     # ddev running?
     # Use runner to execute ddev status
-    result = runner.run_captured(
-        ["ddev", "status", "--json-output"]
-    )
-    try:
-        status = json.loads(result.stdout).get("raw", {}).get("status", "")
-    except (json.JSONDecodeError, AttributeError):
-        status = ""
+    # If we are ALREADY inside a ddev container, ddev status might fail or be unavailable.
+    # We check for DDEV_PROJECT environment variable as a proxy for 'running inside ddev'.
+    if os.environ.get("IS_DDEV_PROJECT") == "true" or os.environ.get("DDEV_PROJECT"):
+        ok("Detected execution inside DDEV container.")
+        status = "running"
+    else:
+        result = runner.run_captured(
+            ["ddev", "status", "--json-output"]
+        )
+        try:
+            status = json.loads(result.stdout).get("raw", {}).get("status", "")
+        except (json.JSONDecodeError, AttributeError):
+            status = ""
 
     if status != "running":
         err("ddev project is not running. Start it first (e.g. 'ddev start'), then rerun.")

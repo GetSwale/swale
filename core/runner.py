@@ -1,25 +1,67 @@
 #!/usr/bin/env python3
 """
-oc_run.py
+runner.py
 
 Runs a single opencode CLI command in a Docker container.
 Translates absolute host paths to /workspace-relative paths so the container
 can find files correctly.
 
 Modes:
-  python3 oc_run.py run --agent qa-planner "..."  # standalone or attach
-  python3 oc_run.py __serve__                      # start persistent server
-  python3 oc_run.py __stop__                       # stop persistent server
-  python3 oc_run.py __shell__ [args...]            # debug shell
+  python3 -m opencode_pipelines.core.runner run --agent qa-planner "..."  # standalone or attach
+  python3 -m opencode_pipelines.core.runner __serve__                      # start persistent server
+  python3 -m opencode_pipelines.core.runner __stop__                       # stop persistent server
+  python3 -m opencode_pipelines.core.runner __shell__ [args...]            # debug shell
 """
 
 from dataclasses import dataclass, field
 import os
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Any, Optional
+
+# Constants
+CONTAINER_HOME = "/home/opencode"
+CONTAINER_NAME = "opencode-server"
+SERVER_PORT = os.environ.get("OPENCODE_SERVER_PORT", "4096")
+SERVER_URL = f"http://localhost:{SERVER_PORT}"
+IMAGE = "ghcr.io/anomalyco/opencode"
+
+# Resolve PROJECT_ROOT:
+# Since this file is in .opencode/pipelines/src/opencode_pipelines/core/runner.py
+# The project root is 5 levels up.
+SCRIPT_DIR = Path(__file__).resolve().parent
+_env_root = os.environ.get("QA_PROJECT_ROOT")
+
+if _env_root:
+    PROJECT_ROOT = Path(_env_root).resolve()
+else:
+    # Check for ddev environment
+    if Path("/workspace").exists() and (Path("/workspace") / "web").exists():
+        PROJECT_ROOT = Path("/workspace")
+    elif Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists():
+        PROJECT_ROOT = Path("/var/www/html")
+    else:
+        PROJECT_ROOT = (SCRIPT_DIR / "../../../../../..").resolve()
+
+# We need the HOST project root for volume mounts if we are inside DDEV
+HOST_PROJECT_ROOT = os.environ.get("HOST_PROJECT_ROOT")
+if not HOST_PROJECT_ROOT and os.environ.get("IS_DDEV_PROJECT") == "true":
+    # Try to extract it from .ddev/.ddev-docker-compose-full.yaml if available
+    try:
+        yaml_path = PROJECT_ROOT / ".ddev/.ddev-docker-compose-full.yaml"
+        if yaml_path.exists():
+            content = yaml_path.read_text(encoding="utf-8")
+            m = re.search(r"com\.ddev\.approot:\s*(.+)$", content, re.MULTILINE)
+            if m:
+                HOST_PROJECT_ROOT = m.group(1).strip()
+    except Exception:
+        pass
+
+if not HOST_PROJECT_ROOT:
+    HOST_PROJECT_ROOT = str(PROJECT_ROOT)
 
 
 @dataclass
@@ -36,6 +78,15 @@ class CommandRunner:
         if 'cwd' not in kwargs:
             kwargs['cwd'] = self.project_root
 
+        # Ensure PYTHONPATH is set to include our source
+        env = kwargs.get('env', os.environ).copy()
+        python_path = str(self.project_root / ".opencode/pipelines/src")
+        if "PYTHONPATH" in env:
+            env["PYTHONPATH"] = f"{python_path}:{env['PYTHONPATH']}"
+        else:
+            env["PYTHONPATH"] = python_path
+        kwargs['env'] = env
+
         result = subprocess.run(cmd, **kwargs)
         return result.returncode
 
@@ -43,6 +94,15 @@ class CommandRunner:
         """Run a command relative to project root and return the completed process with output."""
         if 'cwd' not in kwargs:
             kwargs['cwd'] = self.project_root
+
+        # Ensure PYTHONPATH is set to include our source
+        env = kwargs.get('env', os.environ).copy()
+        python_path = str(self.project_root / ".opencode/pipelines/src")
+        if "PYTHONPATH" in env:
+            env["PYTHONPATH"] = f"{python_path}:{env['PYTHONPATH']}"
+        else:
+            env["PYTHONPATH"] = python_path
+        kwargs['env'] = env
 
         if log_file:
             with open(log_file, "a", encoding="utf-8") as fh:
@@ -52,6 +112,7 @@ class CommandRunner:
                     stderr=subprocess.STDOUT,
                     text=True,
                     cwd=kwargs['cwd'],
+                    env=kwargs['env'],
                 ) as proc:
                     output = []
                     if proc.stdout:
@@ -68,16 +129,36 @@ class CommandRunner:
 
     def run_oc(self, agent: str, prompt: str) -> int:
         """Run an opencode agent with a prompt."""
-        return self.run(['bash', str(self.oc_run_path), 'run', '--agent', agent, prompt])
+        # We call the runner module itself to ensure consistency
+        return self.run([sys.executable, '-m', 'opencode_pipelines.core.runner', 'run', '--agent', agent, prompt])
 
     def run_ddev(self, cmd: list[str], log_file: Optional[Path] = None) -> int:
         """Run a ddev command, optionally teeing output to a log file."""
+        # If we are already inside ddev, just run the command
+        if os.environ.get("IS_DDEV_PROJECT") == "true" or (Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists()):
+            python_path = str(self.project_root / ".opencode/pipelines/src")
+            env = os.environ.copy()
+            env["PYTHONPATH"] = f"{python_path}:{env.get('PYTHONPATH', '')}".strip(':')
+
+            # If the command starts with 'exec', we skip 'exec' because we are already in the container
+            actual_cmd = cmd
+            if actual_cmd and actual_cmd[0] == "exec":
+                actual_cmd = actual_cmd[1:]
+
+            if not log_file:
+                return self.run(actual_cmd, env=env)
+            return self.run_captured(actual_cmd, log_file=log_file, env=env).returncode
+
+        # Otherwise, run via ddev exec from host
+        python_path = "/var/www/html/.opencode/pipelines/src"
+        ddev_cmd = ["ddev", "exec", f"PYTHONPATH={python_path}", *cmd]
+
         if not log_file:
-            return self.run(["ddev"] + cmd)
+            return self.run(ddev_cmd)
 
         with open(log_file, "w", encoding="utf-8") as fh:
             with subprocess.Popen(
-                ["ddev"] + cmd,
+                ddev_cmd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -94,11 +175,62 @@ class CommandRunner:
 def translate_args(args: list[str], project_root: Path) -> list[str]:
     """Replace project_root with /workspace in all arguments."""
     root = str(project_root)
+    # Filter out --agent and its value if we are going to pass them explicitly
+    # But for now, just translate paths.
     return [a.replace(root, "/workspace") for a in args]
 
 
+def get_agent_model(agent_name: str, project_root: Path) -> Optional[str]:
+    """
+    Find the agent file and extract the model from frontmatter.
+    """
+    # If agent_name is a path, use it
+    if agent_name.endswith(".md"):
+        agent_file = project_root / agent_name
+    else:
+        agent_file = project_root / f".opencode/agents/{agent_name}.md"
+
+    if not agent_file.exists():
+        # Try fallback if we are in DDEV
+        if project_root == Path("/var/www/html"):
+            agent_file = Path("/var/www/html/.opencode/agents") / f"{agent_name}.md"
+
+    if not agent_file.exists():
+        return None
+
+    try:
+        content = agent_file.read_text(encoding="utf-8")
+        # Simple regex for model in frontmatter
+        m = re.search(r"^model:\s*(.+)$", content, re.MULTILINE)
+        if m:
+            return m.group(1).strip()
+    except Exception:
+        pass
+    return None
+
+
 def common_flags(project_root: Path) -> list[str]:
-    home = os.environ.get("HOME", str(Path.home()))
+    # If we are inside DDEV, we need to find the HOST home directory.
+    # We can try to infer it from PROJECT_ROOT if it contains '/home/'
+    # but that's brittle. Better to check if we are in DDEV and use a specific env var
+    # if provided, or fallback to Path.home().
+
+    is_ddev = os.environ.get("IS_DDEV_PROJECT") == "true"
+
+    if is_ddev:
+        # In DDEV, HOME is usually /home/weiner (the user inside the container)
+        # But we need the HOST home to mount .config/opencode etc.
+        # DDEV doesn't easily provide the host's HOME path inside the container.
+        # However, we know that /var/www/html (inside) is project_root (host)
+        # We can try to use Path.home() and hope it's consistent, or allow override.
+        home = os.environ.get("HOST_HOME") or str(Path.home())
+    else:
+        home = os.environ.get("HOME", str(Path.home()))
+
+    # Inside DDEV, PROJECT_ROOT is usually /var/www/html (inside).
+    # But for docker volume mounts, we need the path as seen by the docker daemon (host path).
+    host_root = Path(HOST_PROJECT_ROOT)
+
     uid_gid = f"{os.getuid()}:{os.getgid()}"
     return [
         "--init",
@@ -107,9 +239,10 @@ def common_flags(project_root: Path) -> list[str]:
         "--env", f"HOME={CONTAINER_HOME}",
         "--env", "OPENCODE_EXPERIMENTAL_LSP_TOOL=true",
         "-w", "/workspace",
-        "-v", f"{project_root}:/workspace:rw",
+        "-v", f"{host_root}:/workspace:rw",
         "-v", f"{home}/.local/share/opencode:{CONTAINER_HOME}/.local/share/opencode:rw",
         "-v", f"{home}/.cache/opencode:{CONTAINER_HOME}/.cache/opencode:rw",
+        "-v", f"{host_root}/.opencode/agents:{CONTAINER_HOME}/.config/opencode/agents:rw",
         "-v", f"{home}/.config/opencode:{CONTAINER_HOME}/.config/opencode:rw",
         "-v", f"{home}/.local/state/opencode:{CONTAINER_HOME}/.local/state/opencode:rw",
     ]
@@ -123,7 +256,37 @@ def server_is_running() -> bool:
     return CONTAINER_NAME in result.stdout.splitlines()
 
 
+def setup_agents(project_root: Path) -> None:
+    """
+    Copy agents from the project to the container's config directory as real files
+    to avoid broken symlink issues inside the container.
+    """
+    agents_dir = project_root / ".opencode/agents"
+    if not agents_dir.exists():
+        return
+
+    # Find the host's config/agents dir. We've mounted this as a volume.
+    # We can use the host_home we resolved or just Path.home() if consistent.
+    home = os.environ.get("HOST_HOME") or str(Path.home())
+    host_agents_config = Path(home) / ".config/opencode/agents"
+
+    # Ensure the directory exists on the host
+    host_agents_config.mkdir(parents=True, exist_ok=True)
+
+    # Copy files as real files (dereference symlinks)
+    for agent_file in agents_dir.glob("*.md"):
+        target = host_agents_config / agent_file.name
+        # Read the content and write it to ensure it's a real file
+        try:
+            target.write_text(agent_file.read_text(encoding="utf-8"), encoding="utf-8")
+        except Exception:
+            pass
+
+
 def cmd_serve(project_root: Path) -> None:
+    # Ensure agents are installed before starting server
+    setup_agents(project_root)
+
     subprocess.run(["docker", "stop", CONTAINER_NAME],
                    capture_output=True)
     subprocess.run(
@@ -172,20 +335,49 @@ def cmd_run(args: list[str], project_root: Path) -> int:
     translated = translate_args(args, project_root)
     is_tty = sys.stdin.isatty()
 
+    # If the user is passing --dir, don't override it.
+    has_dir = "--dir" in translated
+
+    # Ensure agents are "installed" as real files in the container's config dir
+    # to avoid broken symlinks inside the container.
+    setup_agents(project_root)
+
+    # Extract agent name to try and find its model
+    agent_name = None
+    if "--agent" in args:
+        idx = args.index("--agent")
+        if idx + 1 < len(args):
+            agent_name = args[idx + 1]
+
+    model = None
+    if agent_name:
+        model = get_agent_model(agent_name, project_root)
+
+    # If we found a model and --model is NOT already passed, add it to translated
+    if model and "--model" not in translated and "-m" not in translated:
+        translated += ["--model", model]
+
     if server_is_running():
         exec_cmd = ["docker", "exec"]
         if is_tty:
             exec_cmd += ["-it"]
-        exec_cmd += [CONTAINER_NAME, "opencode", *translated, "--dir", "/workspace"]
+        exec_cmd += [CONTAINER_NAME, "opencode", *translated]
+        if not has_dir:
+            exec_cmd += ["--dir", "/workspace"]
         result = subprocess.run(exec_cmd)
     else:
-        result = subprocess.run(
-            ["docker", "run", "--rm",
-             *common_flags(project_root),
-             "--entrypoint", "/usr/local/bin/opencode",
-             IMAGE,
-             *translated],
-        )
+        run_cmd = ["docker", "run", "--rm"]
+        if is_tty:
+            run_cmd += ["-it"]
+        run_cmd += [
+            *common_flags(project_root),
+            "--entrypoint", "/usr/local/bin/opencode",
+            IMAGE,
+            *translated
+        ]
+        if not has_dir:
+            run_cmd += ["--dir", "/workspace"]
+        result = subprocess.run(run_cmd)
     return result.returncode
 
 
@@ -196,6 +388,12 @@ def main() -> None:
         sys.exit(1)
 
     mode = args[0]
+
+    # If the first argument is a path to a PHP file, default to running the QA pipeline
+    if mode.endswith(".php") and Path(mode).exists():
+        from opencode_pipelines.qa.orchestrate_file import main as qa_main
+        qa_main()
+        return
 
     if mode == "__serve__":
         cmd_serve(PROJECT_ROOT)

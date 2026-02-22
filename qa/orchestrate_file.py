@@ -45,7 +45,18 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 # Allow tests (and CI) to override the project root via environment variable.
 # In production this resolves to the actual project root 4 levels above this script.
 _env_root = os.environ.get("QA_PROJECT_ROOT")
-PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../..").resolve()
+
+if _env_root:
+    PROJECT_ROOT = Path(_env_root).resolve()
+else:
+    # Check for ddev environment
+    if Path("/workspace").exists() and (Path("/workspace") / "web").exists():
+        PROJECT_ROOT = Path("/workspace")
+    elif Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists():
+        PROJECT_ROOT = Path("/var/www/html")
+    else:
+        PROJECT_ROOT = (SCRIPT_DIR / "../../../..").resolve()
+
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
@@ -278,6 +289,8 @@ def run_cmd(runner: CommandRunner, cmd: list[str], log_file: Path | None = None)
 
 def run_oc(runner: CommandRunner, agent: str, prompt: str, log_file: Path | None = None) -> int:
     """Run an opencode agent, optionally teeing to a log file."""
+    # Since we are running INSIDE ddev, and oc-run.sh uses docker (available via socket),
+    # we can run oc-run.sh directly.
     if log_file:
         return run_cmd(runner, ["bash", str(runner.oc_run_path), "run", "--agent", agent, prompt], log_file=log_file)
     return runner.run_oc(agent, prompt)
