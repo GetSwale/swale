@@ -17,7 +17,7 @@ from opencode_pipelines.qa.steps import run_tests as m
 
 @pytest.fixture
 def runner(tmp_path):
-    from tests.qa.conftest import FakeRunner
+    from opencode_pipelines.qa.tests.conftest import FakeRunner
     return FakeRunner(tmp_path, tmp_path / "oc-run.sh")
 
 def test_infers_module_root_correctly(runner, tmp_path, monkeypatch):
@@ -70,21 +70,21 @@ def test_writes_exit_code_file(runner, tmp_path, monkeypatch):
     with pytest.raises(SystemExit):
         m.main(runner)
 
-    assert (run_dir / "phpunit.exitcode").exists()
-    assert (run_dir / "phpunit.exitcode").read_text() == "0"
+    assert (run_dir / "tests.exitcode").exists()
+    assert (run_dir / "tests.exitcode").read_text() == "0"
 
 def test_exit_code_file_reflects_failure(runner, tmp_path, monkeypatch):
     module = tmp_path / "web/modules/custom/my_module"
     (module / "tests/src/Unit").mkdir(parents=True)
     run_dir = tmp_path / "run"
 
-    runner.register_ddev_exit(["exec", "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", "web/modules/custom/my_module/tests/src/Unit"], 1)
+    runner.register_ddev_exit(["exec", "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", str(module / "tests/src/Unit")], 1)
     monkeypatch.setattr(sys, "argv", ["run_tests.py", str(module / "src/Foo.php"), str(run_dir)])
 
     with pytest.raises(SystemExit) as excinfo:
         m.main(runner)
     assert excinfo.value.code == 1
-    assert (run_dir / "phpunit.exitcode").read_text() == "1"
+    assert (run_dir / "tests.exitcode").read_text() == "1"
 
 def test_no_unit_dir_skips_unit_tests(runner, tmp_path, monkeypatch):
     module = tmp_path / "web/modules/custom/my_module"

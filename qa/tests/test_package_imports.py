@@ -1,5 +1,4 @@
 # Smoke tests verifying the package structure is correct
-import pytest
 import opencode_pipelines
 import opencode_pipelines.core.runner as runner
 import opencode_pipelines.qa.orchestrate as orch
@@ -9,7 +8,6 @@ import opencode_pipelines.qa.steps.plan as plan
 import opencode_pipelines.qa.steps.review as review
 import opencode_pipelines.qa.steps.implement as implement
 import opencode_pipelines.qa.steps.validate as validate
-import opencode_pipelines.qa.steps.run_tests as run_tests
 
 def test_imports():
     assert opencode_pipelines
@@ -21,7 +19,6 @@ def test_imports():
     assert review.main
     assert implement.main
     assert validate.main
-    assert run_tests.main
 
 
 if __name__ == "__main__":

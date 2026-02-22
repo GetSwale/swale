@@ -23,7 +23,7 @@ from unittest.mock import MagicMock, call, patch
 # ---------------------------------------------------------------------------
 import opencode_pipelines.qa.orchestrate_file as m
 from opencode_pipelines.core.runner import CommandRunner
-from tests.qa.conftest import FakeRunner
+from opencode_pipelines.qa.tests.conftest import FakeRunner
 from opencode_pipelines.core.plan import PipelineState, PlanFile, Status, ReviewStatus
 
 
@@ -359,14 +359,17 @@ class TestRestorePlanFromSnapshot(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         # Wire PROJECT_ROOT so restore finds the right runs dir
         self._orig_root = m.PROJECT_ROOT
+        self._orig_data = m.DATA_ROOT
         m.PROJECT_ROOT = self.tmp
+        m.DATA_ROOT = self.tmp / ".opencode/data/qa"
 
     def tearDown(self):
         m.PROJECT_ROOT = self._orig_root
+        m.DATA_ROOT = self._orig_data
         shutil.rmtree(self.tmp)
 
     def _make_runs_dir(self, rel_noext: str) -> Path:
-        runs = self.tmp / ".opencode/pipelines/qa/data/runs" / rel_noext
+        runs = m.DATA_ROOT / "runs" / rel_noext
         runs.mkdir(parents=True, exist_ok=True)
         return runs
 

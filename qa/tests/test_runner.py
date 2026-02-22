@@ -17,8 +17,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch, call
 
-SRC = Path(__file__).resolve().parents[3] / "bin"
-sys.path.insert(0, str(SRC))
+# SRC = Path(__file__).resolve().parents[3] / "bin"
+# sys.path.insert(0, str(SRC))
 
 from opencode_pipelines.core import runner as m
 

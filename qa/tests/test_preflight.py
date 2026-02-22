@@ -17,7 +17,7 @@ from opencode_pipelines.core.runner import CommandRunner
 
 @pytest.fixture
 def runner(tmp_path):
-    from tests.qa.conftest import FakeRunner
+    from opencode_pipelines.qa.tests.conftest import FakeRunner
     return FakeRunner(tmp_path, tmp_path / "oc-run.sh")
 
 def test_fails_when_docker_missing(runner, monkeypatch):
@@ -34,6 +34,8 @@ def test_fails_when_ddev_missing(runner, monkeypatch):
 
 def test_fails_when_ddev_not_running(runner, monkeypatch):
     monkeypatch.setattr("shutil.which", lambda cmd: "/usr/bin/" + cmd)
+    monkeypatch.delenv("IS_DDEV_PROJECT", raising=False)
+    monkeypatch.delenv("DDEV_PROJECT", raising=False)
     runner.register_capture(["ddev", "status", "--json-output"], stdout='{"raw":{"status":"stopped"}}')
     with pytest.raises(SystemExit) as excinfo:
         m.main(runner)
@@ -41,6 +43,8 @@ def test_fails_when_ddev_not_running(runner, monkeypatch):
 
 def test_fails_on_bad_json(runner, monkeypatch):
     monkeypatch.setattr("shutil.which", lambda cmd: "/usr/bin/" + cmd)
+    monkeypatch.delenv("IS_DDEV_PROJECT", raising=False)
+    monkeypatch.delenv("DDEV_PROJECT", raising=False)
     runner.register_capture(["ddev", "status", "--json-output"], stdout="not json")
     with pytest.raises(SystemExit) as excinfo:
         m.main(runner)
@@ -69,6 +73,8 @@ def test_error_message_mentions_docker(runner, monkeypatch, capsys):
 
 def test_error_message_mentions_ddev_not_running(runner, monkeypatch, capsys):
     monkeypatch.setattr("shutil.which", lambda cmd: "/usr/bin/" + cmd)
+    monkeypatch.delenv("IS_DDEV_PROJECT", raising=False)
+    monkeypatch.delenv("DDEV_PROJECT", raising=False)
     runner.register_capture(["ddev", "status", "--json-output"], stdout='{"raw":{"status":"stopped"}}')
     with pytest.raises(SystemExit):
         m.main(runner)
