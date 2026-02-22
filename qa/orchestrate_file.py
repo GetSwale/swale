@@ -34,6 +34,7 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+from opencode_pipelines.core.runner import CommandRunner
 
 
 # ── Path Resolution ───────────────────────────────────────────────────────────
@@ -160,15 +161,15 @@ def append_activity_log(plan: Path, message: str) -> None:
 
 # ── Git / Diff Helpers ────────────────────────────────────────────────────────
 
-def in_git_repo() -> bool:
+def in_git_repo(runner: CommandRunner) -> bool:
     """Return True if the project root is inside a git repository."""
     if not shutil.which("git"):
         return False
-    result = subprocess.run(
-        ["git", "-C", str(PROJECT_ROOT), "rev-parse", "--is-inside-work-tree"],
+    ec = runner.run(
+        ["git", "rev-parse", "--is-inside-work-tree"],
         capture_output=True,
     )
-    return result.returncode == 0
+    return ec == 0
 
 
 def _module_root_from_rel(rel_path: str) -> str:
@@ -179,26 +180,26 @@ def _module_root_from_rel(rel_path: str) -> str:
     return str(Path(rel_path).parent)
 
 
-def _git_changed_files(scope: str) -> list[str]:
+def _git_changed_files(scope: str, runner: CommandRunner) -> list[str]:
     result = subprocess.run(
-        ["git", "-C", str(PROJECT_ROOT), "ls-files", "--modified", "--others",
+        ["git", "-C", str(runner.project_root), "ls-files", "--modified", "--others",
          "--exclude-standard", scope],
         capture_output=True, text=True,
     )
     return [f for f in result.stdout.splitlines() if f]
 
 
-def enforce_tests_only_diff(rel_path: str, plan: Path) -> bool:
+def enforce_tests_only_diff(rel_path: str, plan: Path, runner: CommandRunner) -> bool:
     """
     Fail if non-test files were modified within the module root.
     Returns True if clean, False if disallowed changes detected.
     """
-    if not in_git_repo():
+    if not in_git_repo(runner):
         print("ℹ️  Not a git repo (or git missing) — skipping diff gate.")
         return True
 
     module_root = _module_root_from_rel(rel_path)
-    changed = _git_changed_files(module_root)
+    changed = _git_changed_files(module_root, runner)
 
     if not changed:
         print(f"ℹ️  No unpermitted file changes detected in module root: {module_root}")
@@ -227,19 +228,19 @@ def enforce_tests_only_diff(rel_path: str, plan: Path) -> bool:
     return True
 
 
-def check_preexisting_diff(rel_path: str) -> None:
+def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
     """
     Warn about uncommitted changes outside the target module root.
     Abort if the target module root itself is dirty.
     """
-    if not in_git_repo():
+    if not in_git_repo(runner):
         return
 
     module_root = _module_root_from_rel(rel_path)
 
     # Check for changes outside the module root
     result = subprocess.run(
-        ["git", "-C", str(PROJECT_ROOT), "ls-files", "--modified", "--others",
+        ["git", "-C", str(runner.project_root), "ls-files", "--modified", "--others",
          "--exclude-standard",
          f":(exclude){module_root}",
          ":(exclude).opencode/pipelines/qa/data"],
@@ -255,7 +256,7 @@ def check_preexisting_diff(rel_path: str) -> None:
         print("  (These changes will be ignored by the Diff Gate but might affect test results.)\n")
 
     # Check for dirty module root — abort if so
-    scoped = _git_changed_files(module_root)
+    scoped = _git_changed_files(module_root, runner)
     if scoped:
         print(f"⛔  CRITICAL ERROR: Target module root ({module_root}) is NOT clean!")
         for f in scoped:
@@ -268,46 +269,46 @@ def check_preexisting_diff(rel_path: str) -> None:
 
 # ── Subprocess Helpers ────────────────────────────────────────────────────────
 
-def run_cmd(cmd: list[str], log_file: Path | None = None, check: bool = False) -> int:
+def run_cmd(runner: CommandRunner, cmd: list[str], log_file: Path | None = None) -> int:
     """
-    Run a command, streaming output to stdout and optionally appending to a log file.
-    Returns the exit code.
+    Run a command using the provided runner, optionally teeing to a log file.
     """
-    log_fh = open(log_file, "a", encoding="utf-8") if log_file else None
-    try:
-        with subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            cwd=PROJECT_ROOT,
-        ) as proc:
-            for line in proc.stdout:
-                print(line, end="")
-                if log_fh:
-                    log_fh.write(line)
-            proc.wait()
-            if check and proc.returncode != 0:
-                sys.exit(proc.returncode)
-            return proc.returncode
-    finally:
-        if log_fh:
-            log_fh.close()
+    if log_file:
+        # We reuse the runner's project_root and cwd logic but with teeing
+        with open(log_file, "a", encoding="utf-8") as fh:
+            with subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                cwd=runner.project_root,
+            ) as proc:
+                if proc.stdout:
+                    for line in proc.stdout:
+                        print(line, end="")
+                        fh.write(line)
+                proc.wait()
+                return proc.returncode
+    return runner.run(cmd)
 
 
-def run_oc(agent: str, prompt: str, log_file: Path | None = None) -> int:
-    return run_cmd(["bash", str(OC_RUN), "run", "--agent", agent, prompt], log_file=log_file)
+def run_oc(runner: CommandRunner, agent: str, prompt: str, log_file: Path | None = None) -> int:
+    """Run an opencode agent, optionally teeing to a log file."""
+    if log_file:
+        return run_cmd(runner, ["bash", str(runner.oc_run_path), "run", "--agent", agent, prompt], log_file=log_file)
+    return runner.run_oc(agent, prompt)
 
 
 # ── Pipeline Steps ────────────────────────────────────────────────────────────
 
-def step_preflight(run_dir: Path) -> None:
+def step_preflight(runner: CommandRunner, run_dir: Path) -> None:
     print("──────────────────────────────────────")
     print("  Step 0: Preflight")
     print("──────────────────────────────────────")
     log = run_dir / "preflight.log.md"
     ec = run_cmd(
-        ["bash", str(SCRIPT_DIR / "steps/qa-preflight.sh")],
+        runner,
+        ["python3", "-m", "opencode_pipelines.qa.steps.preflight"],
         log_file=log,
     )
     if ec != 0:
@@ -316,6 +317,7 @@ def step_preflight(run_dir: Path) -> None:
 
 
 def step_plan(
+    runner: CommandRunner,
     php_file: Path,
     plan: Path,
     run_dir: Path,
@@ -337,7 +339,7 @@ def step_plan(
 
     print("📋  Running planner")
     log = run_dir / "plan.log.md"
-    run_oc("qa-planner", prompt, log_file=log)
+    run_oc(runner, "qa-planner", prompt, log_file=log)
 
     if not validate_plan(plan):
         print("⛔  Invalid plan generated by planner. Aborting.")
@@ -347,7 +349,7 @@ def step_plan(
     print()
 
 
-def step_review(php_file: Path, plan: Path, run_dir: Path, start_at: int | None) -> None:
+def step_review(runner: CommandRunner, php_file: Path, plan: Path, run_dir: Path, start_at: int | None) -> None:
     print("──────────────────────────────────────")
     print("  Step 2: Reviewing")
     print("──────────────────────────────────────")
@@ -358,7 +360,7 @@ def step_review(php_file: Path, plan: Path, run_dir: Path, start_at: int | None)
         sys.exit(1)
 
     log = run_dir / "review.log.md"
-    run_oc("qa-reviewer", f"your file is: {php_file}, plan is: {plan}", log_file=log)
+    run_oc(runner, "qa-reviewer", f"your file is: {php_file}, plan is: {plan}", log_file=log)
 
     if not validate_plan(plan):
         print("⛔  Reviewer corrupted the plan file. Aborting.")
@@ -368,7 +370,7 @@ def step_review(php_file: Path, plan: Path, run_dir: Path, start_at: int | None)
     print()
 
 
-def step_implement(plan: Path, run_dir: Path, tactical_retry: int) -> None:
+def step_implement(runner: CommandRunner, plan: Path, run_dir: Path, tactical_retry: int) -> None:
     print("    Step 3: Implementing/Fixing")
     prompt = f"your plan is: {plan}"
 
@@ -381,7 +383,7 @@ def step_implement(plan: Path, run_dir: Path, tactical_retry: int) -> None:
         prompt += f", fix mode: TRUE, error logs: {test_logs}"
 
     log = run_dir / "implement.log.md"
-    run_oc("qa-implementer", prompt, log_file=log)
+    run_oc(runner, "qa-implementer", prompt, log_file=log)
 
     if not validate_plan(plan):
         print("    ⛔  Implementer corrupted the plan file. Aborting.")
@@ -390,21 +392,20 @@ def step_implement(plan: Path, run_dir: Path, tactical_retry: int) -> None:
     snapshot_plan(plan, run_dir, "implemented")
 
 
-def step_run_tests(php_file: Path, run_dir: Path) -> int:
+def step_run_tests(runner: CommandRunner, php_file: Path, run_dir: Path) -> int:
     print("    Step 4: Running tests")
-    log = run_dir / "tests.log.md"
     ec = run_cmd(
-        ["bash", str(SCRIPT_DIR / "steps/qa-run-tests.sh"), str(php_file), str(run_dir)],
-        log_file=log,
+        runner,
+        ["python3", "-m", "opencode_pipelines.qa.steps.run_tests", str(php_file), str(run_dir)],
     )
-    (run_dir / "tests.exitcode").write_text(str(ec), encoding="utf-8")
     return ec
 
 
-def step_validate(plan: Path, run_dir: Path, test_ec: int) -> None:
+def step_validate(runner: CommandRunner, plan: Path, run_dir: Path, test_ec: int) -> None:
     print("    Step 5: Validating")
     log = run_dir / "validate.log.md"
     run_oc(
+        runner,
         "qa-validator",
         f"your plan is: {plan}, test exit code: {test_ec}, test logs: {run_dir}",
         log_file=log,
@@ -420,6 +421,7 @@ def step_validate(plan: Path, run_dir: Path, test_ec: int) -> None:
 # ── Main Pipeline ─────────────────────────────────────────────────────────────
 
 def run_pipeline(
+    runner: CommandRunner,
     php_file: Path,
     max_strategic_loops: int,
     max_tactical_retries: int,
@@ -447,18 +449,18 @@ def run_pipeline(
     print("════════════════════════════════════════\n")
 
     # ── Pre-run checks ────────────────────────────────────────────────────────
-    check_preexisting_diff(rel_path)
+    check_preexisting_diff(rel_path, runner)
 
     # ── Step 0: Preflight ─────────────────────────────────────────────────────
     if start_at is None or start_at == 0:
-        step_preflight(run_dir)
+        step_preflight(runner, run_dir)
 
     # ── Step 1 + 2 (initial, before the strategic loop) ──────────────────────
     if start_at is None or start_at <= 1:
-        step_plan(php_file, plan, run_dir, rel_noext)
+        step_plan(runner, php_file, plan, run_dir, rel_noext)
 
     if start_at is None or start_at <= 2:
-        step_review(php_file, plan, run_dir, start_at)
+        step_review(runner, php_file, plan, run_dir, start_at)
 
     # ── Strategic + Tactical loops ────────────────────────────────────────────
     loop_count = 0
@@ -494,11 +496,11 @@ def run_pipeline(
                         log_lines.append(line)
                 activity_log = "\n".join(log_lines).strip()
 
-            step_plan(php_file, plan, run_dir, rel_noext, activity_log=activity_log)
+            step_plan(runner, php_file, plan, run_dir, rel_noext, activity_log=activity_log)
 
         # Strategic re-review
         if _start_at is None or _start_at <= 2:
-            step_review(php_file, plan, run_dir, _start_at)
+            step_review(runner, php_file, plan, run_dir, _start_at)
             if plan_field("Requires human review", plan) == "YES":
                 print("⛔  Plan flagged for human review — stopping")
                 sys.exit(1)
@@ -528,22 +530,22 @@ def run_pipeline(
 
             # Step 3
             if _start_at is None or _start_at <= 3:
-                step_implement(plan, run_dir, tactical_retry_count)
-                if not enforce_tests_only_diff(rel_path, plan):
+                step_implement(runner, plan, run_dir, tactical_retry_count)
+                if not enforce_tests_only_diff(rel_path, plan, runner):
                     set_plan_field("Requires human review", "YES", plan)
                     print("⛔  Non-test edits detected. Marked plan for human review.")
                     sys.exit(1)
 
             # Step 4
             if _start_at is None or _start_at <= 4:
-                test_ec = step_run_tests(php_file, run_dir)
+                test_ec = step_run_tests(runner, php_file, run_dir)
             else:
                 ec_file = run_dir / "tests.exitcode"
                 test_ec = int(ec_file.read_text().strip()) if ec_file.exists() else 1
 
             # Step 5
             if _start_at is None or _start_at <= 5:
-                step_validate(plan, run_dir, test_ec)
+                step_validate(runner, plan, run_dir, test_ec)
 
             human_review = plan_field("Requires human review", plan)
             val_status = plan_field("Validation status", plan)
@@ -600,7 +602,10 @@ def main() -> None:
         print(f"Error: '{php_file}' is not a PHP file", file=sys.stderr)
         sys.exit(1)
 
+    runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+
     run_pipeline(
+        runner=runner,
         php_file=php_file,
         max_strategic_loops=args.max_outer_loops,
         max_tactical_retries=args.max_inner_loops,

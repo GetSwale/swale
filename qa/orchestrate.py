@@ -11,9 +11,9 @@ Usage:
 
 import argparse
 import os
-import subprocess
 import sys
 from pathlib import Path
+from opencode_pipelines.core.runner import CommandRunner
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 _env_root = os.environ.get("QA_PROJECT_ROOT")
@@ -35,17 +35,15 @@ def find_php_files(directory: Path) -> list[Path]:
     return results
 
 
-def run_file_pipeline(php_file: Path, max_loops: int) -> int:
-    result = subprocess.run(
+def run_file_pipeline(php_file: Path, max_loops: int, runner: CommandRunner) -> int:
+    return runner.run(
         [
             "python3",
-            str(SCRIPT_DIR / "qa_orchestrate_file.py"),
+            "-m", "opencode_pipelines.qa.orchestrate_file",
             str(php_file),
             "--max-loops", str(max_loops),
-        ],
-        cwd=PROJECT_ROOT,
+        ]
     )
-    return result.returncode
 
 
 def main() -> None:
@@ -56,20 +54,21 @@ def main() -> None:
     parser.add_argument("--max-loops", type=int, default=4)
     args = parser.parse_args()
 
-    target = (PROJECT_ROOT / args.target).resolve()
+    runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+    target = (runner.project_root / args.target).resolve()
 
     if target.is_file():
-        sys.exit(run_file_pipeline(target, args.max_loops))
+        sys.exit(run_file_pipeline(target, args.max_loops, runner))
 
     if target.is_dir():
         # Start persistent opencode server for multi-file runs
-        subprocess.run(["bash", str(OC_RUN), "__serve__"], check=True)
+        runner.run(["bash", str(OC_RUN), "__serve__"])
         server_stopped = False
 
         def stop_server() -> None:
             nonlocal server_stopped
             if not server_stopped:
-                subprocess.run(["bash", str(OC_RUN), "__stop__"])
+                runner.run(["bash", str(OC_RUN), "__stop__"])
                 server_stopped = True
 
         try:
@@ -84,7 +83,7 @@ def main() -> None:
 
             errors = 0
             for php_file in files:
-                ec = run_file_pipeline(php_file, args.max_loops)
+                ec = run_file_pipeline(php_file, args.max_loops, runner)
                 if ec != 0:
                     errors += 1
                     print(f"\n⚠️  Pipeline failed for: {php_file}\n")

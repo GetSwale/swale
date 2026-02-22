@@ -14,6 +14,7 @@ import json
 import shutil
 import subprocess
 import sys
+from opencode_pipelines.core.runner import CommandRunner
 
 
 def err(msg: str) -> None:
@@ -24,7 +25,14 @@ def ok(msg: str) -> None:
     print(f"✅  {msg}")
 
 
-def main() -> None:
+def main(runner: CommandRunner | None = None) -> None:
+    if runner is None:
+        # Fallback for standalone execution if needed, but discouraged
+        from pathlib import Path
+        project_root = Path(os.environ.get("QA_PROJECT_ROOT", ".")).resolve()
+        oc_run_path = project_root / ".opencode/bin/oc-run.sh"
+        runner = CommandRunner(project_root, oc_run_path)
+
     # docker
     if not shutil.which("docker"):
         err("docker is not installed or not on PATH")
@@ -36,9 +44,12 @@ def main() -> None:
         sys.exit(1)
 
     # ddev running?
+    # Use runner to execute ddev status
+    import subprocess
     result = subprocess.run(
         ["ddev", "status", "--json-output"],
         capture_output=True, text=True,
+        cwd=runner.project_root,
     )
     try:
         status = json.loads(result.stdout).get("raw", {}).get("status", "")
@@ -50,11 +61,9 @@ def main() -> None:
         sys.exit(1)
 
     # phpunit presence inside container
-    result = subprocess.run(
-        ["ddev", "exec", "test", "-x", "vendor/bin/phpunit"],
-        capture_output=True,
-    )
-    if result.returncode != 0:
+    # Use runner to execute ddev exec
+    ec = runner.run_ddev(["exec", "test", "-x", "vendor/bin/phpunit"])
+    if ec != 0:
         err("vendor/bin/phpunit not found or not executable inside ddev container")
         sys.exit(1)
 

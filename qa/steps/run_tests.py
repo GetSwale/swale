@@ -24,23 +24,10 @@ import sys
 from pathlib import Path
 
 
-def run_ddev(cmd: list[str], log_file: Path) -> int:
-    """Run a ddev command, tee output to log_file, return exit code."""
-    with open(log_file, "w", encoding="utf-8") as fh:
-        with subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-        ) as proc:
-            for line in proc.stdout:
-                print(line, end="")
-                fh.write(line)
-            proc.wait()
-            return proc.returncode
+from opencode_pipelines.core.runner import CommandRunner
 
 
-def main() -> None:
+def main(runner: CommandRunner | None = None) -> None:
     if len(sys.argv) < 3:
         print(f"Usage: {sys.argv[0]} <absolute/source/file.php> <run-dir>", file=sys.stderr)
         sys.exit(1)
@@ -50,13 +37,17 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
 
     # Infer module root from the source file path
-    cwd = Path(os.environ.get("QA_PROJECT_ROOT", "")).resolve() if os.environ.get("QA_PROJECT_ROOT") else Path.cwd()
+    if runner is None:
+        project_root = Path(os.environ.get("QA_PROJECT_ROOT", "")).resolve() if os.environ.get("QA_PROJECT_ROOT") else Path.cwd()
+        oc_run_path = project_root / ".opencode/bin/oc-run.sh"
+        runner = CommandRunner(project_root, oc_run_path)
+
     module_root = ""
     m = re.search(r"(.*web/modules/custom/[^/]+)/.*", source_file)
     if m:
         absolute_module_root = m.group(1)
         try:
-            module_root = str(Path(absolute_module_root).relative_to(cwd))
+            module_root = str(Path(absolute_module_root).relative_to(runner.project_root))
         except ValueError:
             module_root = absolute_module_root.lstrip("/")
     else:
@@ -75,10 +66,10 @@ def main() -> None:
     print(f"  Module root: {module_root}")
     print("──────────────────────────────────────\n")
 
-    if (cwd / unit_dir).is_dir():
+    if (runner.project_root / unit_dir).is_dir():
         print(f"▶ Unit tests: {unit_dir}")
-        ec = run_ddev(
-            ["ddev", "exec", phpunit, "-c", config, unit_dir],
+        ec = runner.run_ddev(
+            ["exec", phpunit, "-c", config, unit_dir],
             run_dir / "phpunit-unit.log",
         )
         if ec != 0:
@@ -86,12 +77,12 @@ def main() -> None:
     else:
         print(f"ℹ️  No Unit tests directory found at: {unit_dir}")
 
-    if (cwd / kernel_dir).is_dir():
+    if (runner.project_root / kernel_dir).is_dir():
         print(f"\n▶ Kernel tests: {kernel_dir}")
         print("  (with SIMPLETEST_DB + SIMPLETEST_BASE_URL)")
-        ec = run_ddev(
+        ec = runner.run_ddev(
             [
-                "ddev", "exec",
+                "exec",
                 f"SIMPLETEST_DB=mysql://db:db@db/db SIMPLETEST_BASE_URL=http://web "
                 f"{phpunit} -c {config} {kernel_dir}",
             ],

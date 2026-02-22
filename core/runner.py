@@ -13,30 +13,64 @@ Modes:
   python3 oc_run.py __shell__ [args...]            # debug shell
 """
 
+from dataclasses import dataclass, field
 import os
 import subprocess
 import sys
 import time
 from pathlib import Path
-
-SCRIPT_DIR = Path(__file__).resolve().parent
-_env_root = os.environ.get("QA_PROJECT_ROOT")
-PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../..").resolve()
-
-CONTAINER_HOME = "/home/opencode"
-CONTAINER_NAME = "opencode-server"
-SERVER_PORT = os.environ.get("OPENCODE_SERVER_PORT", "4096")
-SERVER_URL = f"http://localhost:{SERVER_PORT}"
-IMAGE = "ghcr.io/anomalyco/opencode"
+from typing import Any, Optional
 
 
-def translate_args(args: list[str]) -> list[str]:
-    """Replace PROJECT_ROOT with /workspace in all arguments."""
-    root = str(PROJECT_ROOT)
+@dataclass
+class CommandRunner:
+    """
+    Abstraction for executing shell commands and interacting with the opencode agent.
+    """
+    project_root: Path
+    oc_run_path: Path
+
+    def run(self, cmd: list[str], **kwargs: Any) -> int:
+        """Run a command relative to project root, return exit code."""
+        # Ensure cwd is set if not provided
+        if 'cwd' not in kwargs:
+            kwargs['cwd'] = self.project_root
+
+        result = subprocess.run(cmd, **kwargs)
+        return result.returncode
+
+    def run_oc(self, agent: str, prompt: str) -> int:
+        """Run an opencode agent with a prompt."""
+        return self.run(['bash', str(self.oc_run_path), 'run', '--agent', agent, prompt])
+
+    def run_ddev(self, cmd: list[str], log_file: Optional[Path] = None) -> int:
+        """Run a ddev command, optionally teeing output to a log file."""
+        if not log_file:
+            return self.run(["ddev"] + cmd)
+
+        with open(log_file, "w", encoding="utf-8") as fh:
+            with subprocess.Popen(
+                ["ddev"] + cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                cwd=self.project_root,
+            ) as proc:
+                if proc.stdout:
+                    for line in proc.stdout:
+                        print(line, end="")
+                        fh.write(line)
+                proc.wait()
+                return proc.returncode
+
+
+def translate_args(args: list[str], project_root: Path) -> list[str]:
+    """Replace project_root with /workspace in all arguments."""
+    root = str(project_root)
     return [a.replace(root, "/workspace") for a in args]
 
 
-def common_flags() -> list[str]:
+def common_flags(project_root: Path) -> list[str]:
     home = os.environ.get("HOME", str(Path.home()))
     uid_gid = f"{os.getuid()}:{os.getgid()}"
     return [
@@ -46,7 +80,7 @@ def common_flags() -> list[str]:
         "--env", f"HOME={CONTAINER_HOME}",
         "--env", "OPENCODE_EXPERIMENTAL_LSP_TOOL=true",
         "-w", "/workspace",
-        "-v", f"{PROJECT_ROOT}:/workspace:rw",
+        "-v", f"{project_root}:/workspace:rw",
         "-v", f"{home}/.local/share/opencode:{CONTAINER_HOME}/.local/share/opencode:rw",
         "-v", f"{home}/.cache/opencode:{CONTAINER_HOME}/.cache/opencode:rw",
         "-v", f"{home}/.config/opencode:{CONTAINER_HOME}/.config/opencode:rw",
@@ -62,13 +96,13 @@ def server_is_running() -> bool:
     return CONTAINER_NAME in result.stdout.splitlines()
 
 
-def cmd_serve() -> None:
+def cmd_serve(project_root: Path) -> None:
     subprocess.run(["docker", "stop", CONTAINER_NAME],
                    capture_output=True)
     subprocess.run(
         ["docker", "run", "-d", "--rm",
          "--name", CONTAINER_NAME,
-         *common_flags(),
+         *common_flags(project_root),
          "--entrypoint", "/usr/local/bin/opencode",
          IMAGE,
          "serve", "--port", SERVER_PORT, "--hostname", "0.0.0.0"],
@@ -97,18 +131,18 @@ def cmd_stop() -> None:
         print("No server running")
 
 
-def cmd_shell(extra_args: list[str]) -> None:
+def cmd_shell(extra_args: list[str], project_root: Path) -> None:
     subprocess.run(
         ["docker", "run", "--rm", "-it",
-         *common_flags(),
+         *common_flags(project_root),
          "--entrypoint", "/bin/sh",
          IMAGE,
          *extra_args],
     )
 
 
-def cmd_run(args: list[str]) -> int:
-    translated = translate_args(args)
+def cmd_run(args: list[str], project_root: Path) -> int:
+    translated = translate_args(args, project_root)
     is_tty = sys.stdin.isatty()
 
     if server_is_running():
@@ -120,7 +154,7 @@ def cmd_run(args: list[str]) -> int:
     else:
         result = subprocess.run(
             ["docker", "run", "--rm",
-             *common_flags(),
+             *common_flags(project_root),
              "--entrypoint", "/usr/local/bin/opencode",
              IMAGE,
              *translated],
@@ -137,13 +171,13 @@ def main() -> None:
     mode = args[0]
 
     if mode == "__serve__":
-        cmd_serve()
+        cmd_serve(PROJECT_ROOT)
     elif mode == "__stop__":
         cmd_stop()
     elif mode == "__shell__":
-        cmd_shell(args[1:])
+        cmd_shell(args[1:], PROJECT_ROOT)
     else:
-        sys.exit(cmd_run(args))
+        sys.exit(cmd_run(args, PROJECT_ROOT))
 
 
 if __name__ == "__main__":

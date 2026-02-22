@@ -22,6 +22,9 @@ PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
+from opencode_pipelines.core.runner import CommandRunner
+
+
 def plan_field(key: str, plan: Path) -> str:
     if not plan.exists():
         return ""
@@ -32,16 +35,14 @@ def plan_field(key: str, plan: Path) -> str:
     return ""
 
 
-def run_oc(agent: str, prompt: str) -> int:
-    result = subprocess.run(["bash", str(OC_RUN), "run", "--agent", agent, prompt])
-    return result.returncode
-
-
-def main() -> None:
+def main(runner: CommandRunner | None = None) -> None:
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")
     args = parser.parse_args()
+
+    if runner is None:
+        runner = CommandRunner(PROJECT_ROOT, OC_RUN)
 
     directory = Path(args.directory)
     if not directory.is_dir():
@@ -75,7 +76,7 @@ def main() -> None:
             continue
 
         print(f"🔨  Implementing: {plan}")
-        ec = run_oc("qa-implementer", f"your plan is: {plan}")
+        ec = runner.run_oc("qa-implementer", f"your plan is: {plan}")
         if ec == 0:
             implemented += 1
         else:
