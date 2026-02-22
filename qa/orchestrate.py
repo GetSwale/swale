@@ -16,10 +16,23 @@ from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.cli import parse_pipeline_args, PipelineArgs
 
+# Resolve PROJECT_ROOT:
+# Since this file is in .opencode/pipelines/src/opencode_pipelines/qa/orchestrate.py
+# The project root is 5 levels up.
 SCRIPT_DIR = Path(__file__).resolve().parent
-# Allow tests (and CI) to override the project root via environment variable.
 _env_root = os.environ.get("QA_PROJECT_ROOT")
-PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()
+
+if _env_root:
+    PROJECT_ROOT = Path(_env_root).resolve()
+else:
+    # Check for ddev environment
+    if Path("/workspace").exists() and (Path("/workspace") / "web").exists():
+        PROJECT_ROOT = Path("/workspace")
+    elif Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists():
+        PROJECT_ROOT = Path("/var/www/html")
+    else:
+        PROJECT_ROOT = (SCRIPT_DIR / "../../../../..").resolve()
+
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 

@@ -1,0 +1,64 @@
+from typing import Any
+from pathlib import Path
+
+class FakeRunner:
+    """
+    Mimics CommandRunner but logs calls and returns pre-defined values.
+    """
+    def __init__(self, project_root: Path | None = None, oc_run_path: Path | None = None):
+        self.calls = []
+        self.return_codes = {}  # cmd_key -> exit_code
+        self.project_root = project_root or Path("/fake/project/root")
+        self.oc_run_path = oc_run_path or self.project_root / ".opencode/bin/oc-run.sh"
+
+    def register_capture(self, cmd: list[str], stdout: str = "", exit_code: int = 0):
+        """Helper to register return values for run_captured."""
+        cmd_key = cmd[0]
+        if cmd_key == "python3" and "-m" in cmd:
+            idx = cmd.index("-m")
+            if len(cmd) > idx + 1:
+                cmd_key = cmd[idx + 1]
+        self.return_codes[cmd_key] = exit_code
+        self.return_codes[f"{cmd_key}:stdout"] = stdout
+
+    def register_ddev_exit(self, cmd: list[str], exit_code: int):
+        """Helper to register return values for run_ddev."""
+        # Simple implementation for now
+        self.return_codes["ddev"] = exit_code
+
+    def run(self, cmd: list[str], **kwargs: Any) -> int:
+        self.calls.append(("run", cmd, kwargs))
+        # Default to 0, or check specific command
+        cmd_key = cmd[0]
+        # For python -m commands, use the module name as key
+        if cmd_key == "python3" and "-m" in cmd:
+            idx = cmd.index("-m")
+            if len(cmd) > idx + 1:
+                cmd_key = cmd[idx + 1]
+
+        return self.return_codes.get(cmd_key, 0)
+
+    def run_oc(self, agent: str, prompt: str) -> int:
+        self.calls.append(("run_oc", agent, prompt))
+        return self.return_codes.get(f"oc:{agent}", 0)
+
+    def run_ddev(self, cmd: list[str], log_file: Path | None = None) -> int:
+        self.calls.append(("run_ddev", cmd, log_file))
+        if log_file:
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            log_file.touch()
+        return self.return_codes.get("ddev", 0)
+
+    def run_captured(self, cmd: list[str], log_file: Path | None = None, **kwargs: Any):
+        import subprocess
+        self.calls.append(("run_captured", cmd, log_file, kwargs))
+        cmd_key = cmd[0]
+        # For python -m commands, use the module name as key
+        if cmd_key == "python3" and "-m" in cmd:
+            idx = cmd.index("-m")
+            if len(cmd) > idx + 1:
+                cmd_key = cmd[idx + 1]
+
+        stdout = self.return_codes.get(f"{cmd_key}:stdout", "")
+        ec = self.return_codes.get(cmd_key, 0)
+        return subprocess.CompletedProcess(cmd, ec, stdout, "")

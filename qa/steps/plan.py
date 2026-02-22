@@ -23,10 +23,10 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 PHP_EXCLUDE = {"tests", "Tests", "vendor", "node_modules", ".opencode"}
 
 
-from opencode_pipelines.core.runner import CommandRunner
+from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args
 
 def emit_plan_for_file(php_file: Path, runner: CommandRunner) -> None:
-    plan_dir = runner.project_root / ".opencode/pipelines/qa/data/test-plans"
+    plan_dir = DATA_ROOT / "test-plans"
     # Mirror bash: strip PROJECT_ROOT prefix; fall back to full path if outside
     try:
         rel = php_file.relative_to(runner.project_root)
@@ -42,7 +42,9 @@ def emit_plan_for_file(php_file: Path, runner: CommandRunner) -> None:
         return
 
     print(f"📋  Planning: {rel_str}")
-    runner.run_oc("qa-planner", f"your file is: {php_file}, plan output path: {plan}")
+    prompt = f"your file is: {php_file}, plan output path: {plan}"
+    translated_prompt = translate_args([prompt], runner.project_root)[0]
+    runner.run_oc("qa-planner", translated_prompt)
 
 
 def find_php_files(directory: Path) -> list[Path]:

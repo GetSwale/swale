@@ -34,16 +34,15 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
-from opencode_pipelines.core.runner import CommandRunner
+from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args
 from opencode_pipelines.core.plan import PipelineState, PlanFile, Status, ReviewStatus
 from opencode_pipelines.core.cli import parse_pipeline_args
 
 
-# ── Path Resolution ───────────────────────────────────────────────────────────
-
+# Resolve PROJECT_ROOT:
+# Since this file is in .opencode/pipelines/src/opencode_pipelines/qa/orchestrate_file.py
+# The project root is 5 levels up.
 SCRIPT_DIR = Path(__file__).resolve().parent
-# Allow tests (and CI) to override the project root via environment variable.
-# In production this resolves to the actual project root 4 levels above this script.
 _env_root = os.environ.get("QA_PROJECT_ROOT")
 
 if _env_root:
@@ -55,7 +54,7 @@ else:
     elif Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists():
         PROJECT_ROOT = Path("/var/www/html")
     else:
-        PROJECT_ROOT = (SCRIPT_DIR / "../../../..").resolve()
+        PROJECT_ROOT = (SCRIPT_DIR / "../../../../..").resolve()
 
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
@@ -135,7 +134,7 @@ def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
     Returns True if restoration succeeded.
     """
     print("🔍  Attempting to restore plan from the most recent valid snapshot...")
-    runs_dir = PROJECT_ROOT / ".opencode/pipelines/qa/data/runs" / rel_noext
+    runs_dir = DATA_ROOT / "runs" / rel_noext
     if not runs_dir.is_dir():
         print("ℹ️  No previous runs found for restoration.")
         return False
@@ -217,7 +216,7 @@ def enforce_tests_only_diff(rel_path: str, plan: Path, runner: CommandRunner) ->
 
     bad = []
     for f in changed:
-        if f.startswith(".opencode/pipelines/qa/data/"):
+        if f.startswith(".opencode/data/qa/"):
             continue
         if f.startswith(".opencode/"):
             continue
@@ -253,7 +252,7 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
         ["git", "ls-files", "--modified", "--others",
          "--exclude-standard",
          f":(exclude){module_root}",
-         ":(exclude).opencode/pipelines/qa/data"]
+         ":(exclude).opencode/data/qa"]
     )
     unrelated = [f for f in result.stdout.splitlines() if f]
     if unrelated:
@@ -291,9 +290,12 @@ def run_oc(runner: CommandRunner, agent: str, prompt: str, log_file: Path | None
     """Run an opencode agent, optionally teeing to a log file."""
     # Since we are running INSIDE ddev, and oc-run.sh uses docker (available via socket),
     # we can run oc-run.sh directly.
+    # Translate all project root paths to /workspace for the agent
+    translated_prompt = translate_args([prompt], runner.project_root)[0]
+
     if log_file:
-        return run_cmd(runner, ["bash", str(runner.oc_run_path), "run", "--agent", agent, prompt], log_file=log_file)
-    return runner.run_oc(agent, prompt)
+        return run_cmd(runner, ["bash", str(runner.oc_run_path), "run", "--agent", agent, translated_prompt], log_file=log_file)
+    return runner.run_oc(agent, translated_prompt)
 
 
 # ── Pipeline Steps ────────────────────────────────────────────────────────────
@@ -429,11 +431,11 @@ def run_pipeline(
     rel_path = str(php_file.relative_to(PROJECT_ROOT))
     rel_noext = rel_path.removesuffix(".php")
 
-    plan_dir = PROJECT_ROOT / ".opencode/pipelines/qa/data/test-plans"
+    plan_dir = DATA_ROOT / "test-plans"
     plan = plan_dir / f"{rel_noext}.testing-plan.md"
 
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
-    run_dir = PROJECT_ROOT / ".opencode/pipelines/qa/data/runs" / rel_noext / ts
+    run_dir = DATA_ROOT / "runs" / rel_noext / ts
 
     plan.parent.mkdir(parents=True, exist_ok=True)
     run_dir.mkdir(parents=True, exist_ok=True)

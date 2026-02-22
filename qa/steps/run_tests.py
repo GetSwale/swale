@@ -2,111 +2,62 @@
 """
 run_tests.py
 
-Runs PHPUnit in a ddev project and writes logs/artifacts for the orchestrator.
-
-It will:
-  - infer the custom module root from a given source file path
-  - run Unit tests (if present)
-  - run Kernel tests (if present) with required SIMPLETEST_* env vars
-  - write:
-      <run-dir>/phpunit-unit.log
-      <run-dir>/phpunit-kernel.log (if kernel tests run)
-      <run-dir>/phpunit.exitcode (overall exit code)
+Runs the full Python unit test suite.
 
 Usage:
-  python3 run_tests.py <absolute/source/file.php> <run-dir>
+  python3 run_tests.py       # all tests
+  python3 run_tests.py -v    # verbose
+
+LIBRARY UPGRADE NOTE: Replace with pytest once available:
+  pip install pytest
+  pytest tests/ -v
+  pytest tests/ -v --cov=src/opencode_pipelines
 """
 
-import os
-import re
-import subprocess
 import sys
+import subprocess
+import unittest
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent
 
-from opencode_pipelines.core.runner import CommandRunner
+# Legacy locations (standalone scripts — imported by current unit tests)
+# (Deprioritised once fully migrated to src layout)
+sys.path.insert(0, str(ROOT / "qa/scripts"))
+sys.path.insert(0, str(ROOT / "qa/scripts/steps"))
+sys.path.insert(0, str((ROOT / "../bin").resolve()))  # oc_run.py
 
+# New package location (Phase 2 — also resolvable via pip install -e .)
+sys.path.insert(0, str(ROOT / "src"))
+# Allow tests to resolve .conftest and other local test modules
+sys.path.insert(0, str(ROOT / "tests"))
 
-def main(runner: CommandRunner | None = None) -> None:
-    if len(sys.argv) < 3:
-        print(f"Usage: {sys.argv[0]} <absolute/source/file.php> <run-dir>", file=sys.stderr)
-        sys.exit(1)
-
-    source_file = sys.argv[1]
-    run_dir = Path(sys.argv[2])
-    run_dir.mkdir(parents=True, exist_ok=True)
-
-    # Infer module root from the source file path
-    if runner is None:
-        project_root = Path(os.environ.get("QA_PROJECT_ROOT", "")).resolve() if os.environ.get("QA_PROJECT_ROOT") else Path.cwd()
-        oc_run_path = project_root / ".opencode/bin/oc-run.sh"
-        runner = CommandRunner(project_root, oc_run_path)
-
-    module_root = ""
-    m = re.search(r"(.*web/modules/custom/[^/]+)/.*", source_file)
-    if m:
-        absolute_module_root = m.group(1)
-        try:
-            module_root = str(Path(absolute_module_root).relative_to(runner.project_root))
-        except ValueError:
-            module_root = absolute_module_root.lstrip("/")
-    else:
-        print(f"⛔  Could not infer module root from: {source_file}", file=sys.stderr)
-        sys.exit(1)
-
-    phpunit = "vendor/bin/phpunit"
-    config = "web/core/phpunit.xml.dist"
-    unit_dir = module_root + "/tests/src/Unit"
-    kernel_dir = module_root + "/tests/src/Kernel"
-
-    overall_exit = 0
-
-    print("──────────────────────────────────────")
-    print("  Running tests via ddev")
-    print(f"  Module root: {module_root}")
-    print("──────────────────────────────────────\n")
-
-    if (runner.project_root / unit_dir).is_dir():
-        print(f"▶ Unit tests: {unit_dir}")
-        ec = runner.run_ddev(
-            ["exec", phpunit, "-c", config, unit_dir],
-            run_dir / "phpunit-unit.log",
-        )
-        if ec != 0:
-            overall_exit = 1
-    else:
-        print(f"ℹ️  No Unit tests directory found at: {unit_dir}")
-
-    if (runner.project_root / kernel_dir).is_dir():
-        print(f"\n▶ Kernel tests: {kernel_dir}")
-        print("  (with SIMPLETEST_DB + SIMPLETEST_BASE_URL)")
-        ec = runner.run_ddev(
-            [
-                "exec",
-                "env",
-                "SIMPLETEST_DB=mysql://db:db@db/db",
-                "SIMPLETEST_BASE_URL=http://web",
-                phpunit,
-                "-c",
-                config,
-                kernel_dir,
-            ],
-            run_dir / "phpunit-kernel.log",
-        )
-        if ec != 0:
-            overall_exit = 1
-    else:
-        print(f"\nℹ️  No Kernel tests directory found at: {kernel_dir}")
-
-    (run_dir / "phpunit.exitcode").write_text(str(overall_exit))
-
-    if overall_exit == 0:
-        print("\n✅  Test run passed.")
-    else:
-        print(f"\n⛔  Test run failed. See logs in: {run_dir}")
-
-    sys.exit(overall_exit)
-
+def run_pytest():
+    # Try running pytest via subprocess to ensure PYTHONPATH is respected
+    env = os.environ.copy()
+    env["PYTHONPATH"] = ":".join(sys.path)
+    try:
+        # Check if pytest is available
+        subprocess.run(["pytest", "--version"], capture_output=True, check=True)
+        print("Running tests with pytest...")
+        result = subprocess.run(["pytest", "tests/", "-v"], env=env)
+        return result.returncode == 0
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
 
 if __name__ == "__main__":
-    main()
+    import os
+
+    # Try pytest first
+    pytest_success = run_pytest()
+    if pytest_success is not None:
+        sys.exit(0 if pytest_success else 1)
+
+    # Fallback to unittest
+    print("pytest not found, falling back to unittest...")
+    loader = unittest.TestLoader()
+    suite = loader.discover(str(ROOT / "tests"), pattern="test_*.py", top_level_dir=str(ROOT))
+    verbosity = 2 if "-v" in sys.argv else 1
+    runner = unittest.TextTestRunner(verbosity=verbosity)
+    result = runner.run(suite)
+    sys.exit(0 if result.wasSuccessful() else 1)

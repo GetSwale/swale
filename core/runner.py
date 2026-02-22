@@ -44,7 +44,7 @@ else:
     elif Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists():
         PROJECT_ROOT = Path("/var/www/html")
     else:
-        PROJECT_ROOT = (SCRIPT_DIR / "../../../../../..").resolve()
+        PROJECT_ROOT = (SCRIPT_DIR / "../../../../..").resolve()
 
 # We need the HOST project root for volume mounts if we are inside DDEV
 HOST_PROJECT_ROOT = os.environ.get("HOST_PROJECT_ROOT")
@@ -62,6 +62,10 @@ if not HOST_PROJECT_ROOT and os.environ.get("IS_DDEV_PROJECT") == "true":
 
 if not HOST_PROJECT_ROOT:
     HOST_PROJECT_ROOT = str(PROJECT_ROOT)
+
+# Centralized Data Root for QA Pipeline
+# This ensures consistency across DDEV/Host boundaries.
+DATA_ROOT = PROJECT_ROOT / ".opencode/data/qa"
 
 
 @dataclass
@@ -184,19 +188,20 @@ def get_agent_model(agent_name: str, project_root: Path) -> Optional[str]:
     """
     Find the agent file and extract the model from frontmatter.
     """
-    # If agent_name is a path, use it
-    if agent_name.endswith(".md"):
-        agent_file = project_root / agent_name
-    else:
-        agent_file = project_root / f".opencode/agents/{agent_name}.md"
+    # Search in opencode_pipelines/*/agents/
+    src_root = project_root / ".opencode/pipelines/src/opencode_pipelines"
+    agent_files = list(src_root.glob(f"*/agents/{agent_name}.md"))
 
-    if not agent_file.exists():
-        # Try fallback if we are in DDEV
-        if project_root == Path("/var/www/html"):
-            agent_file = Path("/var/www/html/.opencode/agents") / f"{agent_name}.md"
+    if not agent_files:
+        # Fallback to legacy path just in case
+        legacy_file = project_root / f".opencode/agents/{agent_name}.md"
+        if legacy_file.exists():
+            agent_files = [legacy_file]
 
-    if not agent_file.exists():
+    if not agent_files:
         return None
+
+    agent_file = agent_files[0]
 
     try:
         content = agent_file.read_text(encoding="utf-8")
@@ -242,7 +247,7 @@ def common_flags(project_root: Path) -> list[str]:
         "-v", f"{host_root}:/workspace:rw",
         "-v", f"{home}/.local/share/opencode:{CONTAINER_HOME}/.local/share/opencode:rw",
         "-v", f"{home}/.cache/opencode:{CONTAINER_HOME}/.cache/opencode:rw",
-        "-v", f"{host_root}/.opencode/agents:{CONTAINER_HOME}/.config/opencode/agents:rw",
+        "-v", f"{host_root}/.opencode/pipelines/src/opencode_pipelines/qa/agents:{CONTAINER_HOME}/.config/opencode/agents:rw",
         "-v", f"{home}/.config/opencode:{CONTAINER_HOME}/.config/opencode:rw",
         "-v", f"{home}/.local/state/opencode:{CONTAINER_HOME}/.local/state/opencode:rw",
     ]
@@ -258,27 +263,38 @@ def server_is_running() -> bool:
 
 def setup_agents(project_root: Path) -> None:
     """
-    Copy agents from the project to the container's config directory as real files
-    to avoid broken symlink issues inside the container.
+    Copy agents from the project to the locations where opencode expects them.
+    1. ~/.config/opencode/agents/ (for the container volume mount)
+    2. .opencode/agents/ (as requested by user)
     """
-    agents_dir = project_root / ".opencode/agents"
-    if not agents_dir.exists():
+    # Find all agents in opencode_pipelines/*/agents/*.md
+    src_root = project_root / ".opencode/pipelines/src/opencode_pipelines"
+    agent_files = list(src_root.glob("*/agents/*.md"))
+
+    if not agent_files:
         return
 
-    # Find the host's config/agents dir. We've mounted this as a volume.
-    # We can use the host_home we resolved or just Path.home() if consistent.
+    # 1. Populate host config for container mount
     home = os.environ.get("HOST_HOME") or str(Path.home())
     host_agents_config = Path(home) / ".config/opencode/agents"
-
-    # Ensure the directory exists on the host
     host_agents_config.mkdir(parents=True, exist_ok=True)
 
-    # Copy files as real files (dereference symlinks)
-    for agent_file in agents_dir.glob("*.md"):
-        target = host_agents_config / agent_file.name
-        # Read the content and write it to ensure it's a real file
+    # 2. Populate legacy path requested by user
+    legacy_agents_dir = project_root / ".opencode/agents"
+    legacy_agents_dir.mkdir(parents=True, exist_ok=True)
+
+    for agent_file in agent_files:
+        content = agent_file.read_text(encoding="utf-8")
+
+        # Write to host config
         try:
-            target.write_text(agent_file.read_text(encoding="utf-8"), encoding="utf-8")
+            (host_agents_config / agent_file.name).write_text(content, encoding="utf-8")
+        except Exception:
+            pass
+
+        # Write to legacy path
+        try:
+            (legacy_agents_dir / agent_file.name).write_text(content, encoding="utf-8")
         except Exception:
             pass
 
@@ -391,7 +407,7 @@ def main() -> None:
 
     # If the first argument is a path to a PHP file, default to running the QA pipeline
     if mode.endswith(".php") and Path(mode).exists():
-        from opencode_pipelines.qa.orchestrate_file import main as qa_main
+        from opencode_pipelines.qa.orchestrate import main as qa_main
         qa_main()
         return
 
