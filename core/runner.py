@@ -39,6 +39,33 @@ class CommandRunner:
         result = subprocess.run(cmd, **kwargs)
         return result.returncode
 
+    def run_captured(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        """Run a command relative to project root and return the completed process with output."""
+        if 'cwd' not in kwargs:
+            kwargs['cwd'] = self.project_root
+
+        if log_file:
+            with open(log_file, "a", encoding="utf-8") as fh:
+                with subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    cwd=kwargs['cwd'],
+                ) as proc:
+                    output = []
+                    if proc.stdout:
+                        for line in proc.stdout:
+                            print(line, end="")
+                            fh.write(line)
+                            output.append(line)
+                    proc.wait()
+                    return subprocess.CompletedProcess(cmd, proc.returncode, "".join(output), "")
+
+        kwargs.setdefault('capture_output', True)
+        kwargs.setdefault('text', True)
+        return subprocess.run(cmd, **kwargs)
+
     def run_oc(self, agent: str, prompt: str) -> int:
         """Run an opencode agent with a prompt."""
         return self.run(['bash', str(self.oc_run_path), 'run', '--agent', agent, prompt])

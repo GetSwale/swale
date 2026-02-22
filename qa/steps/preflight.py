@@ -45,11 +45,8 @@ def main(runner: CommandRunner | None = None) -> None:
 
     # ddev running?
     # Use runner to execute ddev status
-    import subprocess
-    result = subprocess.run(
-        ["ddev", "status", "--json-output"],
-        capture_output=True, text=True,
-        cwd=runner.project_root,
+    result = runner.run_captured(
+        ["ddev", "status", "--json-output"]
     )
     try:
         status = json.loads(result.stdout).get("raw", {}).get("status", "")

@@ -181,10 +181,8 @@ def _module_root_from_rel(rel_path: str) -> str:
 
 
 def _git_changed_files(scope: str, runner: CommandRunner) -> list[str]:
-    result = subprocess.run(
-        ["git", "-C", str(runner.project_root), "ls-files", "--modified", "--others",
-         "--exclude-standard", scope],
-        capture_output=True, text=True,
+    result = runner.run_captured(
+        ["git", "ls-files", "--modified", "--others", "--exclude-standard", scope]
     )
     return [f for f in result.stdout.splitlines() if f]
 
@@ -239,12 +237,11 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
     module_root = _module_root_from_rel(rel_path)
 
     # Check for changes outside the module root
-    result = subprocess.run(
-        ["git", "-C", str(runner.project_root), "ls-files", "--modified", "--others",
+    result = runner.run_captured(
+        ["git", "ls-files", "--modified", "--others",
          "--exclude-standard",
          f":(exclude){module_root}",
-         ":(exclude).opencode/pipelines/qa/data"],
-        capture_output=True, text=True,
+         ":(exclude).opencode/pipelines/qa/data"]
     )
     unrelated = [f for f in result.stdout.splitlines() if f]
     if unrelated:
@@ -274,21 +271,7 @@ def run_cmd(runner: CommandRunner, cmd: list[str], log_file: Path | None = None)
     Run a command using the provided runner, optionally teeing to a log file.
     """
     if log_file:
-        # We reuse the runner's project_root and cwd logic but with teeing
-        with open(log_file, "a", encoding="utf-8") as fh:
-            with subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                cwd=runner.project_root,
-            ) as proc:
-                if proc.stdout:
-                    for line in proc.stdout:
-                        print(line, end="")
-                        fh.write(line)
-                proc.wait()
-                return proc.returncode
+        return runner.run_captured(cmd, log_file=log_file).returncode
     return runner.run(cmd)
 
 
@@ -577,7 +560,7 @@ def run_pipeline(
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
-def main() -> None:
+def main(runner: CommandRunner | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="QA pipeline for a single PHP class file."
     )
@@ -592,17 +575,10 @@ def main() -> None:
                         help="Skip to step N (0–5)")
     args = parser.parse_args()
 
-    php_file = (PROJECT_ROOT / args.file).resolve()
+    if runner is None:
+        runner = CommandRunner(PROJECT_ROOT, OC_RUN)
 
-    if not php_file.exists():
-        print(f"Error: '{php_file}' is not a file", file=sys.stderr)
-        sys.exit(1)
-
-    if php_file.suffix != ".php":
-        print(f"Error: '{php_file}' is not a PHP file", file=sys.stderr)
-        sys.exit(1)
-
-    runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+    php_file = (runner.project_root / args.file).resolve()
 
     run_pipeline(
         runner=runner,

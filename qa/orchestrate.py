@@ -46,7 +46,7 @@ def run_file_pipeline(php_file: Path, max_loops: int, runner: CommandRunner) -> 
     )
 
 
-def main() -> None:
+def main(runner: CommandRunner | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Run QA pipeline for a PHP file or directory."
     )
@@ -54,7 +54,9 @@ def main() -> None:
     parser.add_argument("--max-loops", type=int, default=4)
     args = parser.parse_args()
 
-    runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+    if runner is None:
+        runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+
     target = (runner.project_root / args.target).resolve()
 
     if target.is_file():
@@ -62,13 +64,13 @@ def main() -> None:
 
     if target.is_dir():
         # Start persistent opencode server for multi-file runs
-        runner.run(["bash", str(OC_RUN), "__serve__"])
+        runner.run(["bash", str(runner.oc_run_path), "__serve__"])
         server_stopped = False
 
         def stop_server() -> None:
             nonlocal server_stopped
             if not server_stopped:
-                runner.run(["bash", str(OC_RUN), "__stop__"])
+                runner.run(["bash", str(runner.oc_run_path), "__stop__"])
                 server_stopped = True
 
         try:

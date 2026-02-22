@@ -83,8 +83,13 @@ def main(runner: CommandRunner | None = None) -> None:
         ec = runner.run_ddev(
             [
                 "exec",
-                f"SIMPLETEST_DB=mysql://db:db@db/db SIMPLETEST_BASE_URL=http://web "
-                f"{phpunit} -c {config} {kernel_dir}",
+                "env",
+                "SIMPLETEST_DB=mysql://db:db@db/db",
+                "SIMPLETEST_BASE_URL=http://web",
+                phpunit,
+                "-c",
+                config,
+                kernel_dir,
             ],
             run_dir / "phpunit-kernel.log",
         )
