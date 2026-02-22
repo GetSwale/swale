@@ -36,6 +36,7 @@ from datetime import datetime
 from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.plan import PipelineState, PlanFile, Status, ReviewStatus
+from opencode_pipelines.core.cli import parse_pipeline_args
 
 
 # ── Path Resolution ───────────────────────────────────────────────────────────
@@ -410,6 +411,7 @@ def run_pipeline(
     max_strategic_loops: int,
     max_tactical_retries: int,
     start_at: int | None,
+    force: bool = False,
 ) -> None:
     rel_path = str(php_file.relative_to(PROJECT_ROOT))
     rel_noext = rel_path.removesuffix(".php")
@@ -487,7 +489,7 @@ def run_pipeline(
             step_review(runner, php_file, plan, run_dir, _start_at)
             pf = PlanFile(plan)
             state = pf.read_state()
-            if state.requires_human_review:
+            if state.requires_human_review and not force:
                 print("⛔  Plan flagged for human review — stopping")
                 sys.exit(1)
 
@@ -556,24 +558,12 @@ def run_pipeline(
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
 def main(runner: CommandRunner | None = None) -> None:
-    parser = argparse.ArgumentParser(
-        description="QA pipeline for a single PHP class file."
-    )
-    parser.add_argument("file", help="Path to the PHP class file")
-    parser.add_argument("--max-loops", type=int, default=4,
-                        help="Total loops for summary display (default: 4)")
-    parser.add_argument("--max-outer-loops", type=int, default=3,
-                        help="Max strategic loops (default: 3)")
-    parser.add_argument("--max-inner-loops", type=int, default=3,
-                        help="Max tactical retries per strategic loop (default: 3)")
-    parser.add_argument("--start-at", type=int, default=None,
-                        help="Skip to step N (0–5)")
-    args = parser.parse_args()
+    args = parse_pipeline_args()
 
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
 
-    php_file = (runner.project_root / args.file).resolve()
+    php_file = (runner.project_root / args.target).resolve()
 
     run_pipeline(
         runner=runner,
@@ -581,6 +571,7 @@ def main(runner: CommandRunner | None = None) -> None:
         max_strategic_loops=args.max_outer_loops,
         max_tactical_retries=args.max_inner_loops,
         start_at=args.start_at,
+        force=args.force,
     )
 
 

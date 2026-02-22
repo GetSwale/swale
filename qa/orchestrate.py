@@ -14,6 +14,7 @@ import os
 import sys
 from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner
+from opencode_pipelines.core.cli import parse_pipeline_args, PipelineArgs
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 _env_root = os.environ.get("QA_PROJECT_ROOT")
@@ -35,24 +36,25 @@ def find_php_files(directory: Path) -> list[Path]:
     return results
 
 
-def run_file_pipeline(php_file: Path, max_loops: int, runner: CommandRunner) -> int:
-    return runner.run(
-        [
-            "python3",
-            "-m", "opencode_pipelines.qa.orchestrate_file",
-            str(php_file),
-            "--max-loops", str(max_loops),
-        ]
-    )
+def run_file_pipeline(php_file: Path, args: PipelineArgs, runner: CommandRunner) -> int:
+    cmd = [
+        "python3",
+        "-m", "opencode_pipelines.qa.orchestrate_file",
+        str(php_file),
+        "--max-loops", str(args.max_loops),
+        "--max-outer-loops", str(args.max_outer_loops),
+        "--max-inner-loops", str(args.max_inner_loops),
+    ]
+    if args.start_at is not None:
+        cmd.extend(["--start-at", str(args.start_at)])
+    if args.force:
+        cmd.append("--force")
+
+    return runner.run(cmd)
 
 
 def main(runner: CommandRunner | None = None) -> None:
-    parser = argparse.ArgumentParser(
-        description="Run QA pipeline for a PHP file or directory."
-    )
-    parser.add_argument("target", help="PHP file or directory")
-    parser.add_argument("--max-loops", type=int, default=4)
-    args = parser.parse_args()
+    args = parse_pipeline_args()
 
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
@@ -60,7 +62,7 @@ def main(runner: CommandRunner | None = None) -> None:
     target = (runner.project_root / args.target).resolve()
 
     if target.is_file():
-        sys.exit(run_file_pipeline(target, args.max_loops, runner))
+        sys.exit(run_file_pipeline(target, args, runner))
 
     if target.is_dir():
         # Start persistent opencode server for multi-file runs
@@ -85,7 +87,7 @@ def main(runner: CommandRunner | None = None) -> None:
 
             errors = 0
             for php_file in files:
-                ec = run_file_pipeline(php_file, args.max_loops, runner)
+                ec = run_file_pipeline(php_file, args, runner)
                 if ec != 0:
                     errors += 1
                     print(f"\n⚠️  Pipeline failed for: {php_file}\n")
