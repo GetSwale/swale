@@ -23,7 +23,7 @@ from unittest.mock import MagicMock, call, patch
 # ---------------------------------------------------------------------------
 import opencode_pipelines.qa.orchestrate_file as m
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.qa.tests.conftest import FakeRunner
+from opencode_pipelines.core.tests.conftest import FakeRunner
 from opencode_pipelines.core.plan import PipelineState, PlanFile, Status, ReviewStatus
 
 

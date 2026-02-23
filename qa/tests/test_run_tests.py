@@ -17,7 +17,7 @@ from opencode_pipelines.qa.steps import run_tests as m
 
 @pytest.fixture
 def runner(tmp_path):
-    from opencode_pipelines.qa.tests.conftest import FakeRunner
+    from opencode_pipelines.core.tests.conftest import FakeRunner
     return FakeRunner(tmp_path, tmp_path / "oc-run.sh")
 
 def test_infers_module_root_correctly(runner, tmp_path, monkeypatch):
