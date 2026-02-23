@@ -217,6 +217,23 @@ class PlanFile:
 
         self.path.write_text("".join(updated_lines), encoding="utf-8")
 
+    def read_activity(self) -> str:
+        """Extracts the Activity Log section for context."""
+        if not self.path.exists():
+            return ""
+        text = self.path.read_text(encoding="utf-8")
+        in_log = False
+        log_lines = []
+        for line in text.splitlines():
+            if "## Activity Log" in line:
+                in_log = True
+                continue
+            if in_log:
+                if line.strip() == "---":
+                    break
+                log_lines.append(line)
+        return "\n".join(log_lines).strip()
+
     def append_activity(self, message: str) -> None:
         """Appends a timestamped entry to the Activity Log."""
         if not self.path.exists():
@@ -225,6 +242,11 @@ class PlanFile:
         entry = f"- {ts} — {message}"
         text = self.path.read_text(encoding="utf-8")
         if "## Activity Log" in text:
+            # Ensure we insert it after the header and potentially before existing entries
+            # To match the logic in step_plan (if it expects newest first), but standard append_activity
+            # in plan.py was doing:
+            # text = text.replace("## Activity Log", f"## Activity Log\n{entry}", 1)
+            # which inserts it at the TOP of the activity log section.
             text = text.replace(
                 "## Activity Log",
                 f"## Activity Log\n{entry}",

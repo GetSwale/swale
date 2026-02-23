@@ -4,192 +4,164 @@ tests/core/test_runner.py
 Unit tests for opencode_pipelines.core.runner.py (future: core/runner.py).
 
 Covers path translation and mode dispatch. All subprocess.run calls mocked.
-
-LIBRARY UPGRADE NOTE: When adding pytest, replace TestCase with plain
-functions and use monkeypatch for env vars.
 """
 
-import os
+import io
+from contextlib import redirect_stdout
 import sys
-import tempfile
-import shutil
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
-# SRC = Path(__file__).resolve().parents[3] / "bin"
-# sys.path.insert(0, str(SRC))
+import pytest
 
 from opencode_pipelines.core import runner as m
 
 
-class TestTranslateArgs(unittest.TestCase):
-
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self._orig_root = m.PROJECT_ROOT
-        m.PROJECT_ROOT = self.tmp
-
-    def tearDown(self):
-        m.PROJECT_ROOT = self._orig_root
-        shutil.rmtree(self.tmp)
-
-    def test_translates_project_root_to_workspace(self):
-        args = [f"{self.tmp}/web/modules/custom/foo.php"]
-        result = m.translate_args(args, self.tmp)
-        self.assertEqual(result, ["/workspace/web/modules/custom/foo.php"])
-
-    def test_translates_multiple_occurrences(self):
-        args = [f"file1: {self.tmp}/a.php, file2: {self.tmp}/b.php"]
-        result = m.translate_args(args, self.tmp)
-        self.assertIn("/workspace/a.php", result[0])
-        self.assertIn("/workspace/b.php", result[0])
-        self.assertNotIn(str(self.tmp), result[0])
-
-    def test_leaves_non_path_args_unchanged(self):
-        args = ["run", "--agent", "qa-planner", "just a string"]
-        result = m.translate_args(args, self.tmp)
-        self.assertEqual(result, args)
-
-    def test_translates_multiple_args(self):
-        args = [str(self.tmp / "a.php"), "literal", str(self.tmp / "b.php")]
-        result = m.translate_args(args, self.tmp)
-        self.assertEqual(result[0], "/workspace/a.php")
-        self.assertEqual(result[1], "literal")
-        self.assertEqual(result[2], "/workspace/b.php")
+@pytest.fixture
+def temp_project_root(tmp_path, monkeypatch):
+    monkeypatch.setattr(m, "PROJECT_ROOT", tmp_path)
+    return tmp_path
 
 
-class TestServerIsRunning(unittest.TestCase):
-
-    @patch("opencode_pipelines.core.runner.subprocess.run")
-    def test_returns_true_when_container_running(self, mock_run):
-        mock_run.return_value = MagicMock(
-            stdout="other-container\nopencode-server\n",
-            returncode=0,
-        )
-        self.assertTrue(m.server_is_running())
-
-    @patch("opencode_pipelines.core.runner.subprocess.run")
-    def test_returns_false_when_container_not_running(self, mock_run):
-        mock_run.return_value = MagicMock(stdout="other-container\n", returncode=0)
-        self.assertFalse(m.server_is_running())
-
-    @patch("opencode_pipelines.core.runner.subprocess.run")
-    def test_returns_false_when_no_containers(self, mock_run):
-        mock_run.return_value = MagicMock(stdout="", returncode=0)
-        self.assertFalse(m.server_is_running())
+def test_translates_project_root_to_workspace(temp_project_root):
+    args = [f"{temp_project_root}/web/modules/custom/foo.php"]
+    result = m.translate_args(args, temp_project_root)
+    assert result == ["/workspace/web/modules/custom/foo.php"]
 
 
-class TestCmdStop(unittest.TestCase):
+def test_translates_multiple_occurrences(temp_project_root):
+    args = [f"file1: {temp_project_root}/a.php, file2: {temp_project_root}/b.php"]
+    result = m.translate_args(args, temp_project_root)
+    assert "/workspace/a.php" in result[0]
+    assert "/workspace/b.php" in result[0]
+    assert str(temp_project_root) not in result[0]
 
-    @patch("opencode_pipelines.core.runner.subprocess.run")
-    def test_stops_container(self, mock_run):
-        mock_run.return_value = MagicMock(returncode=0)
+
+def test_leaves_non_path_args_unchanged(temp_project_root):
+    args = ["run", "--agent", "qa-planner", "just a string"]
+    result = m.translate_args(args, temp_project_root)
+    assert result == args
+
+
+def test_translates_multiple_args(temp_project_root):
+    args = [str(temp_project_root / "a.php"), "literal", str(temp_project_root / "b.php")]
+    result = m.translate_args(args, temp_project_root)
+    assert result[0] == "/workspace/a.php"
+    assert result[1] == "literal"
+    assert result[2] == "/workspace/b.php"
+
+
+@patch("opencode_pipelines.core.runner.subprocess.run")
+def test_returns_true_when_container_running(mock_run):
+    mock_run.return_value = MagicMock(
+        stdout="other-container\nopencode-server\n",
+        returncode=0,
+    )
+    assert m.server_is_running() is True
+
+
+@patch("opencode_pipelines.core.runner.subprocess.run")
+def test_returns_false_when_container_not_running(mock_run):
+    mock_run.return_value = MagicMock(stdout="other-container\n", returncode=0)
+    assert m.server_is_running() is False
+
+
+@patch("opencode_pipelines.core.runner.subprocess.run")
+def test_returns_false_when_no_containers(mock_run):
+    mock_run.return_value = MagicMock(stdout="", returncode=0)
+    assert m.server_is_running() is False
+
+
+@patch("opencode_pipelines.core.runner.subprocess.run")
+def test_stops_container(mock_run):
+    mock_run.return_value = MagicMock(returncode=0)
+    m.cmd_stop()
+    mock_run.assert_called_once()
+    assert "stop" in mock_run.call_args[0][0]
+
+
+@patch("opencode_pipelines.core.runner.subprocess.run")
+def test_prints_stopped_message(mock_run):
+    mock_run.return_value = MagicMock(returncode=0)
+    buf = io.StringIO()
+    with redirect_stdout(buf):
         m.cmd_stop()
-        mock_run.assert_called_once()
-        self.assertIn("stop", mock_run.call_args[0][0])
-
-    @patch("opencode_pipelines.core.runner.subprocess.run")
-    def test_prints_stopped_message(self, mock_run):
-        import io
-        from contextlib import redirect_stdout
-        mock_run.return_value = MagicMock(returncode=0)
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            m.cmd_stop()
-        self.assertIn("stopped", buf.getvalue())
-
-    @patch("opencode_pipelines.core.runner.subprocess.run")
-    def test_prints_no_server_when_not_running(self, mock_run):
-        import io
-        from contextlib import redirect_stdout
-        mock_run.return_value = MagicMock(returncode=1)
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            m.cmd_stop()
-        self.assertIn("No server", buf.getvalue())
+    assert "stopped" in buf.getvalue()
 
 
-class TestCmdRun(unittest.TestCase):
-
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self._orig_root = m.PROJECT_ROOT
-        m.PROJECT_ROOT = self.tmp
-
-    def tearDown(self):
-        m.PROJECT_ROOT = self._orig_root
-        shutil.rmtree(self.tmp)
-
-    @patch("opencode_pipelines.core.runner.server_is_running", return_value=False)
-    @patch("opencode_pipelines.core.runner.subprocess.run")
-    def test_runs_standalone_when_no_server(self, mock_run, _):
-        mock_run.return_value = MagicMock(returncode=0)
-        code = m.cmd_run(["run", "--agent", "qa-planner", "prompt"], self.tmp)
-        self.assertEqual(code, 0)
-        cmd = mock_run.call_args[0][0]
-        self.assertIn("docker", cmd[0])
-        self.assertIn("run", cmd)
-
-    @patch("opencode_pipelines.core.runner.server_is_running", return_value=True)
-    @patch("opencode_pipelines.core.runner.sys.stdin")
-    @patch("opencode_pipelines.core.runner.subprocess.run")
-    def test_execs_into_server_when_running(self, mock_run, mock_stdin, _):
-        mock_stdin.isatty.return_value = False
-        mock_run.return_value = MagicMock(returncode=0)
-        code = m.cmd_run(["run", "--agent", "qa-planner", "prompt"], self.tmp)
-        self.assertEqual(code, 0)
-        cmd = mock_run.call_args[0][0]
-        self.assertIn("exec", cmd)
-        self.assertIn("opencode-server", cmd)
-
-    @patch("opencode_pipelines.core.runner.server_is_running", return_value=False)
-    @patch("opencode_pipelines.core.runner.subprocess.run")
-    def test_translates_paths_in_run(self, mock_run, _):
-        mock_run.return_value = MagicMock(returncode=0)
-        prompt = f"file: {self.tmp}/Foo.php"
-        m.cmd_run(["run", "--agent", "qa-planner", prompt], self.tmp)
-        cmd = mock_run.call_args[0][0]
-        # The prompt argument itself must be translated
-        prompt_in_cmd = [a for a in cmd if "file:" in a]
-        self.assertTrue(prompt_in_cmd, "prompt not found in cmd")
-        self.assertIn("/workspace/Foo.php", prompt_in_cmd[0])
-        self.assertNotIn(str(self.tmp), prompt_in_cmd[0])
-
-    @patch("opencode_pipelines.core.runner.server_is_running", return_value=False)
-    @patch("opencode_pipelines.core.runner.subprocess.run")
-    def test_returns_nonzero_exit_code(self, mock_run, _):
-        mock_run.return_value = MagicMock(returncode=1)
-        code = m.cmd_run(["run", "--agent", "qa-planner", "prompt"], self.tmp)
-        self.assertEqual(code, 1)
+@patch("opencode_pipelines.core.runner.subprocess.run")
+def test_prints_no_server_when_not_running(mock_run):
+    mock_run.return_value = MagicMock(returncode=1)
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        m.cmd_stop()
+    assert "No server" in buf.getvalue()
 
 
-class TestCommonFlags(unittest.TestCase):
-
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp)
-
-    def test_includes_workspace_volume(self):
-        flags = m.common_flags(self.tmp)
-        flags_str = " ".join(flags)
-        self.assertIn("/workspace", flags_str)
-
-    def test_includes_network_host(self):
-        flags = m.common_flags(self.tmp)
-        self.assertIn("host", flags)
-
-    def test_includes_workdir(self):
-        flags = m.common_flags(self.tmp)
-        self.assertIn("/workspace", flags)
-
-    def test_includes_opencode_env_flag(self):
-        flags = m.common_flags(self.tmp)
-        flags_str = " ".join(flags)
-        self.assertIn("OPENCODE_EXPERIMENTAL_LSP_TOOL", flags_str)
+@patch("opencode_pipelines.core.runner.server_is_running", return_value=False)
+@patch("opencode_pipelines.core.runner.subprocess.run")
+def test_runs_standalone_when_no_server(mock_run, _, temp_project_root):
+    mock_run.return_value = MagicMock(returncode=0)
+    code = m.cmd_run(["run", "--agent", "qa-planner", "prompt"], temp_project_root)
+    assert code == 0
+    cmd = mock_run.call_args[0][0]
+    assert "docker" in cmd[0]
+    assert "run" in cmd
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
+@patch("opencode_pipelines.core.runner.server_is_running", return_value=True)
+@patch("opencode_pipelines.core.runner.sys.stdin")
+@patch("opencode_pipelines.core.runner.subprocess.run")
+def test_execs_into_server_when_running(mock_run, mock_stdin, _, temp_project_root):
+    mock_stdin.isatty.return_value = False
+    mock_run.return_value = MagicMock(returncode=0)
+    code = m.cmd_run(["run", "--agent", "qa-planner", "prompt"], temp_project_root)
+    assert code == 0
+    cmd = mock_run.call_args[0][0]
+    assert "exec" in cmd
+    assert "opencode-server" in cmd
+
+
+@patch("opencode_pipelines.core.runner.server_is_running", return_value=False)
+@patch("opencode_pipelines.core.runner.subprocess.run")
+def test_translates_paths_in_run(mock_run, _, temp_project_root):
+    mock_run.return_value = MagicMock(returncode=0)
+    prompt = f"file: {temp_project_root}/Foo.php"
+    m.cmd_run(["run", "--agent", "qa-planner", prompt], temp_project_root)
+    cmd = mock_run.call_args[0][0]
+    # The prompt argument itself must be translated
+    prompt_in_cmd = [a for a in cmd if "file:" in a]
+    assert prompt_in_cmd, "prompt not found in cmd"
+    assert "/workspace/Foo.php" in prompt_in_cmd[0]
+    assert str(temp_project_root) not in prompt_in_cmd[0]
+
+
+@patch("opencode_pipelines.core.runner.server_is_running", return_value=False)
+@patch("opencode_pipelines.core.runner.subprocess.run")
+def test_returns_nonzero_exit_code(mock_run, _, temp_project_root):
+    mock_run.return_value = MagicMock(returncode=1)
+    code = m.cmd_run(["run", "--agent", "qa-planner", "prompt"], temp_project_root)
+    assert code == 1
+
+
+def test_includes_workspace_volume(temp_project_root):
+    flags = m.common_flags(temp_project_root)
+    flags_str = " ".join(flags)
+    assert "/workspace" in flags_str
+
+
+def test_includes_network_host(temp_project_root):
+    flags = m.common_flags(temp_project_root)
+    assert "host" in flags
+
+
+def test_includes_workdir(temp_project_root):
+    flags = m.common_flags(temp_project_root)
+    assert "/workspace" in flags
+
+
+def test_includes_opencode_env_flag(temp_project_root):
+    flags = m.common_flags(temp_project_root)
+    flags_str = " ".join(flags)
+    assert "OPENCODE_EXPERIMENTAL_LSP_TOOL" in flags_str

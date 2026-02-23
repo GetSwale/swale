@@ -13,7 +13,7 @@ def test_imports():
     assert opencode_pipelines
     assert runner.CommandRunner
     assert orch.find_php_files
-    assert orf.plan_field
+    assert orf.plan_is_complete
     assert preflight.main
     assert plan.main
     assert review.main

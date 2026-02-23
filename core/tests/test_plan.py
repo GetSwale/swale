@@ -156,6 +156,15 @@ def test_append_activity(plan_file):
             msg_idx = i
     assert msg_idx > header_idx
 
+def test_read_activity(plan_file):
+    log = plan_file.read_activity()
+    assert "Planner: Initial draft generated" in log
+    assert "---" not in log
+
+def test_read_activity_empty():
+    pf = PlanFile(Path("/nonexistent"))
+    assert pf.read_activity() == ""
+
 def test_validate(plan_file):
     assert plan_file.validate() is True
 

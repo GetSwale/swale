@@ -68,46 +68,22 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 # ── Plan File Helpers ─────────────────────────────────────────────────────────
 
-def plan_field(key: str, plan: Path) -> str:
+def plan_is_complete(plan: Path) -> bool:
     """
-    Extract a value from a plan file line matching the given key.
-    Handles both backtick-wrapped (`VALUE`) and plain values.
-    Mirrors the awk logic in the bash original.
+    Check if the plan has reached a terminal state.
     """
     if not plan.exists():
-        return ""
-    for line in plan.read_text(encoding="utf-8").splitlines():
-        if key in line and ":" in line:
-            _, _, value = line.partition(":")
-            value = value.strip().strip("`").strip("*").strip()
-            return value
-    return ""
+        return False
+    pf = PlanFile(plan)
+    state = pf.read_state()
+    return state.validation_status == Status.ALL_PASSED or state.requires_human_review
 
 
-def set_plan_field(key: str, value: str, plan: Path) -> None:
-    """
-    Update a field value in a plan file in-place.
-    Preserves backtick style if the existing line uses it.
-    """
+def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
     if not plan.exists():
         return
-    text = plan.read_text(encoding="utf-8")
-    if key not in text:
-        return
-
-    lines = text.splitlines(keepends=True)
-    updated = []
-    for line in lines:
-        if key in line and ":" in line:
-            if "`" in line:
-                # Replace backtick-wrapped value: ... key...: `OLD` -> ... key...: `NEW`
-                line = re.sub(r"(`)[^`]*(`)", f"`{value}`", line, count=1)
-            else:
-                # Plain value: key...: OLD -> key...: NEW
-                prefix, _, _ = line.partition(":")
-                line = f"{prefix}: {value}\n"
-        updated.append(line)
-    plan.write_text("".join(updated), encoding="utf-8")
+    snapshot = run_dir / f"plan-snapshot-{label}.md"
+    shutil.copy2(plan, snapshot)
 
 
 def validate_plan(plan: Path) -> bool:
@@ -246,22 +222,6 @@ def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
     return False
 
 
-def append_activity_log(plan: Path, message: str) -> None:
-    """Append a timestamped entry to the Activity Log section of the plan."""
-    if not plan.exists():
-        return
-    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    entry = f"- {ts} — {message}"
-    text = plan.read_text(encoding="utf-8")
-    if "## Activity Log" in text:
-        text = text.replace(
-            "## Activity Log",
-            f"## Activity Log\n{entry}",
-            1,
-        )
-        plan.write_text(text, encoding="utf-8")
-
-
 # ── Git / Diff Helpers ────────────────────────────────────────────────────────
 
 def in_git_repo(runner: CommandRunner) -> bool:
@@ -323,7 +283,7 @@ def enforce_tests_only_diff(rel_path: str, plan: Path, runner: CommandRunner) ->
         for f in bad:
             print(f"  - {f}")
         log_msg = ", ".join(bad)
-        append_activity_log(plan, f"Orchestrator: Diff Gate failed (non-test files modified: {log_msg})")
+        PlanFile(plan).append_activity(f"Orchestrator: Diff Gate failed (non-test files modified: {log_msg})")
         return False
 
     return True
@@ -433,19 +393,7 @@ def step_plan(ctx: PipelineContext) -> PipelineContext:
 
     activity_log = ""
     if ctx.strategic_loop > 1:
-        # Extract Activity Log section for context
-        text = ctx.plan.read_text(encoding="utf-8")
-        in_log = False
-        log_lines = []
-        for line in text.splitlines():
-            if "## Activity Log" in line:
-                in_log = True
-                continue
-            if in_log:
-                if line.strip() == "---":
-                    break
-                log_lines.append(line)
-        activity_log = "\n".join(log_lines).strip()
+        activity_log = PlanFile(ctx.plan).read_activity()
 
     prompt = f"your file is: {ctx.php_file}, plan output path: {ctx.plan}"
     if activity_log:
@@ -462,8 +410,7 @@ def step_plan(ctx: PipelineContext) -> PipelineContext:
             print(f"    - {r}")
         # Write failure context so the next strategic loop can pass it back to the planner.
         failure_summary = "; ".join(reasons)
-        append_activity_log(
-            ctx.plan,
+        PlanFile(ctx.plan).append_activity(
             f"Orchestrator: Plan validation failed — {failure_summary}",
         )
         raise PipelineStop(f"Planner produced an invalid plan: {failure_summary}")
@@ -589,10 +536,7 @@ def strategic_iteration(ctx: PipelineContext) -> PipelineContext:
 
     # Tactical sub-loop
     ctx = replace(ctx, tactical_loop=0)
-    # Define tactical start threshold (implement step ID)
-    # Since we are using sequences, this part is tricky.
-    # We'll use the slug for gating check.
-    while not plan_is_complete(ctx.plan) or (ctx.start_at is not None and (isinstance(ctx.start_at, str) or ctx.start_at >= 1)):
+    while not plan_is_complete(ctx.plan):
         ctx = tactical_iteration(ctx)
         if ctx.tactical_loop >= ctx.max_tactical_retries and not plan_is_complete(ctx.plan):
             print(f"    ⚠️  Max tactical retries ({ctx.max_tactical_retries}) reached. Escalating to strategic loop.")
