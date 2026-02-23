@@ -59,8 +59,10 @@ def find_php_files(directory: Path) -> list[Path]:
 
 
 def run_file_pipeline(php_file: Path, args: PipelineArgs, runner: CommandRunner) -> int:
+    # Use python3 -u for unbuffered output to avoid stair-stepping
     cmd = [
         "python3",
+        "-u",
         "-m", "opencode_pipelines.qa.orchestrate_file",
         str(php_file),
         "--max-loops", str(args.max_loops),

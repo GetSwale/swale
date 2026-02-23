@@ -121,9 +121,13 @@ class CommandRunner:
                     output = []
                     if proc.stdout:
                         for line in proc.stdout:
-                            print(line, end="")
-                            fh.write(line)
-                            output.append(line)
+                            # Aggressively remove \r to prevent horizontal offsets/stair-stepping
+                            clean_line = line.replace('\r\n', '\n').replace('\r', '')
+                            sys.stdout.write(clean_line)
+                            sys.stdout.flush()
+                            if log_file:
+                                fh.write(clean_line)
+                            output.append(clean_line)
                     proc.wait()
                     return subprocess.CompletedProcess(cmd, proc.returncode, "".join(output), "")
 
@@ -131,10 +135,10 @@ class CommandRunner:
         kwargs.setdefault('text', True)
         return subprocess.run(cmd, **kwargs)
 
-    def run_oc(self, agent: str, prompt: str) -> int:
+    def run_oc(self, agent: str, prompt: str, **kwargs: Any) -> int:
         """Run an opencode agent with a prompt."""
         # We call the runner module itself to ensure consistency
-        return self.run([sys.executable, '-m', 'opencode_pipelines.core.runner', 'run', '--agent', agent, prompt])
+        return self.run([sys.executable, '-m', 'opencode_pipelines.core.runner', 'run', '--agent', agent, prompt], **kwargs)
 
     def run_ddev(self, cmd: list[str], log_file: Optional[Path] = None) -> int:
         """Run a ddev command, optionally teeing output to a log file."""
@@ -170,8 +174,11 @@ class CommandRunner:
             ) as proc:
                 if proc.stdout:
                     for line in proc.stdout:
-                        print(line, end="")
-                        fh.write(line)
+                        # Aggressively remove \r to prevent horizontal offsets/stair-stepping
+                        clean_line = line.replace('\r\n', '\n').replace('\r', '')
+                        sys.stdout.write(clean_line)
+                        sys.stdout.flush()
+                        fh.write(clean_line)
                 proc.wait()
                 return proc.returncode
 
@@ -349,7 +356,8 @@ def cmd_shell(extra_args: list[str], project_root: Path) -> None:
 
 def cmd_run(args: list[str], project_root: Path) -> int:
     translated = translate_args(args, project_root)
-    is_tty = sys.stdin.isatty()
+    # Respect OPENCODE_NO_TTY environment variable to allow disabling TTY for pipelines
+    is_tty = sys.stdin.isatty() and os.environ.get("OPENCODE_NO_TTY") != "true"
 
     # If the user is passing --dir, don't override it.
     has_dir = "--dir" in translated

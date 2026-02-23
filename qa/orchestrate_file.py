@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+from typing import Any
 from datetime import datetime
 from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args
@@ -277,13 +278,13 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
 
 # ── Subprocess Helpers ────────────────────────────────────────────────────────
 
-def run_cmd(runner: CommandRunner, cmd: list[str], log_file: Path | None = None) -> int:
+def run_cmd(runner: CommandRunner, cmd: list[str], log_file: Path | None = None, **kwargs: Any) -> int:
     """
     Run a command using the provided runner, optionally teeing to a log file.
     """
     if log_file:
-        return runner.run_captured(cmd, log_file=log_file).returncode
-    return runner.run(cmd)
+        return runner.run_captured(cmd, log_file=log_file, **kwargs).returncode
+    return runner.run(cmd, **kwargs)
 
 
 def run_oc(runner: CommandRunner, agent: str, prompt: str, log_file: Path | None = None) -> int:
@@ -293,9 +294,18 @@ def run_oc(runner: CommandRunner, agent: str, prompt: str, log_file: Path | None
     # Translate all project root paths to /workspace for the agent
     translated_prompt = translate_args([prompt], runner.project_root)[0]
 
+    # Disable TTY for agent runs within the pipeline to avoid \r artifacts (stair-stepping)
+    env = os.environ.copy()
+    env["OPENCODE_NO_TTY"] = "true"
+
     if log_file:
-        return run_cmd(runner, ["bash", str(runner.oc_run_path), "run", "--agent", agent, translated_prompt], log_file=log_file)
-    return runner.run_oc(agent, translated_prompt)
+        return run_cmd(runner, ["bash", str(runner.oc_run_path), "run", "--agent", agent, translated_prompt], log_file=log_file, env=env)
+
+    # When not using run_cmd (which calls run_captured), we need to ensure the runner.run_oc
+    # call also respects the NO_TTY environment variable.
+    # CommandRunner.run_oc calls sys.executable -m opencode_pipelines.core.runner run ...
+    # which eventually calls cmd_run.
+    return runner.run_oc(agent, translated_prompt, env=env)
 
 
 # ── Pipeline Steps ────────────────────────────────────────────────────────────
@@ -307,7 +317,7 @@ def step_preflight(runner: CommandRunner, run_dir: Path) -> None:
     log = run_dir / "preflight.log.md"
     ec = run_cmd(
         runner,
-        ["python3", "-m", "opencode_pipelines.qa.steps.preflight"],
+        ["python3", "-u", "-m", "opencode_pipelines.qa.steps.preflight"],
         log_file=log,
     )
     if ec != 0:
