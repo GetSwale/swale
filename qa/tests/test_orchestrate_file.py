@@ -108,7 +108,7 @@ class TestTypedStateIntegration(unittest.TestCase):
         with self.assertRaises(m.HumanReviewRequired):
             m.step_review(ctx)
 
-    def test_step_review_allows_human_review_if_start_at_2(self):
+    def test_step_review_allows_human_review_if_start_at_review(self):
         plan = make_plan(self.tmp)
         pf = PlanFile(plan)
         state = pf.read_state()
@@ -128,11 +128,11 @@ class TestTypedStateIntegration(unittest.TestCase):
             run_dir=run_dir,
             max_strategic_loops=3,
             max_tactical_retries=3,
-            start_at=2,
+            start_at="review",
             force=False
         )
 
-        # Should NOT raise HumanReviewRequired when start_at is 2
+        # Should not raise HumanReviewRequired because start_at is "review"
         m.step_review(ctx)
         # Verify it actually called the reviewer.
         reviewer_call_found = False

@@ -4,7 +4,7 @@ import shutil
 import pytest
 from opencode_pipelines.core.plan import (
     PipelineState, PlanFile, Status, ReviewStatus,
-    PipelineContext, SimpleStep, run_steps, replace
+    PipelineContext, SimpleStep, StepSequence, run_steps, replace
 )
 
 VALID_PLAN_CONTENT = """# Testing Plan
@@ -91,7 +91,7 @@ def test_pipeline_context_composition(tmp_dir):
     def step_fn(c: PipelineContext) -> PipelineContext:
         return replace(c, total_loops=c.total_loops + 1)
 
-    step = SimpleStep(id=1, name="Test", fn=step_fn)
+    step = SimpleStep(id=1, name="Test", slug="test", fn=step_fn)
 
     # Test should_run
     assert step.should_run(ctx) is True
@@ -102,6 +102,43 @@ def test_pipeline_context_composition(tmp_dir):
     # Test run_steps
     new_ctx = run_steps(ctx, [step, step])
     assert new_ctx.total_loops == 2
+
+def test_step_sequence(tmp_dir):
+    ctx = PipelineContext(
+        runner=None,
+        php_file=tmp_dir / "Foo.php",
+        rel_path="Foo.php",
+        rel_noext="Foo",
+        plan=tmp_dir / "Foo.plan.md",
+        run_dir=tmp_dir / "run",
+        max_strategic_loops=3,
+        max_tactical_retries=3,
+        start_at=None,
+        force=False
+    )
+
+    def step1(c): return replace(c, total_loops=c.total_loops + 1)
+    def step2(c): return replace(c, total_loops=c.total_loops + 10)
+
+    # Test basic sequence
+    seq = (StepSequence()
+           .add("s1", "Step 1", step1)
+           .add("s2", "Step 2", step2))
+
+    new_ctx = seq.run(ctx)
+    assert new_ctx.total_loops == 11
+
+    # Test semantic gating (start at s2)
+    seq2 = StepSequence(start_at="s2")
+    seq2.add("s1", "Step 1", step1).add("s2", "Step 2", step2)
+    new_ctx2 = seq2.run(ctx)
+    assert new_ctx2.total_loops == 10
+
+    # Test numeric gating
+    seq3 = StepSequence(start_at=1)
+    seq3.add("s1", "Step 1", step1).add("s2", "Step 2", step2)
+    new_ctx3 = seq3.run(ctx)
+    assert new_ctx3.total_loops == 10
 
 def test_append_activity(plan_file):
     plan_file.append_activity("Test message")

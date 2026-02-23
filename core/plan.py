@@ -54,7 +54,7 @@ class PipelineContext:
     run_dir: Path
     max_strategic_loops: int
     max_tactical_retries: int
-    start_at: int | None
+    start_at: int | str | None
     force: bool
 
     strategic_loop: int = 0
@@ -69,23 +69,52 @@ class StepResult:
 class Step(Protocol):
     id: int
     name: str
+    slug: str
     def should_run(self, ctx: PipelineContext) -> bool: ...
     def run(self, ctx: PipelineContext) -> StepResult: ...
 
-def gate(start_at: int | None, step_id: int) -> bool:
-    return start_at is None or start_at <= step_id
+def gate(start_at: int | str | None, step_id: int, step_slug: str) -> bool:
+    if start_at is None:
+        return True
+    if isinstance(start_at, int):
+        return start_at <= step_id
+    return False # Semantic gating will be handled by the sequence mapping
 
 @dataclass(frozen=True)
 class SimpleStep:
     id: int
     name: str
+    slug: str
     fn: Callable[[PipelineContext], PipelineContext]
 
     def should_run(self, ctx: PipelineContext) -> bool:
-        return gate(ctx.start_at, self.id)
+        return gate(ctx.start_at, self.id, self.slug)
 
     def run(self, ctx: PipelineContext) -> StepResult:
         return StepResult(self.fn(ctx))
+
+class StepSequence:
+    def __init__(self, start_at: int | str | None = None):
+        self.steps: list[SimpleStep] = []
+        self.start_at = start_at
+        self._counter = 0
+        self._slug_map: dict[str, int] = {}
+
+    def add(self, slug: str, name: str, fn: Callable[[PipelineContext], PipelineContext]) -> 'StepSequence':
+        step_id = self._counter
+        step = SimpleStep(id=step_id, name=name, slug=slug, fn=fn)
+        self.steps.append(step)
+        self._slug_map[slug] = step_id
+        self._counter += 1
+        return self
+
+    def run(self, ctx: PipelineContext) -> PipelineContext:
+        effective_start_at = self.start_at
+        if isinstance(self.start_at, str):
+            effective_start_at = self._slug_map.get(self.start_at, 0)
+
+        ctx = replace(ctx, start_at=effective_start_at)
+        return run_steps(ctx, self.steps)
 
 def run_steps(ctx: PipelineContext, steps: Iterable[Step]) -> PipelineContext:
     for step in steps:

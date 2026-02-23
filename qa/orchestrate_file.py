@@ -40,7 +40,7 @@ from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args
 from opencode_pipelines.core.plan import (
     PipelineState, PlanFile, Status, ReviewStatus,
-    PipelineContext, Step, StepResult, SimpleStep, run_steps,
+    PipelineContext, Step, StepResult, SimpleStep, StepSequence, run_steps,
     HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed
 )
 from opencode_pipelines.core.cli import parse_pipeline_args
@@ -480,7 +480,7 @@ def step_review(ctx: PipelineContext) -> PipelineContext:
 
     pf = PlanFile(ctx.plan)
     state = pf.read_state()
-    if state.requires_human_review and ctx.start_at != 2 and not ctx.force:
+    if state.requires_human_review and ctx.start_at != "review" and not ctx.force:
         raise HumanReviewRequired("Plan flagged for human review — stopping")
 
     log = ctx.run_dir / "review.log.md"
@@ -548,7 +548,7 @@ def step_validate(ctx: PipelineContext) -> PipelineContext:
     print("    Step 5: Validating")
 
     test_ec = ctx.test_exit_code
-    if test_ec is None and ctx.start_at is not None and ctx.start_at > 4:
+    if test_ec is None and ctx.start_at == "validate":
          ec_file = ctx.run_dir / "tests.exitcode"
          test_ec = int(ec_file.read_text().strip()) if ec_file.exists() else 1
 
@@ -582,15 +582,17 @@ def strategic_iteration(ctx: PipelineContext) -> PipelineContext:
     print(f"  Strategic Loop {ctx.strategic_loop} of {ctx.max_strategic_loops}")
     print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 
-    steps = [
-        SimpleStep(1, "Plan", step_plan),
-        SimpleStep(2, "Review", step_review),
-    ]
-    ctx = run_steps(ctx, steps)
+    pipeline = (StepSequence(start_at=ctx.start_at)
+        .add("plan", "Plan", step_plan)
+        .add("review", "Review", step_review))
+    ctx = pipeline.run(ctx)
 
     # Tactical sub-loop
     ctx = replace(ctx, tactical_loop=0)
-    while not plan_is_complete(ctx.plan) or (ctx.start_at is not None and ctx.start_at >= 3):
+    # Define tactical start threshold (implement step ID)
+    # Since we are using sequences, this part is tricky.
+    # We'll use the slug for gating check.
+    while not plan_is_complete(ctx.plan) or (ctx.start_at is not None and (isinstance(ctx.start_at, str) or ctx.start_at >= 1)):
         ctx = tactical_iteration(ctx)
         if ctx.tactical_loop >= ctx.max_tactical_retries and not plan_is_complete(ctx.plan):
             print(f"    ⚠️  Max tactical retries ({ctx.max_tactical_retries}) reached. Escalating to strategic loop.")
@@ -622,12 +624,11 @@ def tactical_iteration(ctx: PipelineContext) -> PipelineContext:
     print(f"    Tactical Loop {ctx.tactical_loop} of {ctx.max_tactical_retries} (Total Loops: {ctx.total_loops})")
     print("  ────────────────────────────────────")
 
-    steps = [
-        SimpleStep(3, "Implement", step_implement),
-        SimpleStep(4, "Run Tests", step_run_tests),
-        SimpleStep(5, "Validate", step_validate),
-    ]
-    ctx = run_steps(ctx, steps)
+    pipeline = (StepSequence(start_at=ctx.start_at)
+        .add("implement", "Implement", step_implement)
+        .add("run_tests", "Run Tests", step_run_tests)
+        .add("validate", "Validate", step_validate))
+    ctx = pipeline.run(ctx)
     return ctx
 
 
@@ -680,10 +681,12 @@ def run_pipeline(
 
     try:
         # ── Step 0: Preflight ─────────────────────────────────────────────────────
-        ctx = run_steps(ctx, [SimpleStep(0, "Preflight", step_preflight)])
+        pipeline = (StepSequence(start_at=ctx.start_at)
+            .add("preflight", "Preflight", step_preflight))
+        ctx = pipeline.run(ctx)
 
         # ── Strategic loops ───────────────────────────────────────────────────────
-        while not plan_is_complete(ctx.plan) or (ctx.start_at is not None and ctx.start_at >= 1):
+        while not plan_is_complete(ctx.plan) or (ctx.start_at is not None and (isinstance(ctx.start_at, str) or ctx.start_at >= 0)):
             ctx = strategic_iteration(ctx)
             # Reset start_at after first strategic iteration
             if ctx.start_at is not None:
