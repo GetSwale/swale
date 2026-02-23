@@ -2,7 +2,10 @@ from pathlib import Path
 import tempfile
 import shutil
 import pytest
-from opencode_pipelines.core.plan import PipelineState, PlanFile, Status, ReviewStatus
+from opencode_pipelines.core.plan import (
+    PipelineState, PlanFile, Status, ReviewStatus,
+    PipelineContext, SimpleStep, run_steps, replace
+)
 
 VALID_PLAN_CONTENT = """# Testing Plan
 ## Pipeline State
@@ -12,6 +15,8 @@ VALID_PLAN_CONTENT = """# Testing Plan
 - Loop count: 0
 - Last action: planner
 - Requires human review: `NO`
+## Summary
+- Total gaps identified: 1
 ## Activity Log
 - 2026-01-01 00:00:00 — Planner: Initial draft generated
 ---
@@ -49,9 +54,12 @@ def test_read_state(plan_file):
 
 def test_write_state(plan_file):
     state = plan_file.read_state()
-    state.plan_status = ReviewStatus.REVIEW_COMPLETE
-    state.loop_count = 5
-    state.requires_human_review = True
+    state = replace(
+        state,
+        plan_status=ReviewStatus.REVIEW_COMPLETE,
+        loop_count=5,
+        requires_human_review=True
+    )
 
     plan_file.write_state(state)
 
@@ -65,6 +73,35 @@ def test_write_state(plan_file):
     assert "- Plan status: `REVIEW_COMPLETE`" in content
     assert "- Loop count: 5" in content
     assert "- Requires human review: `YES`" in content
+
+def test_pipeline_context_composition(tmp_dir):
+    ctx = PipelineContext(
+        runner=None,
+        php_file=tmp_dir / "Foo.php",
+        rel_path="Foo.php",
+        rel_noext="Foo",
+        plan=tmp_dir / "Foo.plan.md",
+        run_dir=tmp_dir / "run",
+        max_strategic_loops=3,
+        max_tactical_retries=3,
+        start_at=None,
+        force=False
+    )
+
+    def step_fn(c: PipelineContext) -> PipelineContext:
+        return replace(c, total_loops=c.total_loops + 1)
+
+    step = SimpleStep(id=1, name="Test", fn=step_fn)
+
+    # Test should_run
+    assert step.should_run(ctx) is True
+
+    ctx_skip = replace(ctx, start_at=2)
+    assert step.should_run(ctx_skip) is False
+
+    # Test run_steps
+    new_ctx = run_steps(ctx, [step, step])
+    assert new_ctx.total_loops == 2
 
 def test_append_activity(plan_file):
     plan_file.append_activity("Test message")

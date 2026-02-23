@@ -1,8 +1,9 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 import re
 from datetime import datetime
+from typing import Protocol, Iterable, Callable
 
 class Status(str, Enum):
     NOT_STARTED = 'NOT_STARTED'
@@ -14,7 +15,27 @@ class ReviewStatus(str, Enum):
     DRAFT = 'DRAFT'
     REVIEW_COMPLETE = 'REVIEW_COMPLETE'
 
-@dataclass
+class PipelineStop(Exception):
+    """Base exception for pipeline termination."""
+    pass
+
+class HumanReviewRequired(PipelineStop):
+    """Raised when a plan or state requires manual intervention."""
+    pass
+
+class MaxLoopsExceeded(PipelineStop):
+    """Raised when the maximum number of loops is reached."""
+    pass
+
+class NonTestEditsDetected(PipelineStop):
+    """Raised when unauthorized file changes are detected."""
+    pass
+
+class PreflightFailed(PipelineStop):
+    """Raised when preflight checks fail."""
+    pass
+
+@dataclass(frozen=True)
 class PipelineState:
     plan_status: ReviewStatus = ReviewStatus.DRAFT
     implementation_status: Status = Status.NOT_STARTED
@@ -23,12 +44,54 @@ class PipelineState:
     last_action: str = ''
     requires_human_review: bool = False
 
-    # LIBRARY UPGRADE: replace @dataclass with pydantic.BaseModel
-    # Gets: validation, JSON export, schema docs, Field() constraints
-    # from pydantic import BaseModel, Field
-    # class PipelineState(BaseModel):
-    #     plan_status: ReviewStatus = ReviewStatus.DRAFT
-    #     ...
+@dataclass(frozen=True)
+class PipelineContext:
+    runner: any  # CommandRunner
+    php_file: Path
+    rel_path: str
+    rel_noext: str
+    plan: Path
+    run_dir: Path
+    max_strategic_loops: int
+    max_tactical_retries: int
+    start_at: int | None
+    force: bool
+
+    strategic_loop: int = 0
+    tactical_loop: int = 0
+    total_loops: int = 0
+    test_exit_code: int | None = None
+
+class StepResult:
+    def __init__(self, ctx: PipelineContext):
+        self.ctx = ctx
+
+class Step(Protocol):
+    id: int
+    name: str
+    def should_run(self, ctx: PipelineContext) -> bool: ...
+    def run(self, ctx: PipelineContext) -> StepResult: ...
+
+def gate(start_at: int | None, step_id: int) -> bool:
+    return start_at is None or start_at <= step_id
+
+@dataclass(frozen=True)
+class SimpleStep:
+    id: int
+    name: str
+    fn: Callable[[PipelineContext], PipelineContext]
+
+    def should_run(self, ctx: PipelineContext) -> bool:
+        return gate(ctx.start_at, self.id)
+
+    def run(self, ctx: PipelineContext) -> StepResult:
+        return StepResult(self.fn(ctx))
+
+def run_steps(ctx: PipelineContext, steps: Iterable[Step]) -> PipelineContext:
+    for step in steps:
+        if step.should_run(ctx):
+            ctx = step.run(ctx).ctx
+    return ctx
 
 class PlanFile:
     def __init__(self, path: Path):
@@ -40,7 +103,6 @@ class PlanFile:
             return PipelineState()
 
         content = self.path.read_text(encoding="utf-8")
-        state = PipelineState()
 
         def extract(key: str) -> str:
             for line in content.splitlines():
@@ -49,37 +111,48 @@ class PlanFile:
                     return value.strip().strip("`").strip("*").strip()
             return ""
 
+        plan_status = ReviewStatus.DRAFT
         plan_status_str = extract("Plan status")
         if plan_status_str:
             try:
-                state.plan_status = ReviewStatus(plan_status_str)
+                plan_status = ReviewStatus(plan_status_str)
             except ValueError:
                 pass
 
+        implementation_status = Status.NOT_STARTED
         impl_status_str = extract("Implementation status")
         if impl_status_str:
             try:
-                state.implementation_status = Status(impl_status_str)
+                implementation_status = Status(impl_status_str)
             except ValueError:
                 pass
 
+        validation_status = Status.NOT_STARTED
         val_status_str = extract("Validation status")
         if val_status_str:
             try:
-                state.validation_status = Status(val_status_str)
+                validation_status = Status(val_status_str)
             except ValueError:
                 pass
 
+        loop_count = 0
         loop_count_str = extract("Loop count")
         if loop_count_str.isdigit():
-            state.loop_count = int(loop_count_str)
+            loop_count = int(loop_count_str)
 
-        state.last_action = extract("Last action")
+        last_action = extract("Last action")
 
         human_review_str = extract("Requires human review")
-        state.requires_human_review = (human_review_str.upper() == "YES")
+        requires_human_review = (human_review_str.upper() == "YES")
 
-        return state
+        return PipelineState(
+            plan_status=plan_status,
+            implementation_status=implementation_status,
+            validation_status=validation_status,
+            loop_count=loop_count,
+            last_action=last_action,
+            requires_human_review=requires_human_review
+        )
 
     def write_state(self, state: PipelineState) -> None:
         """Updates the markdown file with the given PipelineState."""

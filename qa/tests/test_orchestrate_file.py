@@ -72,13 +72,12 @@ class TestTypedStateIntegration(unittest.TestCase):
 
         pf = PlanFile(plan)
         state = pf.read_state()
-        state.validation_status = Status.ALL_PASSED
+        state = m.replace(state, validation_status=Status.ALL_PASSED)
         pf.write_state(state)
         self.assertTrue(m.plan_is_complete(plan))
 
         state = pf.read_state()
-        state.validation_status = Status.NOT_STARTED
-        state.requires_human_review = True
+        state = m.replace(state, validation_status=Status.NOT_STARTED, requires_human_review=True)
         pf.write_state(state)
         self.assertTrue(m.plan_is_complete(plan))
 
@@ -86,33 +85,55 @@ class TestTypedStateIntegration(unittest.TestCase):
         plan = make_plan(self.tmp)
         pf = PlanFile(plan)
         state = pf.read_state()
-        state.requires_human_review = True
+        state = m.replace(state, requires_human_review=True)
         pf.write_state(state)
 
         runner = FakeRunner()
         run_dir = self.tmp / "run"
         run_dir.mkdir()
 
-        with self.assertRaises(SystemExit):
-            m.step_review(runner, Path("Foo.php"), plan, run_dir, start_at=None)
+        ctx = m.PipelineContext(
+            runner=runner,
+            php_file=Path("Foo.php"),
+            rel_path="Foo.php",
+            rel_noext="Foo",
+            plan=plan,
+            run_dir=run_dir,
+            max_strategic_loops=3,
+            max_tactical_retries=3,
+            start_at=None,
+            force=False
+        )
+
+        with self.assertRaises(m.HumanReviewRequired):
+            m.step_review(ctx)
 
     def test_step_review_allows_human_review_if_start_at_2(self):
         plan = make_plan(self.tmp)
         pf = PlanFile(plan)
         state = pf.read_state()
-        state.requires_human_review = True
+        state = m.replace(state, requires_human_review=True)
         pf.write_state(state)
 
         runner = FakeRunner()
-        # Mock run_oc to avoid system exit due to validator error (mocking the runner is enough)
-        # step_review calls validate_plan_detailed after run_oc.
-        # If run_oc doesn't change the plan, it should remain valid.
-
         run_dir = self.tmp / "run"
         run_dir.mkdir()
 
-        # Should NOT raise SystemExit when start_at is 2
-        m.step_review(runner, Path("Foo.php"), plan, run_dir, start_at=2)
+        ctx = m.PipelineContext(
+            runner=runner,
+            php_file=Path("Foo.php"),
+            rel_path="Foo.php",
+            rel_noext="Foo",
+            plan=plan,
+            run_dir=run_dir,
+            max_strategic_loops=3,
+            max_tactical_retries=3,
+            start_at=2,
+            force=False
+        )
+
+        # Should NOT raise HumanReviewRequired when start_at is 2
+        m.step_review(ctx)
         # Verify it actually called the reviewer.
         reviewer_call_found = False
         for call_type, cmd, log_file, kwargs in runner.calls:
