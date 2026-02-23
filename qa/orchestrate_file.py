@@ -105,15 +105,100 @@ def set_plan_field(key: str, value: str, plan: Path) -> None:
 
 
 def validate_plan(plan: Path) -> bool:
-    """Return True if the plan file exists, has >=10 lines, and contains '## Pipeline State'."""
+    """Return True if the plan passes all structural and semantic checks."""
+    _, failures = validate_plan_detailed(plan)
+    return len(failures) == 0
+
+
+def validate_plan_detailed(plan: Path) -> tuple[bool, list[str]]:
+    """
+    Validate a testing plan file for structural and semantic correctness.
+    Returns (is_valid, list_of_failure_reasons).
+
+    Checks performed:
+      - File existence and minimum length
+      - Required sections present
+      - Pipeline State fields populated
+      - At least one checklist item (not a blank template)
+      - Summary gap count present
+      - No planner refusal / conversational filler text
+      - Plan references its own source class name
+    """
+    failures = []
+
     if not plan.exists():
-        return False
+        return False, ["Plan file does not exist"]
+
     text = plan.read_text(encoding="utf-8")
-    if len(text.splitlines()) < 10:
-        return False
-    if "## Pipeline State" not in text:
-        return False
-    return True
+    lines = text.splitlines()
+
+    # Minimum length
+    if len(lines) < 10:
+        failures.append(f"Plan too short: {len(lines)} lines (minimum 10)")
+
+    # Required sections
+    for section in ("## Pipeline State", "## Summary", "## Activity Log"):
+        if section not in text:
+            failures.append(f"Missing required section: '{section}'")
+
+    # Pipeline State fields are populated
+    for pattern in (
+        r"Plan status:\s*`\w+`",
+        r"Loop count:\s*\d+",
+        r"Last action:",
+    ):
+        if not re.search(pattern, text):
+            failures.append(f"Pipeline State missing or malformed field matching: {pattern}")
+
+    # Must have at least one checklist item — catches blank templates
+    if not re.search(r"- \[[ xs]\]", text):
+        failures.append("No checklist items found — plan appears to be an unfilled template")
+
+    # Summary gap count must be present
+    summary_match = re.search(r"Total gaps identified:\s*(\d+)", text)
+    if not summary_match:
+        failures.append("Summary is missing 'Total gaps identified' count")
+    elif int(summary_match.group(1)) == 0:
+        has_existing_tests = (
+            re.search(r"- \[[x]\]", text, re.IGNORECASE) is not None
+            or re.search(r"### Existing Tests\s*\n(?!.*None identified)", text) is not None
+        )
+        if not has_existing_tests:
+            failures.append(
+                "Summary reports 0 gaps and no existing tests were identified — "
+                "verify the planner did not skip analysis"
+            )
+
+    # Detect planner refusals / conversational filler written into the plan file
+    refusal_patterns = [
+        r"(?i)i cannot assist",
+        r"(?i)i(?:'m| am) sorry",
+        r"(?i)here is (?:the|your) plan",
+        r"(?i)would you like me to",
+        r"(?i)as an ai",
+    ]
+    for pattern in refusal_patterns:
+        if re.search(pattern, text):
+            failures.append(
+                f"Plan contains conversational or refusal text matching pattern: {pattern}"
+            )
+
+    # Plan must reference its own source class name
+    # If this is a snapshot (e.g., plan-snapshot-planned.md), the stem is not the class name.
+    # Snapshots are always stored in a directory named after the class (no extension).
+    # But wait, validate_plan_detailed doesn't know about its parent directory's name
+    # if we only pass the Path to the file.
+    class_stem = plan.stem.replace(".testing-plan", "")
+    if class_stem.startswith("plan-snapshot-"):
+        # We can't easily verify the class name for a standalone snapshot without more context.
+        # However, in this pipeline, snapshots are always validated in-context.
+        pass
+    elif class_stem and class_stem not in text:
+        failures.append(
+            f"Plan does not appear to reference its source class '{class_stem}'"
+        )
+
+    return len(failures) == 0, failures
 
 
 def plan_is_complete(plan: Path) -> bool:
@@ -337,10 +422,14 @@ def step_plan(
     print("  Step 1: Planning")
     print("──────────────────────────────────────")
 
-    if plan.exists() and not validate_plan(plan):
-        print("⚠️  Existing plan file is invalid or corrupted.")
-        if not restore_plan_from_snapshot(plan, rel_noext):
-            print("ℹ️  Starting fresh plan.")
+    if plan.exists():
+        ok, reasons = validate_plan_detailed(plan)
+        if not ok:
+            print("⚠️  Existing plan file is invalid or corrupted:")
+            for r in reasons:
+                print(f"    - {r}")
+            if not restore_plan_from_snapshot(plan, rel_noext):
+                print("ℹ️  Starting fresh plan.")
 
     prompt = f"your file is: {php_file}, plan output path: {plan}"
     if activity_log:
@@ -350,8 +439,17 @@ def step_plan(
     log = run_dir / "plan.log.md"
     run_oc(runner, "qa-planner", prompt, log_file=log)
 
-    if not validate_plan(plan):
-        print("⛔  Invalid plan generated by planner. Aborting.")
+    ok, reasons = validate_plan_detailed(plan)
+    if not ok:
+        print("⛔  Invalid plan generated by planner:")
+        for r in reasons:
+            print(f"    - {r}")
+        # Write failure context so the next strategic loop can pass it back to the planner.
+        failure_summary = "; ".join(reasons)
+        append_activity_log(
+            plan,
+            f"Orchestrator: Plan validation failed — {failure_summary}",
+        )
         sys.exit(1)
 
     snapshot_plan(plan, run_dir, "planned")
@@ -372,8 +470,11 @@ def step_review(runner: CommandRunner, php_file: Path, plan: Path, run_dir: Path
     log = run_dir / "review.log.md"
     run_oc(runner, "qa-reviewer", f"your file is: {php_file}, plan is: {plan}", log_file=log)
 
-    if not validate_plan(plan):
-        print("⛔  Reviewer corrupted the plan file. Aborting.")
+    ok, reasons = validate_plan_detailed(plan)
+    if not ok:
+        print("⛔  Reviewer corrupted the plan file:")
+        for r in reasons:
+            print(f"    - {r}")
         sys.exit(1)
 
     snapshot_plan(plan, run_dir, "reviewed")
@@ -395,8 +496,11 @@ def step_implement(runner: CommandRunner, plan: Path, run_dir: Path, tactical_re
     log = run_dir / "implement.log.md"
     run_oc(runner, "qa-implementer", prompt, log_file=log)
 
-    if not validate_plan(plan):
-        print("    ⛔  Implementer corrupted the plan file. Aborting.")
+    ok, reasons = validate_plan_detailed(plan)
+    if not ok:
+        print("    ⛔  Implementer corrupted the plan file:")
+        for r in reasons:
+            print(f"        - {r}")
         sys.exit(1)
 
     snapshot_plan(plan, run_dir, "implemented")
@@ -421,8 +525,11 @@ def step_validate(runner: CommandRunner, plan: Path, run_dir: Path, test_ec: int
         log_file=log,
     )
 
-    if not validate_plan(plan):
-        print("    ⛔  Validator corrupted the plan file. Aborting.")
+    ok, reasons = validate_plan_detailed(plan)
+    if not ok:
+        print("    ⛔  Validator corrupted the plan file:")
+        for r in reasons:
+            print(f"        - {r}")
         sys.exit(1)
 
     snapshot_plan(plan, run_dir, "validated")

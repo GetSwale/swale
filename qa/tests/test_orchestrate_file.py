@@ -31,7 +31,7 @@ from opencode_pipelines.core.plan import PipelineState, PlanFile, Status, Review
 # Helpers
 # ---------------------------------------------------------------------------
 VALID_PLAN_CONTENT = """\
-# Testing Plan
+# Testing Plan for Foo
 ## Pipeline State
 - Plan status: `DRAFT`
 - Implementation status: `NOT_STARTED`
@@ -39,9 +39,12 @@ VALID_PLAN_CONTENT = """\
 - Loop count: 0
 - Last action: planner
 - Requires human review: `NO`
+## Summary
+- Total gaps identified: 1
 ## Activity Log
 - 2026-01-01 00:00:00 — Planner: Initial draft generated
 ---
+- [ ] Task 1: Check Foo class
 """
 
 
@@ -101,13 +104,16 @@ class TestTypedStateIntegration(unittest.TestCase):
         pf.write_state(state)
 
         runner = FakeRunner()
+        # Mock run_oc to avoid system exit due to validator error (mocking the runner is enough)
+        # step_review calls validate_plan_detailed after run_oc.
+        # If run_oc doesn't change the plan, it should remain valid.
+
         run_dir = self.tmp / "run"
         run_dir.mkdir()
 
         # Should NOT raise SystemExit when start_at is 2
         m.step_review(runner, Path("Foo.php"), plan, run_dir, start_at=2)
         # Verify it actually called the reviewer.
-        # step_review calls run_oc with a log_file, which calls runner.run_captured.
         reviewer_call_found = False
         for call_type, cmd, log_file, kwargs in runner.calls:
             if call_type == "run_captured" and "qa-reviewer" in cmd:
@@ -219,6 +225,117 @@ class TestValidatePlan(unittest.TestCase):
         plan = make_plan(self.tmp)
         self.assertTrue(m.validate_plan(plan))
 
+# ===========================================================================
+# validate_plan_detailed
+# ===========================================================================
+class TestValidatePlanDetailed(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_missing_file(self):
+        ok, reasons = m.validate_plan_detailed(self.tmp / "ghost.md")
+        self.assertFalse(ok)
+        self.assertIn("Plan file does not exist", reasons)
+
+    def test_too_short(self):
+        plan = self.tmp / "Foo.testing-plan.md"
+        plan.write_text("Short\n" * 5, encoding="utf-8")
+        ok, reasons = m.validate_plan_detailed(plan)
+        self.assertFalse(ok)
+        self.assertIn("Plan too short: 5 lines (minimum 10)", reasons)
+
+    def test_missing_sections(self):
+        plan = self.tmp / "Foo.testing-plan.md"
+        plan.write_text("Line\n" * 15, encoding="utf-8")
+        ok, reasons = m.validate_plan_detailed(plan)
+        self.assertFalse(ok)
+        self.assertIn("Missing required section: '## Pipeline State'", reasons)
+        self.assertIn("Missing required section: '## Summary'", reasons)
+        self.assertIn("Missing required section: '## Activity Log'", reasons)
+
+    def test_malformed_pipeline_state(self):
+        plan = self.tmp / "Foo.testing-plan.md"
+        content = """\
+# Plan for Foo
+## Pipeline State
+- Plan status: DRAFT
+- Loop count: none
+## Summary
+Total gaps identified: 1
+## Activity Log
+- [ ] Item
+""" + "Line\n" * 5
+        plan.write_text(content, encoding="utf-8")
+        ok, reasons = m.validate_plan_detailed(plan)
+        self.assertFalse(ok)
+        self.assertTrue(any("Pipeline State missing or malformed field" in r for r in reasons))
+
+    def test_no_checklist_items(self):
+        plan = self.tmp / "Foo.testing-plan.md"
+        content = VALID_PLAN_CONTENT.replace("- [ ] Task 1: Check Foo class", "No tasks here")
+        plan.write_text(content, encoding="utf-8")
+        ok, reasons = m.validate_plan_detailed(plan)
+        self.assertFalse(ok)
+        self.assertIn("No checklist items found — plan appears to be an unfilled template", reasons)
+
+    def test_missing_total_gaps(self):
+        plan = self.tmp / "Foo.testing-plan.md"
+        content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Gaps: 1")
+        plan.write_text(content, encoding="utf-8")
+        ok, reasons = m.validate_plan_detailed(plan)
+        self.assertFalse(ok)
+        self.assertIn("Summary is missing 'Total gaps identified' count", reasons)
+
+    def test_zero_gaps_with_existing_tests_passes(self):
+        plan = self.tmp / "Foo.testing-plan.md"
+        # Case 1: [x] item
+        content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Total gaps identified: 0")
+        content = content.replace("- [ ] Task 1: Check Foo class", "- [x] Existing test")
+        plan.write_text(content, encoding="utf-8")
+        ok, _ = m.validate_plan_detailed(plan)
+        self.assertTrue(ok)
+
+        # Case 2: Existing Tests section
+        content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Total gaps identified: 0")
+        content = content.replace("## Summary", "### Existing Tests\n- SomeTest.php\n\n## Summary")
+        plan.write_text(content, encoding="utf-8")
+        ok, _ = m.validate_plan_detailed(plan)
+        self.assertTrue(ok)
+
+    def test_zero_gaps_without_existing_tests_fails(self):
+        plan = self.tmp / "Foo.testing-plan.md"
+        content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Total gaps identified: 0")
+        plan.write_text(content, encoding="utf-8")
+        ok, reasons = m.validate_plan_detailed(plan)
+        self.assertFalse(ok)
+        self.assertTrue(any("Summary reports 0 gaps and no existing tests were identified" in r for r in reasons))
+    def test_refusal_patterns(self):
+        plan = self.tmp / "Foo.testing-plan.md"
+        content = VALID_PLAN_CONTENT + "\nI am sorry, I cannot assist with this request.\n"
+        plan.write_text(content, encoding="utf-8")
+        ok, reasons = m.validate_plan_detailed(plan)
+        self.assertFalse(ok)
+        self.assertTrue(any("Plan contains conversational or refusal text" in r for r in reasons))
+
+    def test_source_class_reference(self):
+        plan = self.tmp / "Bar.testing-plan.md"
+        # Content references Foo, but file is Bar.testing-plan.md
+        plan.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
+        ok, reasons = m.validate_plan_detailed(plan)
+        self.assertFalse(ok)
+        self.assertIn("Plan does not appear to reference its source class 'Bar'", reasons)
+
+    def test_snapshot_skips_class_reference(self):
+        plan = self.tmp / "plan-snapshot-planned.md"
+        # Content references Foo, but filename is plan-snapshot-planned.md
+        plan.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
+        ok, reasons = m.validate_plan_detailed(plan)
+        self.assertTrue(ok, f"Snapshot should be valid even if filename doesn't match class: {reasons}")
+
     def test_missing_file_fails(self):
         self.assertFalse(m.validate_plan(self.tmp / "ghost.md"))
 
@@ -233,14 +350,35 @@ class TestValidatePlan(unittest.TestCase):
         self.assertFalse(m.validate_plan(plan))
 
     def test_exactly_10_lines_with_header_passes(self):
-        plan = self.tmp / "minimal.md"
-        lines = ["Line\n"] * 9 + ["## Pipeline State\n"]
+        plan = self.tmp / "Foo.testing-plan.md"
+        lines = [
+            "# Testing Plan for Foo\n",
+            "## Pipeline State\n",
+            "- Plan status: `DRAFT`\n",
+            "- Loop count: 0\n",
+            "- Last action: planner\n",
+            "## Summary\n",
+            "Total gaps identified: 1\n",
+            "## Activity Log\n",
+            "- [ ] Item\n",
+            "Final line\n"
+        ]
         plan.write_text("".join(lines), encoding="utf-8")
         self.assertTrue(m.validate_plan(plan))
 
     def test_nine_lines_with_header_fails(self):
-        plan = self.tmp / "nine.md"
-        lines = ["Line\n"] * 8 + ["## Pipeline State\n"]
+        plan = self.tmp / "Foo.testing-plan.md"
+        lines = [
+            "# Testing Plan for Foo\n",
+            "## Pipeline State\n",
+            "- Plan status: `DRAFT`\n",
+            "- Loop count: 0\n",
+            "- Last action: planner\n",
+            "## Summary\n",
+            "Total gaps identified: 1\n",
+            "## Activity Log\n",
+            "- [ ] Item\n"
+        ]
         plan.write_text("".join(lines), encoding="utf-8")
         self.assertFalse(m.validate_plan(plan))
 
@@ -386,7 +524,10 @@ class TestRestorePlanFromSnapshot(unittest.TestCase):
         snap2 = run2 / "plan-snapshot-planned.md"
         snap2.write_text(VALID_PLAN_CONTENT.replace("planner", "run2"), encoding="utf-8")
 
-        plan = self.tmp / "output.md"
+        # Ensure snapshots are valid for the class being tested
+        # In restore_plan_from_snapshot, the class_stem is derived from plan.stem.
+        # But wait, plan is the output path.
+        plan = self.tmp / "Foo.testing-plan.md"
         result = m.restore_plan_from_snapshot(plan, rel)
 
         self.assertTrue(result)
@@ -400,12 +541,13 @@ class TestRestorePlanFromSnapshot(unittest.TestCase):
         run1.mkdir()
 
         # validated is higher priority than planned
-        (run1 / "plan-snapshot-planned.md").write_text(
-            VALID_PLAN_CONTENT.replace("planner", "planned-label"), encoding="utf-8")
-        (run1 / "plan-snapshot-validated.md").write_text(
-            VALID_PLAN_CONTENT.replace("planner", "validated-label"), encoding="utf-8")
+        content_planned = VALID_PLAN_CONTENT.replace("Foo", "Bar").replace("planner", "planned-label")
+        content_validated = VALID_PLAN_CONTENT.replace("Foo", "Bar").replace("planner", "validated-label")
 
-        plan = self.tmp / "out.md"
+        (run1 / "plan-snapshot-planned.md").write_text(content_planned, encoding="utf-8")
+        (run1 / "plan-snapshot-validated.md").write_text(content_validated, encoding="utf-8")
+
+        plan = self.tmp / "Bar.testing-plan.md"
         result = m.restore_plan_from_snapshot(plan, rel)
 
         self.assertTrue(result)
@@ -416,7 +558,7 @@ class TestRestorePlanFromSnapshot(unittest.TestCase):
         runs = self._make_runs_dir(rel)
         run1 = runs / "20260101-100000"
         run1.mkdir()
-        (run1 / "plan-snapshot-planned.md").write_text("Invalid", encoding="utf-8")
+        (run1 / "plan-snapshot-planned.md").write_text("Invalid\n" * 12, encoding="utf-8")
 
         plan = self.tmp / "out.md"
         result = m.restore_plan_from_snapshot(plan, rel)
