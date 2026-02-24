@@ -41,7 +41,7 @@ from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_a
 from opencode_pipelines.core.plan import (
     PipelineState, PlanFile, Status, ReviewStatus,
     PipelineContext, Step, StepResult, SimpleStep, StepSequence, run_steps,
-    HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed
+    PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed
 )
 from opencode_pipelines.core.cli import parse_pipeline_args
 
@@ -384,7 +384,11 @@ def step_plan(ctx: PipelineContext) -> PipelineContext:
 
     if ctx.plan.exists():
         ok, reasons = validate_plan_detailed(ctx.plan)
-        if not ok:
+        ok, reasons = validate_plan_detailed(ctx.plan)
+        if ok:
+            print("✅  Valid plan already exists, skipping.")
+            return ctx
+        else:
             print("⚠️  Existing plan file is invalid or corrupted:")
             for r in reasons:
                 print(f"    - {r}")

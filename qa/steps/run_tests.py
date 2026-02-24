@@ -78,15 +78,15 @@ def main(runner: CommandRunner | None = None) -> None:
         print(f"Running Kernel tests in {kernel_dir}...")
         log_file = run_dir / "phpunit-kernel.log"
         # Kernel tests need SIMPLETEST_DB and SIMPLETEST_BASE_URL
-        # In DDEV, we can pass them in the command or use the environment
-        # CommandRunner.run_ddev should handle it if passed correctly.
+        env_vars = {
+            "SIMPLETEST_DB": "mysql://db:db@db/db",
+            "SIMPLETEST_BASE_URL": "http://web",
+        }
         cmd = [
             "exec",
-            "SIMPLETEST_DB=mysql://db:db@db/db",
-            "SIMPLETEST_BASE_URL=http://web",
             "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", str(kernel_dir)
         ]
-        ec = runner.run_ddev(cmd, log_file=log_file)
+        ec = runner.run_ddev(cmd, log_file=log_file, env_vars=env_vars)
         if ec != 0:
             total_ec = 1
 
