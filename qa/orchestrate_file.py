@@ -39,7 +39,7 @@ from datetime import datetime
 from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args
 from opencode_pipelines.core.cli import parse_pipeline_args
-from opencode_pipelines.core.plan import (
+from opencode_pipelines.core.blueprint import (
     PipelineState, PlanFile, Status, ReviewStatus,
     PipelineContext, StepSequence,
     PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed,
@@ -137,7 +137,7 @@ def strategic_sequence(ctx: PipelineContext) -> StepSequence:
     return (StepSequence(start_at=ctx.start_at)
             .add(plan.SLUG, "Plan", lambda c: (plan.run(c), c)[1])
             .add(review.SLUG, "Review", lambda c: (review.run(c), c)[1])
-            .add("tactical", "Tactical Loop", tactical_sequence(ctx)))
+            .add_loop("tactical", "Tactical Loop", tactical_iteration, lambda c: not plan_is_complete(c.plan), "max_tactical_retries"))
 
 
 def _update_tactical_state(ctx: PipelineContext) -> PipelineContext:
@@ -188,13 +188,6 @@ def _update_strategic_state(ctx: PipelineContext) -> PipelineContext:
 def tactical_iteration(ctx: PipelineContext) -> PipelineContext:
     ctx = _update_tactical_state(ctx)
     return tactical_sequence(ctx).run(ctx)
-
-
-def strategic_sequence(ctx: PipelineContext) -> StepSequence:
-    return (StepSequence(start_at=ctx.start_at)
-            .add(plan.SLUG, "Plan", lambda c: (plan.run(c), c)[1])
-            .add(review.SLUG, "Review", lambda c: (review.run(c), c)[1])
-            .add_loop("tactical", "Tactical Loop", tactical_iteration, lambda c: not plan_is_complete(c.plan), "max_tactical_retries"))
 
 
 def strategic_iteration(ctx: PipelineContext) -> PipelineContext:

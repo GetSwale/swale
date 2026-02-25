@@ -16,7 +16,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from opencode_pipelines.core.plan import PipelineContext, PreflightFailed
+from opencode_pipelines.core.blueprint import PipelineContext, PreflightFailed
 from opencode_pipelines.core.runner import CommandRunner
 
 

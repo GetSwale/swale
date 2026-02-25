@@ -2,7 +2,7 @@ import pytest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 from opencode_pipelines.qa.steps.validate import run
-from opencode_pipelines.core.plan import PipelineContext, PipelineStop, Status
+from opencode_pipelines.core.blueprint import PipelineContext, PipelineStop, Status
 from opencode_pipelines.core.tests.conftest import FakeRunner
 
 @pytest.fixture
@@ -55,8 +55,8 @@ def test_run_prompt_construction(tmp_dir, fake_runner):
         test_exit_code=0
     )
 
-    with patch("opencode_pipelines.core.plan.validate_plan_detailed", return_value=(True, [])):
-        with patch("opencode_pipelines.core.plan.snapshot_plan"):
+    with patch("opencode_pipelines.core.blueprint.validate_plan_detailed", return_value=(True, [])):
+        with patch("opencode_pipelines.core.blueprint.snapshot_plan"):
             with patch("os.environ.copy", return_value={}):
                 run(ctx)
 
@@ -91,8 +91,8 @@ def test_run_fallback_exit_code(tmp_dir, fake_runner):
         test_exit_code=None # Trigger fallback
     )
 
-    with patch("opencode_pipelines.core.plan.validate_plan_detailed", return_value=(True, [])):
-        with patch("opencode_pipelines.core.plan.snapshot_plan"):
+    with patch("opencode_pipelines.core.blueprint.validate_plan_detailed", return_value=(True, [])):
+        with patch("opencode_pipelines.core.blueprint.snapshot_plan"):
             with patch("os.environ.copy", return_value={}):
                 run(ctx)
 

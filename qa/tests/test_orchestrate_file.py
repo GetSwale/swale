@@ -14,11 +14,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import opencode_pipelines.qa.orchestrate_file as m
-import opencode_pipelines.core.plan as p
+import opencode_pipelines.core.blueprint as p
 import opencode_pipelines.qa.steps.plan as qaplan
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.tests.conftest import FakeRunner
-from opencode_pipelines.core.plan import Status, ReviewStatus, PlanFile, replace
+from opencode_pipelines.core.blueprint import Status, ReviewStatus, PlanFile, replace
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -63,7 +63,7 @@ def fake_runner():
 def mock_project_roots(tmp_dir, monkeypatch):
     monkeypatch.setattr(m, "PROJECT_ROOT", tmp_dir)
     monkeypatch.setattr(m, "DATA_ROOT", tmp_dir / ".opencode/data/qa")
-    # monkeypatch.setattr(p, "DATA_ROOT", tmp_dir / ".opencode/data/qa") # p is core.plan, it doesn't have DATA_ROOT
+    # monkeypatch.setattr(p, "DATA_ROOT", tmp_dir / ".opencode/data/qa") # p is core.blueprint, it doesn't have DATA_ROOT
     monkeypatch.setattr(qaplan, "DATA_ROOT", tmp_dir / ".opencode/data/qa")
     # Also patch where it might be imported FROM
     import opencode_pipelines.core.runner as runner_mod
@@ -169,8 +169,13 @@ def test_tactical_sequence_nesting(tmp_dir, fake_runner):
             patch("opencode_pipelines.qa.steps.validate.run") as mock_validate:
         mock_tests.return_value = 0
         # Mocking plan_is_complete to True to avoid tactical loop after the sequence
-        with patch("opencode_pipelines.qa.orchestrate_file.plan_is_complete", return_value=True):
-            m.strategic_iteration(ctx)
+        with patch("opencode_pipelines.qa.orchestrate_file.plan_is_complete", return_value=False):
+            # We need it to return False first, then True to avoid infinite loop
+            # but since we only have one iteration in add_loop for now if we don't mock the loop logic
+            # Actually, add_loop in blueprint.py runs at least once if condition is met.
+            # If we want it to run once, we can use side_effect.
+            with patch("opencode_pipelines.qa.orchestrate_file.plan_is_complete", side_effect=[False, True]):
+                m.strategic_iteration(ctx)
 
         mock_plan.assert_called_once()
         mock_review.assert_called_once()
@@ -643,23 +648,23 @@ def _rel():
     return "web/modules/custom/my_module/src/Foo.php"
 
 
-@patch("opencode_pipelines.core.plan.in_git_repo", return_value=False)
+@patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=False)
 def test_skips_check_outside_git(mock_in_git, diff_test_setup):
     plan, runner = diff_test_setup
     result = p.enforce_tests_only_diff(_rel(), plan, runner)
     assert result is True
 
 
-@patch("opencode_pipelines.core.plan.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.plan._git_changed_files", return_value=[])
+@patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=True)
+@patch("opencode_pipelines.core.blueprint._git_changed_files", return_value=[])
 def test_passes_when_no_changes(mock_changes, mock_in_git, diff_test_setup):
     plan, runner = diff_test_setup
     result = p.enforce_tests_only_diff(_rel(), plan, runner)
     assert result is True
 
 
-@patch("opencode_pipelines.core.plan.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.plan._git_changed_files",
+@patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=True)
+@patch("opencode_pipelines.core.blueprint._git_changed_files",
        return_value=["web/modules/custom/my_module/tests/src/Unit/FooTest.php"])
 def test_passes_for_test_file_changes(mock_changes, mock_in_git, diff_test_setup):
     plan, runner = diff_test_setup
@@ -667,8 +672,8 @@ def test_passes_for_test_file_changes(mock_changes, mock_in_git, diff_test_setup
     assert result is True
 
 
-@patch("opencode_pipelines.core.plan.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.plan._git_changed_files",
+@patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=True)
+@patch("opencode_pipelines.core.blueprint._git_changed_files",
        return_value=["web/modules/custom/my_module/src/Foo.php"])
 def test_fails_for_non_test_source_changes(mock_changes, mock_in_git, diff_test_setup):
     plan, runner = diff_test_setup
@@ -676,8 +681,8 @@ def test_fails_for_non_test_source_changes(mock_changes, mock_in_git, diff_test_
     assert result is False
 
 
-@patch("opencode_pipelines.core.plan.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.plan._git_changed_files",
+@patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=True)
+@patch("opencode_pipelines.core.blueprint._git_changed_files",
        return_value=[".opencode/pipelines/qa/data/test-plans/Foo.testing-plan.md"])
 def test_ignores_opencode_data_files(mock_changes, mock_in_git, diff_test_setup):
     plan, runner = diff_test_setup
@@ -685,8 +690,8 @@ def test_ignores_opencode_data_files(mock_changes, mock_in_git, diff_test_setup)
     assert result is True
 
 
-@patch("opencode_pipelines.core.plan.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.plan._git_changed_files",
+@patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=True)
+@patch("opencode_pipelines.core.blueprint._git_changed_files",
        return_value=["web/modules/custom/my_module/src/Foo.php",
                      "web/modules/custom/my_module/tests/src/Unit/FooTest.php"])
 def test_fails_when_mix_of_test_and_non_test(mock_changes, mock_in_git, diff_test_setup):
@@ -695,12 +700,12 @@ def test_fails_when_mix_of_test_and_non_test(mock_changes, mock_in_git, diff_tes
     assert result is False
 
 
-@patch("opencode_pipelines.core.plan.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.plan._git_changed_files", return_value=[])
+@patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=True)
+@patch("opencode_pipelines.core.blueprint._git_changed_files", return_value=[])
 def test_diff_gate_failure_appends_activity_log(mock_changes, mock_in_git, diff_test_setup):
     plan, runner = diff_test_setup
     # Trigger failure by patching changed files after the clean check
-    with patch("opencode_pipelines.core.plan._git_changed_files",
+    with patch("opencode_pipelines.core.blueprint._git_changed_files",
                return_value=["web/modules/custom/my_module/src/Bad.php"]):
         p.enforce_tests_only_diff(_rel(), plan, runner)
     text = plan.read_text()
@@ -731,20 +736,20 @@ def test_nested_path_still_extracts_module():
 # in_git_repo (runner mocked)
 # ===========================================================================
 
-@patch("opencode_pipelines.core.plan.shutil.which", return_value=None)
+@patch("opencode_pipelines.core.blueprint.shutil.which", return_value=None)
 def test_returns_false_when_git_missing(mock_which):
     runner = MagicMock(spec=CommandRunner)
     assert p.in_git_repo(runner) is False
 
 
-@patch("opencode_pipelines.core.plan.shutil.which", return_value="/usr/bin/git")
+@patch("opencode_pipelines.core.blueprint.shutil.which", return_value="/usr/bin/git")
 def test_returns_true_when_inside_repo(mock_which):
     runner = MagicMock(spec=CommandRunner)
     runner.run.return_value = 0
     assert p.in_git_repo(runner) is True
 
 
-@patch("opencode_pipelines.core.plan.shutil.which", return_value="/usr/bin/git")
+@patch("opencode_pipelines.core.blueprint.shutil.which", return_value="/usr/bin/git")
 def test_returns_false_when_outside_repo(mock_which):
     runner = MagicMock(spec=CommandRunner)
     runner.run.return_value = 128

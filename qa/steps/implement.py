@@ -24,7 +24,7 @@ PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.plan import (
+from opencode_pipelines.core.blueprint import (
     PipelineContext, PlanFile, Status, PipelineStop, NonTestEditsDetected,
     validate_plan_detailed,
     snapshot_plan,

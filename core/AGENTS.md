@@ -14,7 +14,7 @@ The `CommandRunner` class handles the execution of shell commands and OpenCode a
 - The `PYTHONPATH` is correctly configured to include the pipeline source.
 - Agent runs are properly logged and managed.
 
-### 2. Planning and State Management (`plan.py`)
+### 2. Planning and State Management (`blueprint.py`)
 
 This file defines the "source of truth" for how a pipeline progresses. It includes:
 
