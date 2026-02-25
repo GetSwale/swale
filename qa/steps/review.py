@@ -14,22 +14,42 @@ Behavior:
 """
 
 import os
-import subprocess
 import sys
+import argparse
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-_env_root = os.environ.get("QA_PROJECT_ROOT")
-PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()
+_env_root = os.environ.get("QA_PROJECT_ROOT") or str(SCRIPT_DIR / "../../../../../..")
+PROJECT_ROOT = Path(_env_root).resolve()
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.plan import PlanFile, ReviewStatus
+from opencode_pipelines.core.plan import PlanFile, ReviewStatus, HumanReviewRequired, PipelineStop, validate_plan_detailed, snapshot_plan, PipelineContext
+
+
+def run(ctx: PipelineContext) -> None:
+    pf = PlanFile(ctx.plan)
+    state = pf.read_state()
+    
+    # Check if human review is required
+    if state.requires_human_review:
+        raise HumanReviewRequired(ctx.plan, "Plan requires human review")
+    
+    # Check if plan is already reviewed unless force is set
+    if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not ctx.force:
+        raise PipelineStop(ctx.plan, "Plan already reviewed, use --force to re-review")
+    
+    ec = ctx.runner.run_oc("qa-reviewer", f"your file is: {ctx.plan}, plan is: {ctx.plan}")
+    if ec != 0:
+        raise PipelineStop("Reviewer failed")
+    is_valid, failures = validate_plan_detailed(ctx.plan)
+    if not is_valid:
+        raise PipelineStop(f"Plan validation failed: {failures}")
+    snapshot_plan(ctx.plan, ctx.run_dir, "reviewed")
 
 
 def main(runner: CommandRunner | None = None) -> None:
-    import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")
     parser.add_argument("--force", action="store_true")
@@ -50,48 +70,38 @@ def main(runner: CommandRunner | None = None) -> None:
 
     print(f"Found {len(plans)} plan(s) in '{directory}'\n")
 
-    reviewed = skipped = errors = 0
-    exit_code = 0
-    needs_attention = []
+    reviewed = 0
+    errors = 0
 
     for plan in plans:
-        pf = PlanFile(plan)
-        state = pf.read_state()
-        source_file = Path(str(plan).replace(".testing-plan.md", ".php"))
+        ctx = PipelineContext(
+            plan=plan,
+            run_dir=Path(args.directory),
+            runner=runner,
+            php_file=Path(),
+            rel_path=str(plan).replace(".testing-plan.md", ".php"),
+            rel_noext=str(plan).replace(".testing-plan.md", ""),
+            max_strategic_loops=1,
+            max_tactical_retries=3,
+            start_at=None,
+            force=args.force
+        )
 
-        if state.requires_human_review:
-            print(f"⛔  Skipping (requires human review): {plan}")
-            needs_attention.append(f"{plan} (human review required)")
-            skipped += 1
-            continue
-
-        if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not args.force:
-            print(f"✅  Skipping (already reviewed): {plan}")
-            skipped += 1
-            continue
-
-        print(f"🔄  Reviewing: {plan}")
-        ec = runner.run_oc("qa-reviewer", f"your file is: {source_file}, plan is: {plan}")
-        if ec == 0:
+        try:
+            run(ctx)
             reviewed += 1
-        else:
-            print(f"    ⚠️  Reviewer failed for {plan}")
+        except HumanReviewRequired:
+            print(f"⛔  Skipping (requires human review): {ctx.plan}")
+        except PipelineStop:
+            print(f"    ⚠️  Pipeline stopped for {ctx.plan}")
             errors += 1
-            exit_code = 1
 
         print()
 
     print("─────────────────────────────────")
     print("Done.")
     print(f"  Reviewed: {reviewed}")
-    print(f"  Skipped:  {skipped}")
     print(f"  Errors:   {errors}")
-
-    if errors > 0:
-        print("\n⚠️  Files require attention. Check output above.")
-
-    sys.exit(exit_code)
-
 
 if __name__ == "__main__":
     main()

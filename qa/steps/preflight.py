@@ -15,15 +15,45 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
+from opencode_pipelines.core.plan import PipelineContext, PreflightFailed
 from opencode_pipelines.core.runner import CommandRunner
 
 
-def err(msg: str) -> None:
-    print(f"⛔  {msg}", file=sys.stderr)
+def run(ctx: PipelineContext) -> None:
+    
+    # docker
+    if not shutil.which("docker"):
+        raise PreflightFailed("docker is not installed or not on PATH")
 
+    # ddev
+    if not shutil.which("ddev"):
+        raise PreflightFailed("ddev is not installed or not on PATH")
 
-def ok(msg: str) -> None:
-    print(f"✅  {msg}")
+    # ddev running?
+    # Use runner to execute ddev status
+    # If we are ALREADY inside a ddev container, ddev status might fail or be unavailable.
+    # We check for DDEV_PROJECT environment variable as a proxy for 'running inside ddev'.
+    if os.environ.get("IS_DDEV_PROJECT") == "true" or os.environ.get("DDEV_PROJECT"):
+        ctx.runner.print(f"✅  Detected execution inside DDEV container.")
+        status = "running"
+    else:
+        result = ctx.runner.run_captured(
+            ["ddev", "status", "--json-output"]
+        )
+        try:
+            status = json.loads(result.stdout).get("raw", {}).get("status", "")
+        except (json.JSONDecodeError, AttributeError):
+            status = ""
+
+    if status != "running":
+        raise PreflightFailed("ddev project is not running. Start it first (e.g. 'ddev start'), then rerun.")
+
+    # phpunit presence inside container
+    # Use runner to execute ddev exec
+    ec = ctx.runner.run_ddev(["exec", "test", "-x", "vendor/bin/phpunit"])
+    if ec != 0:
+        raise PreflightFailed("vendor/bin/phpunit not found or not executable inside ddev container")
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -34,44 +64,26 @@ def main(runner: CommandRunner | None = None) -> None:
         oc_run_path = project_root / ".opencode/bin/oc-run.sh"
         runner = CommandRunner(project_root, oc_run_path)
 
-    # docker
-    if not shutil.which("docker"):
-        err("docker is not installed or not on PATH")
+    # Build a minimal ctx if needed
+    ctx = PipelineContext(
+        runner=runner,
+        php_file=Path("."),
+        rel_path="test",
+        rel_noext="test",
+        plan=Path("."),
+        run_dir=Path("."),
+        max_strategic_loops=1,
+        max_tactical_retries=3,
+        start_at=None,
+        force=True
+    )
+
+    try:
+        # Call run()
+        run(ctx)
+    except PreflightFailed as e:
+        print(f"Preflight failed: {e}", file=sys.stderr)
         sys.exit(1)
-
-    # ddev
-    if not shutil.which("ddev"):
-        err("ddev is not installed or not on PATH")
-        sys.exit(1)
-
-    # ddev running?
-    # Use runner to execute ddev status
-    # If we are ALREADY inside a ddev container, ddev status might fail or be unavailable.
-    # We check for DDEV_PROJECT environment variable as a proxy for 'running inside ddev'.
-    if os.environ.get("IS_DDEV_PROJECT") == "true" or os.environ.get("DDEV_PROJECT"):
-        ok("Detected execution inside DDEV container.")
-        status = "running"
-    else:
-        result = runner.run_captured(
-            ["ddev", "status", "--json-output"]
-        )
-        try:
-            status = json.loads(result.stdout).get("raw", {}).get("status", "")
-        except (json.JSONDecodeError, AttributeError):
-            status = ""
-
-    if status != "running":
-        err("ddev project is not running. Start it first (e.g. 'ddev start'), then rerun.")
-        sys.exit(1)
-
-    # phpunit presence inside container
-    # Use runner to execute ddev exec
-    ec = runner.run_ddev(["exec", "test", "-x", "vendor/bin/phpunit"])
-    if ec != 0:
-        err("vendor/bin/phpunit not found or not executable inside ddev container")
-        sys.exit(1)
-
-    ok("Preflight checks passed (docker + ddev running + phpunit available).")
 
 
 if __name__ == "__main__":

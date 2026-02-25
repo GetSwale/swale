@@ -15,6 +15,7 @@ LIBRARY UPGRADE NOTE: Replace with pytest once available:
   pytest tests/ -v --cov=src/opencode_pipelines
 """
 
+import os
 import sys
 import subprocess
 import unittest
@@ -37,31 +38,16 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from opencode_pipelines.core.runner import CommandRunner
 
-def main(runner: CommandRunner | None = None) -> None:
-    if runner is None:
-        from opencode_pipelines.core.runner import PROJECT_ROOT, OC_RUN
-        runner = CommandRunner(PROJECT_ROOT, OC_RUN)
-
-    if len(sys.argv) < 3:
-        print("Usage: python3 run_tests.py <php_file> <run_dir>")
-        sys.exit(1)
-
-    php_file = Path(sys.argv[1])
-    run_dir = Path(sys.argv[2])
-
+def run(runner: CommandRunner, php_file: Path, run_dir: Path) -> int:
     module_root = _module_root_from_rel(str(php_file))
     if not module_root:
         print(f"Error: Could not infer module root from {php_file}")
-        sys.exit(1)
+        return 1
 
     unit_dir = Path(module_root) / "tests/src/Unit"
     kernel_dir = Path(module_root) / "tests/src/Kernel"
 
-    # Use absolute paths for existence checks during tests
-    if not unit_dir.is_absolute():
-        unit_dir = runner.project_root / unit_dir
-    if not kernel_dir.is_absolute():
-        kernel_dir = runner.project_root / kernel_dir
+    run_dir.mkdir(parents=True, exist_ok=True)
 
     total_ec = 0
 
@@ -77,24 +63,49 @@ def main(runner: CommandRunner | None = None) -> None:
     if kernel_dir.exists():
         print(f"Running Kernel tests in {kernel_dir}...")
         log_file = run_dir / "phpunit-kernel.log"
-        # Kernel tests need SIMPLETEST_DB and SIMPLETEST_BASE_URL
-        env_vars = {
-            "SIMPLETEST_DB": "mysql://db:db@db/db",
-            "SIMPLETEST_BASE_URL": "http://web",
-        }
+        env = os.environ.copy()
+        env["SIMPLETEST_DB"] = "mysql://db:db@db/db"
+        env["SIMPLETEST_BASE_URL"] = "http://web"
         cmd = [
             "exec",
             "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", str(kernel_dir)
         ]
-        ec = runner.run_ddev(cmd, log_file=log_file, env_vars=env_vars)
+        ec = runner.run_ddev(cmd, log_file=log_file)
         if ec != 0:
             total_ec = 1
 
-    if not run_dir.exists():
-        run_dir.mkdir(parents=True, exist_ok=True)
-
     (run_dir / "tests.exitcode").write_text(str(total_ec))
-    sys.exit(total_ec)
+    return total_ec
+
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+_env_root = os.environ.get("QA_PROJECT_ROOT")
+if _env_root:
+    PROJECT_ROOT = Path(_env_root).resolve()
+else:
+    if Path("/workspace").exists() and (Path("/workspace") / "web").exists():
+        PROJECT_ROOT = Path("/workspace")
+    elif Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists():
+        PROJECT_ROOT = Path("/var/www/html")
+    else:
+        PROJECT_ROOT = (SCRIPT_DIR / "../../../../").resolve()
+OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
+
+
+def main(runner: CommandRunner | None = None) -> None:
+    if runner is None:
+        runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+
+    if len(sys.argv) < 3:
+        print("Usage: python3 run_tests.py <php_file> <run_dir>")
+        sys.exit(1)
+
+    php_file = Path(sys.argv[1])
+    run_dir = Path(sys.argv[2])
+
+    ec = run(runner, php_file, run_dir)
+
+    sys.exit(ec)
 
 
 def _module_root_from_rel(rel_path: str) -> str | None:
