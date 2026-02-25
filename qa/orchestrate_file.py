@@ -187,7 +187,13 @@ def _update_strategic_state(ctx: PipelineContext) -> PipelineContext:
 
 def tactical_iteration(ctx: PipelineContext) -> PipelineContext:
     ctx = _update_tactical_state(ctx)
-    return tactical_sequence(ctx).run(ctx)
+    ctx = tactical_sequence(ctx).run(ctx)
+
+    # Reset start_at after the first tactical iteration execution
+    if ctx.start_at is not None:
+        ctx = replace(ctx, start_at=None)
+
+    return ctx
 
 
 def strategic_iteration(ctx: PipelineContext) -> PipelineContext:

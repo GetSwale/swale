@@ -55,6 +55,34 @@ def test_read_state(plan_file):
     assert state.last_action == 'planner'
     assert state.requires_human_review is False
 
+def test_read_state_robustness(tmp_dir):
+    """Tests that PlanFile.read_state is robust to common markdown formatting issues."""
+    content = """# Testing Plan
+## Pipeline State
+  - Plan status: `REVIEW_COMPLETE`  <!-- Leading whitespace and list marker -->
+- Implementation status: COMPLETE   <!-- Missing backticks -->
+ - Validation status: **ALL_PASSED** <!-- Leading space, asterisks instead of backticks -->
+- Loop count: 2 (strategic loop)     <!-- Trailing junk -->
+- Last action: review-agent — 2026-02-25
+- Requires human review: YES***      <!-- Extra trailing markers -->
+## Summary
+- Total gaps identified: 1
+## Activity Log
+- 2026-01-01 00:00:00 — Planner: Initial draft generated
+---
+"""
+    path = tmp_dir / "robust.testing-plan.md"
+    path.write_text(content, encoding="utf-8")
+    pf = PlanFile(path)
+
+    state = pf.read_state()
+    assert state.plan_status == ReviewStatus.REVIEW_COMPLETE
+    assert state.implementation_status == Status.COMPLETE
+    assert state.validation_status == Status.ALL_PASSED
+    assert state.loop_count == 2
+    assert state.last_action == 'review-agent'
+    assert state.requires_human_review is True
+
 def test_write_state(plan_file):
     state = plan_file.read_state()
     state = replace(

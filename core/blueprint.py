@@ -189,9 +189,19 @@ class PlanFile:
 
         def extract(key: str) -> str:
             for line in content.splitlines():
+                # Flexible match: key might be preceded by list markers and whitespace
+                # e.g. "  - Implementation status: `COMPLETE`"
                 if key in line and ":" in line:
                     _, _, value = line.partition(":")
-                    return value.strip().strip("`").strip("*").strip()
+                    # Strip markdown formatting and surrounding whitespace
+                    # We strip characters individually from both ends
+                    val = value.strip().strip("`").strip("*").strip("_").strip("~").strip()
+                    # Grab first word to ignore trailing comments or punctuation
+                    word = val.split()[0] if val else ""
+                    # If the word itself still has trailing markdown markers (like ` or *)
+                    # we strip them again.
+                    word = word.strip("`").strip("*").strip("_").strip("~")
+                    return word
             return ""
 
         plan_status = ReviewStatus.DRAFT
