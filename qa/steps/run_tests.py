@@ -40,6 +40,9 @@ if TYPE_CHECKING:
 
 from opencode_pipelines.core.plan import PipelineContext
 
+SLUG = "run_tests"
+
+
 def run(ctx: PipelineContext) -> int:
     php_file = ctx.php_file
     run_dir = ctx.run_dir

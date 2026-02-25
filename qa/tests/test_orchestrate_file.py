@@ -75,6 +75,76 @@ def mock_project_roots(tmp_dir, monkeypatch):
 # Plan I/O (Typed State)
 # ===========================================================================
 
+def test_resolve_start_step():
+    assert m._resolve_start_step(None) is None
+    assert m._resolve_start_step(0) == "preflight"
+    assert m._resolve_start_step(5) == "validate"
+    assert m._resolve_start_step(6) is None
+    assert m._resolve_start_step("plan") == "plan"
+    assert m._resolve_start_step("ghost") is None
+
+
+def test_steps_have_slugs():
+    assert m.preflight.SLUG == "preflight"
+    assert m.plan.SLUG == "plan"
+    assert m.review.SLUG == "review"
+    assert m.implement.SLUG == "implement"
+    assert m.run_tests.SLUG == "run_tests"
+    assert m.validate.SLUG == "validate"
+
+
+def test_strategic_iteration_respects_start_at(tmp_dir, fake_runner):
+    plan_path = make_plan(tmp_dir)
+    run_dir = tmp_dir / "run"
+    run_dir.mkdir()
+    ctx = m.PipelineContext(
+        runner=fake_runner,
+        php_file=tmp_dir / "Test.php",
+        rel_path=Path("Test.php"),
+        rel_noext="Test",
+        plan=plan_path,
+        run_dir=run_dir,
+        max_strategic_loops=3,
+        max_tactical_retries=3,
+        start_at="review",
+        force=False,
+    )
+
+    with patch("opencode_pipelines.qa.steps.plan.run") as mock_plan, \
+            patch("opencode_pipelines.qa.steps.review.run") as mock_review, \
+            patch("opencode_pipelines.qa.steps.implement.run") as mock_implement:
+        m.strategic_iteration(ctx)
+        mock_plan.assert_not_called()
+        mock_review.assert_called_once()
+
+
+def test_tactical_iteration_respects_start_at(tmp_dir, fake_runner):
+    plan_path = make_plan(tmp_dir)
+    run_dir = tmp_dir / "run"
+    run_dir.mkdir()
+    ctx = m.PipelineContext(
+        runner=fake_runner,
+        php_file=tmp_dir / "Test.php",
+        rel_path=Path("Test.php"),
+        rel_noext="Test",
+        plan=plan_path,
+        run_dir=run_dir,
+        max_strategic_loops=3,
+        max_tactical_retries=3,
+        start_at="run_tests",
+        force=False,
+    )
+
+    with patch("opencode_pipelines.qa.steps.implement.run") as mock_implement, \
+            patch("opencode_pipelines.qa.steps.run_tests.run") as mock_tests, \
+            patch("opencode_pipelines.qa.steps.validate.run") as mock_validate:
+        mock_tests.return_value = 0
+        m.tactical_iteration(ctx)
+        mock_implement.assert_not_called()
+        mock_tests.assert_called_once()
+        mock_validate.assert_called_once()
+
+
 def test_step_review_stops_on_human_review(tmp_dir, fake_runner):
     plan = make_plan(tmp_dir)
     pf = PlanFile(plan)

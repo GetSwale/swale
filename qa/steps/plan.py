@@ -23,8 +23,6 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 PHP_EXCLUDE = {"tests", "Tests", "vendor", "node_modules", ".opencode"}
 from opencode_pipelines.core.plan import (
     PipelineContext,
-    StepResult,
-    Step,
     PipelineStop,
     PlanFile,
     Status,
@@ -68,6 +66,9 @@ def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
 def run_oc(runner: CommandRunner, agent: str, prompt: str) -> None:
     """Helper to run an agent via oc-run."""
     runner.run_oc(agent, prompt)
+
+
+SLUG = "plan"
 
 
 def run(ctx: PipelineContext) -> None:

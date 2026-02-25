@@ -32,6 +32,9 @@ from opencode_pipelines.core.plan import (
 )
 
 
+SLUG = "implement"
+
+
 def run(ctx: PipelineContext) -> None:
     """Execute implementation logic (standalone)."""
     print("    Step 3: Implementing/Fixing")

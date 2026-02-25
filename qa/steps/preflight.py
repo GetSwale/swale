@@ -20,6 +20,9 @@ from opencode_pipelines.core.plan import PipelineContext, PreflightFailed
 from opencode_pipelines.core.runner import CommandRunner
 
 
+SLUG = "preflight"
+
+
 def run(ctx: PipelineContext) -> None:
 
     # docker

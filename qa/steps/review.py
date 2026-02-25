@@ -31,6 +31,9 @@ from opencode_pipelines.core.plan import (
 )
 
 
+SLUG = "review"
+
+
 def run(ctx: PipelineContext) -> None:
     pf = PlanFile(ctx.plan)
     state = pf.read_state()

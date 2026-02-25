@@ -60,7 +60,7 @@ class PipelineContext:
     run_dir: Path
     max_strategic_loops: int
     max_tactical_retries: int
-    start_at: int | str | None
+    start_at: str | None
     force: bool
 
     strategic_loop: int = 0
@@ -68,9 +68,11 @@ class PipelineContext:
     total_loops: int = 0
     test_exit_code: int | None = None
 
+
 class StepResult:
     def __init__(self, ctx: PipelineContext):
         self.ctx = ctx
+
 
 class Step(Protocol):
     id: int
@@ -81,54 +83,43 @@ class Step(Protocol):
 
     def run(self, ctx: PipelineContext) -> StepResult: ...
 
-def gate(start_at: int | str | None, step_id: int, step_slug: str) -> bool:
+
+def gate(start_at: str | None, step_slug: str, step_slugs: list[str]) -> bool:
+    """Returns True if the step should run given the starting point."""
     if start_at is None:
         return True
-    if isinstance(start_at, int):
-        return start_at <= step_id
-    return False # Semantic gating will be handled by the sequence mapping
+    if start_at not in step_slugs:
+        return True
+    return step_slugs.index(step_slug) >= step_slugs.index(start_at)
+
 
 class SimpleStep:
-    def __init__(self, id: int, name: str, slug: str, fn: Callable[[PipelineContext], PipelineContext]):
-        self.id = id
+    def __init__(self, name: str, slug: str, fn: Callable[[PipelineContext], PipelineContext]):
         self.name = name
         self.slug = slug
         self.fn = fn
 
-    def should_run(self, ctx: PipelineContext) -> bool:
-        return gate(ctx.start_at, self.id, self.slug)
-
     def run(self, ctx: PipelineContext) -> StepResult:
         return StepResult(self.fn(ctx))
 
+
 class StepSequence:
-    def __init__(self, start_at: int | str | None = None):
+    def __init__(self, start_at: str | None = None):
         self.steps: list[SimpleStep] = []
         self.start_at = start_at
-        self._counter = 0
-        self._slug_map: dict[str, int] = {}
 
     def add(self, slug: str, name: str, fn: Callable[[PipelineContext], PipelineContext]) -> 'StepSequence':
-        step_id = self._counter
-        step = SimpleStep(id=step_id, name=name, slug=slug, fn=fn)
+        step = SimpleStep(name=name, slug=slug, fn=fn)
         self.steps.append(step)
-        self._slug_map[slug] = step_id
-        self._counter += 1
         return self
 
     def run(self, ctx: PipelineContext) -> PipelineContext:
-        effective_start_at = self.start_at
-        if isinstance(self.start_at, str):
-            effective_start_at = self._slug_map.get(self.start_at, 0)
+        slugs = [s.slug for s in self.steps]
+        for step in self.steps:
+            if gate(self.start_at, step.slug, slugs):
+                ctx = step.run(ctx).ctx
+        return ctx
 
-        ctx = replace(ctx, start_at=effective_start_at)
-        return run_steps(ctx, self.steps)
-
-def run_steps(ctx: PipelineContext, steps: Iterable[Step]) -> PipelineContext:
-    for step in steps:
-        if step.should_run(ctx):
-            ctx = step.run(ctx).ctx
-    return ctx
 
 class PlanFile:
     def __init__(self, path: Path):

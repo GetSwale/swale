@@ -38,9 +38,10 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args
+from opencode_pipelines.core.cli import parse_pipeline_args
 from opencode_pipelines.core.plan import (
     PipelineState, PlanFile, Status, ReviewStatus,
-    PipelineContext, Step, StepResult, SimpleStep, StepSequence, run_steps,
+    PipelineContext, StepSequence,
     PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed,
     validate_plan_detailed, snapshot_plan, enforce_tests_only_diff, plan_is_complete,
 )
@@ -109,6 +110,22 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
 
 # ── Iteration logic ──────────────────────────────────────────────────────────
 
+_STEPS = {mod.SLUG: mod for mod in [preflight, plan, review, implement, run_tests, validate]}
+_STEP_SLUGS = list(_STEPS.keys())
+
+
+def _resolve_start_step(start_at: int | str | None) -> str | None:
+    if start_at is None:
+        return None
+    if isinstance(start_at, int):
+        if 0 <= start_at < len(_STEP_SLUGS):
+            return _STEP_SLUGS[start_at]
+        return None
+    if start_at in _STEP_SLUGS:
+        return start_at
+    return None
+
+
 def strategic_iteration(ctx: PipelineContext) -> PipelineContext:
     ctx = replace(ctx, strategic_loop=ctx.strategic_loop + 1)
     if ctx.strategic_loop > ctx.max_strategic_loops:
@@ -132,10 +149,10 @@ def strategic_iteration(ctx: PipelineContext) -> PipelineContext:
     if previous_activity:
         PlanFile(ctx.plan).append_activity(f"[Recovering from strategic loop {ctx.strategic_loop - 1}]\n{previous_activity}")
 
-    pipeline = (StepSequence(start_at=ctx.start_at)
-        .add("plan", "Plan", lambda ctx: (plan.run(ctx), ctx)[1])
-        .add("review", "Review", lambda ctx: (review.run(ctx), ctx)[1]))
-    ctx = pipeline.run(ctx)
+    ctx = (StepSequence(start_at=ctx.start_at)
+           .add(plan.SLUG, "Plan", lambda ctx: (plan.run(ctx), ctx)[1])
+           .add(review.SLUG, "Review", lambda ctx: (review.run(ctx), ctx)[1])
+           .run(ctx))
 
     # Tactical sub-loop
     ctx = replace(ctx, tactical_loop=0)
@@ -171,11 +188,12 @@ def tactical_iteration(ctx: PipelineContext) -> PipelineContext:
     print(f"    Tactical Loop {ctx.tactical_loop} of {ctx.max_tactical_retries} (Total Loops: {ctx.total_loops})")
     print("  ────────────────────────────────────")
 
-    pipeline = (StepSequence(start_at=ctx.start_at)
-        .add("implement", "Implement", lambda ctx: (implement.run(ctx), ctx)[1])
-        .add("run_tests", "Run Tests", lambda ctx: replace(ctx, test_exit_code=run_tests.run(ctx)))
-        .add("validate", "Validate", lambda ctx: (validate.run(ctx), ctx)[1]))
-    ctx = pipeline.run(ctx)
+    ctx = (StepSequence(start_at=ctx.start_at)
+           .add(implement.SLUG, "Implement", lambda ctx: (implement.run(ctx), ctx)[1])
+           .add(run_tests.SLUG, "Run Tests", lambda ctx: replace(ctx, test_exit_code=run_tests.run(ctx)))
+           .add(validate.SLUG, "Validate", lambda ctx: (validate.run(ctx), ctx)[1])
+           .run(ctx))
+
     return ctx
 
 
@@ -210,7 +228,7 @@ def run_pipeline(
         run_dir=run_dir,
         max_strategic_loops=max_strategic_loops,
         max_tactical_retries=max_tactical_retries,
-        start_at=start_at,
+        start_at=_resolve_start_step(start_at),
         force=force,
     )
 
@@ -228,12 +246,12 @@ def run_pipeline(
 
     try:
         # ── Step 0: Preflight ─────────────────────────────────────────────────────
-        pipeline = (StepSequence(start_at=ctx.start_at)
-            .add("preflight", "Preflight", lambda ctx: (preflight.run(ctx), ctx)[1]))
-        ctx = pipeline.run(ctx)
+        ctx = (StepSequence(start_at=ctx.start_at)
+               .add(preflight.SLUG, "Preflight", lambda ctx: (preflight.run(ctx), ctx)[1])
+               .run(ctx))
 
         # ── Strategic loops ───────────────────────────────────────────────────────
-        while not plan_is_complete(ctx.plan) or (ctx.start_at is not None and (isinstance(ctx.start_at, str) or ctx.start_at >= 0)):
+        while not plan_is_complete(ctx.plan) or (ctx.start_at is not None and ctx.start_at in _STEP_SLUGS):
             ctx = strategic_iteration(ctx)
             # Reset start_at after first strategic iteration
             if ctx.start_at is not None:

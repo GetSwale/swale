@@ -31,6 +31,9 @@ from opencode_pipelines.core.plan import (
 )
 
 
+SLUG = "validate"
+
+
 def run(ctx: PipelineContext) -> None:
     """Runs the validator agent on a single testing plan."""
     print("    Step 5: Validating")
