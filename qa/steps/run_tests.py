@@ -38,14 +38,23 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from opencode_pipelines.core.runner import CommandRunner
 
-def run(runner: CommandRunner, php_file: Path, run_dir: Path) -> int:
+from opencode_pipelines.core.plan import PipelineContext
+
+def run(ctx: PipelineContext) -> int:
+    php_file = ctx.php_file
+    run_dir = ctx.run_dir
+    runner = ctx.runner
+
     module_root = _module_root_from_rel(str(php_file))
     if not module_root:
         print(f"Error: Could not infer module root from {php_file}")
         return 1
 
-    unit_dir = Path(module_root) / "tests/src/Unit"
-    kernel_dir = Path(module_root) / "tests/src/Kernel"
+    # Ensure we use the full path for existence checks.
+    # runner.project_root might be a string or Path.
+    root_path = Path(runner.project_root)
+    unit_dir = root_path / module_root / "tests/src/Unit"
+    kernel_dir = root_path / module_root / "tests/src/Kernel"
 
     run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -54,7 +63,11 @@ def run(runner: CommandRunner, php_file: Path, run_dir: Path) -> int:
     if unit_dir.exists():
         print(f"Running Unit tests in {unit_dir}...")
         log_file = run_dir / "phpunit-unit.log"
-        ec = runner.run_ddev(["exec", "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", str(unit_dir)], log_file=log_file)
+        # phpunit should run relative to project root in ddev
+        # unit_dir here is absolute (if in test) or relative to project root (if production)
+        # We should ensure it's relative to project root for the ddev command
+        rel_unit_dir = os.path.relpath(unit_dir, root_path)
+        ec = runner.run_ddev(["exec", "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", rel_unit_dir], log_file=log_file)
         if ec != 0:
             total_ec = 1
     else:
@@ -66,15 +79,17 @@ def run(runner: CommandRunner, php_file: Path, run_dir: Path) -> int:
         env = os.environ.copy()
         env["SIMPLETEST_DB"] = "mysql://db:db@db/db"
         env["SIMPLETEST_BASE_URL"] = "http://web"
+        rel_kernel_dir = os.path.relpath(kernel_dir, root_path)
         cmd = [
             "exec",
-            "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", str(kernel_dir)
+            "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", rel_kernel_dir
         ]
         ec = runner.run_ddev(cmd, log_file=log_file)
         if ec != 0:
             total_ec = 1
 
     (run_dir / "tests.exitcode").write_text(str(total_ec))
+    ctx.test_exit_code = total_ec
     return total_ec
 
 
@@ -93,8 +108,7 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 def main(runner: CommandRunner | None = None) -> None:
-    if runner is None:
-        runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+    from opencode_pipelines.core.runner import CommandRunner
 
     if len(sys.argv) < 3:
         print("Usage: python3 run_tests.py <php_file> <run_dir>")
@@ -102,8 +116,23 @@ def main(runner: CommandRunner | None = None) -> None:
 
     php_file = Path(sys.argv[1])
     run_dir = Path(sys.argv[2])
+    if runner is None:
+        runner = CommandRunner(PROJECT_ROOT, OC_RUN)
 
-    ec = run(runner, php_file, run_dir)
+    ctx = PipelineContext(
+        runner=runner,
+        php_file=php_file,
+        rel_path=str(php_file),
+        rel_noext=str(php_file.with_suffix('')),
+        plan=run_dir / "plan.md", # Dummy plan path for CLI usage
+        run_dir=run_dir,
+        max_strategic_loops=1,
+        max_tactical_retries=1,
+        start_at=None,
+        force=False
+    )
+
+    ec = run(ctx)
 
     sys.exit(ec)
 
@@ -118,5 +147,4 @@ def _module_root_from_rel(rel_path: str) -> str | None:
 
 
 if __name__ == "__main__":
-    from opencode_pipelines.core.runner import CommandRunner
     main()

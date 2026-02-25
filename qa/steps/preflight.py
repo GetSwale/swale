@@ -21,7 +21,7 @@ from opencode_pipelines.core.runner import CommandRunner
 
 
 def run(ctx: PipelineContext) -> None:
-    
+
     # docker
     if not shutil.which("docker"):
         raise PreflightFailed("docker is not installed or not on PATH")
@@ -35,7 +35,7 @@ def run(ctx: PipelineContext) -> None:
     # If we are ALREADY inside a ddev container, ddev status might fail or be unavailable.
     # We check for DDEV_PROJECT environment variable as a proxy for 'running inside ddev'.
     if os.environ.get("IS_DDEV_PROJECT") == "true" or os.environ.get("DDEV_PROJECT"):
-        ctx.runner.print(f"✅  Detected execution inside DDEV container.")
+        print(f"✅  Detected execution inside DDEV container.")
         status = "running"
     else:
         result = ctx.runner.run_captured(
@@ -59,7 +59,6 @@ def run(ctx: PipelineContext) -> None:
 def main(runner: CommandRunner | None = None) -> None:
     if runner is None:
         # Fallback for standalone execution if needed, but discouraged
-        from pathlib import Path
         project_root = Path(os.environ.get("QA_PROJECT_ROOT", ".")).resolve()
         oc_run_path = project_root / ".opencode/bin/oc-run.sh"
         runner = CommandRunner(project_root, oc_run_path)
