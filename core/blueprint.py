@@ -16,6 +16,8 @@ class Status(str, Enum):
     IN_PROGRESS = 'IN_PROGRESS'
     COMPLETE = 'COMPLETE'
     ALL_PASSED = 'ALL_PASSED'
+    FAILURES_REMAIN = 'FAILURES_REMAIN'
+    NOT_IMPLEMENTED_REMAIN = 'NOT_IMPLEMENTED_REMAIN'
 
 class ReviewStatus(str, Enum):
     DRAFT = 'DRAFT'
@@ -322,6 +324,24 @@ class PlanFile:
                 1,
             )
             self.path.write_text(text, encoding="utf-8")
+
+    def record_action(self, agent_slug: str, log_message: str, **state_overrides: any) -> None:
+        """
+        Robustly records an orchestrator action.
+        Updates 'Last action', 'Loop count' (if provided), and appends to 'Activity Log'.
+        """
+        state = self.read_state()
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        # Update last_action automatically
+        updates = {
+            "last_action": f"{agent_slug}-orchestrator — {ts}",
+            **state_overrides
+        }
+        state = replace(state, **updates)
+
+        self.write_state(state)
+        self.append_activity(log_message)
 
     def validate(self) -> bool:
         """Return True if the plan file exists, has >=10 lines, and contains '## Pipeline State'."""

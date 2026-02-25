@@ -66,6 +66,7 @@ The test file must NOT be written next to the plan file — the plan is stored s
 
 **If a gap lists multiple input variations of the same behavior**, implement as a single parameterised
 test method. Choose the type based on complexity:
+
 - Use multiple `#[TestWith([...])]` attributes for simple rows needing no descriptive keys
 - Use `#[DataProvider('providerName')]` with a `public static` provider method when rows need descriptive
   keys or complex setup
@@ -94,13 +95,13 @@ Do not touch `- [x]`, `- [s]`, or `- [f]` items.
 Metadata in docblock comments (`@group`, `@dataProvider`, `@covers`, etc.) is deprecated and will not be
 supported in PHPUnit 12. Always use PHP attributes instead.
 
-| Deprecated docblock | Use attribute instead |
-|---|---|
-| `@test` | `#[Test]` |
-| `@group my_group` | `#[Group('my_group')]` |
-| `@dataProvider providerName` | `#[DataProvider('providerName')]` |
-| `@testWith [...]` | `#[TestWith([...])]` |
-| `@covers ClassName::method` | `#[CoversClass(ClassName::class)]` on the **class**, not the method |
+| Deprecated docblock          | Use attribute instead                                               |
+|------------------------------|---------------------------------------------------------------------|
+| `@test`                      | `#[Test]`                                                           |
+| `@group my_group`            | `#[Group('my_group')]`                                              |
+| `@dataProvider providerName` | `#[DataProvider('providerName')]`                                   |
+| `@testWith [...]`            | `#[TestWith([...])]`                                                |
+| `@covers ClassName::method`  | `#[CoversClass(ClassName::class)]` on the **class**, not the method |
 
 `#[CoversClass]` goes on the test class itself, not on individual methods:
 
@@ -130,6 +131,7 @@ Never use `@covers` or method-level coverage annotations on individual test meth
 ### Data providers
 
 **`#[TestWith]`** — for simple rows with no descriptive keys needed. Apply multiple attributes:
+
 ```php
 #[TestWith([0, 0, 0])]
 #[TestWith([-3, 4, 1])]
@@ -138,6 +140,7 @@ public function testAddReturnsCorrectSum(int $a, int $b, int $expected): void
 ```
 
 **`#[DataProvider('providerName')]`** — when rows need descriptive keys or complex setup:
+
 ```php
 #[DataProvider('addInputProvider')]
 public function testAddReturnsCorrectSum(int $a, int $b, int $expected): void
@@ -156,6 +159,9 @@ public static function addInputProvider(): array {
 - When extending an existing `#[TestWith]` test, add attributes — do not convert it to `#[DataProvider]`
   unless the gap explicitly calls for it.
 - When extending an existing `#[DataProvider]` provider, add rows to the existing static method.
+- One representative row per distinct condition — do not add multiple rows that exercise the same
+  code path with different specific values. "Both operands negative" needs one row, not three.
+  If you find yourself writing `[-1,-2,-3]`, `[-3,-4,-7]`, `[-5,-5,-10]`, that is one row, not three.
 
 ### Setup and teardown
 
@@ -256,14 +262,10 @@ share identical assertion logic are a sign of overfitting — collapse them into
 
 ## Update the plan file
 
-Patch only these three fields — nothing else:
+The orchestrator will handle updating the "Pipeline State" and "Activity Log" sections. You should NOT attempt to update
+those sections yourself via `apply_patch`.
 
-- `Implementation status` → `IN_PROGRESS` (first run) or `COMPLETE` (all gaps attempted)
-- `Last action` → `implementer-agent — {date} {time}`
-- Append to Activity Log:  
-  `{date} {time} — Implementer: {N} tests implemented, {N} skipped`
-
-Do NOT mark or modify checklist items.  
+Do NOT mark or modify checklist items.
 Do NOT modify `Loop count`.
 
 ---

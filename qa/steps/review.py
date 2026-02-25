@@ -58,6 +58,15 @@ def run(ctx: PipelineContext) -> None:
         raise PipelineStop(f"Plan validation failed: {failures}")
     snapshot_plan(ctx.plan, ctx.run_dir, "reviewed")
 
+    # Programmatically update the Pipeline State after the reviewer finishes
+    PlanFile(ctx.plan).record_action(
+        agent_slug="reviewer",
+        log_message="Reviewer: review complete — plan marked REVIEW_COMPLETE",
+        plan_status=ReviewStatus.REVIEW_COMPLETE
+    )
+
+    print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")
+
 
 def main(runner: CommandRunner | None = None) -> None:
     parser = argparse.ArgumentParser()

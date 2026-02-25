@@ -47,6 +47,7 @@ from opencode_pipelines.core.blueprint import (
     in_git_repo, _module_root_from_rel, _git_changed_files,
 )
 from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate
+from opencode_pipelines.qa.steps import report
 
 
 # Resolve PROJECT_ROOT:
@@ -212,6 +213,14 @@ def strategic_iteration(ctx: PipelineContext) -> PipelineContext:
 
 # ── Main Pipeline ─────────────────────────────────────────────────────────────
 
+def _generate_report(ctx: PipelineContext, outcome: str) -> None:
+    """Generate the human-readable report, silently skipping on errors."""
+    try:
+        report.run(ctx, pipeline_outcome=outcome)
+    except Exception as e:
+        print(f"  ⚠️  Report generation failed (non-fatal): {e}")
+
+
 def run_pipeline(
     runner: CommandRunner,
     php_file: Path,
@@ -277,9 +286,22 @@ def run_pipeline(
             if plan_is_complete(ctx.plan):
                 break
 
+    except MaxLoopsExceeded as e:
+        print(f"\n⏰  Max loops exceeded: {e}")
+        _generate_report(ctx, "max_loops")
+        sys.exit(1)
+
+    except HumanReviewRequired as e:
+        print(f"\n👁️  Human review required: {e}")
+        _generate_report(ctx, "human_review")
+        sys.exit(1)
+
     except PipelineStop as e:
         print(f"\n⛔  Pipeline stopped: {e}")
+        _generate_report(ctx, "stopped")
         sys.exit(1)
+
+    _generate_report(ctx, "complete")
 
     print("════════════════════════════════════════")
     print("  ✅  Pipeline complete — passed")

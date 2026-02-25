@@ -83,12 +83,30 @@ def run(ctx: PipelineContext) -> None:
     # Success snapshot
     snapshot_plan(ctx.plan, ctx.run_dir, "implemented")
 
+    # Programmatically update the Pipeline State after the implementer finishes
+    # Determine implementation status based on whether all gaps are attempted
+    plan_content = ctx.plan.read_text(encoding="utf-8")
+    has_not_started = "- [ ]" in plan_content
+
+    new_status = Status.COMPLETE
+    if has_not_started:
+        new_status = Status.IN_PROGRESS
+
+    PlanFile(ctx.plan).record_action(
+        agent_slug="implementer",
+        log_message=f"Implementer: implementation status set to {new_status.value}",
+        implementation_status=new_status
+    )
+
+    print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
+
     # Diff gate enforcement
     if not enforce_tests_only_diff(ctx.rel_path, ctx.plan, ctx.runner):
-        pf = PlanFile(ctx.plan)
-        state = pf.read_state()
-        state = replace(state, requires_human_review=True)
-        pf.write_state(state)
+        PlanFile(ctx.plan).record_action(
+            agent_slug="implementer",
+            log_message="Orchestrator: Non-test edits detected. Marked plan for human review.",
+            requires_human_review=True
+        )
         print("⛔  Non-test edits detected. Marked plan for human review.")
         raise NonTestEditsDetected("Non-test edits detected in module root")
 

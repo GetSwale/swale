@@ -23,12 +23,13 @@ Your input will be in the form:
 `your file is: {path/to/ClassName.php}, analysis output path: {path/to/ClassName.analysis.md}`
 
 Before writing the analysis you must read two files:
+
 1. The source class at the path provided.
 2. The existing test file for this class, if it exists. Derive its location from the source path:
-   - Source: `{module_root}/src/Service/Foo.php`
-   - Unit test: `{module_root}/tests/src/Unit/Service/FooTest.php`
-   - Kernel test: `{module_root}/tests/src/Kernel/Service/FooTest.php`
-   If no test file exists, note that — do not treat it as an error.
+    - Source: `{module_root}/src/Service/Foo.php`
+    - Unit test: `{module_root}/tests/src/Unit/Service/FooTest.php`
+    - Kernel test: `{module_root}/tests/src/Kernel/Service/FooTest.php`
+      If no test file exists, note that — do not treat it as an error.
 
 Do not scan the broader directory. Write the analysis to the specified output path.
 
@@ -73,6 +74,7 @@ For each test method found, identify what type it is and what it covers:
   the method body exercises. Be specific — "covers positive integer inputs only" not "test exists".
 
 For each existing test, note:
+
 - The test method name
 - The parameterisation type (`#[TestWith]`, `#[DataProvider]`, or none)
 - For parameterised tests: the provider method name if applicable
@@ -94,6 +96,7 @@ Do not skip a type without stating why. Save detailed explanation for the Findin
 - object or interface: returns null — returns empty — throws
 
 **Return value / side effects:**
+
 - What does the method return? Could any flagged inputs above cause it to return the wrong value?
 - Does the method write to state, cache, a database, a log, or emit an event?
 - For each side effect: what does it write, and could unusual input cause it to write the wrong thing,
@@ -101,6 +104,7 @@ Do not skip a type without stating why. Save detailed explanation for the Findin
 
 **Dependencies:**
 For each injected service or collaborator this method calls:
+
 - Which method(s) does it call on the dependency?
 - What happens in this method if the dependency returns `null`?
 - What happens if the dependency returns an empty result?
@@ -115,32 +119,42 @@ A structured list of conditions worth testing that are NOT already covered by ex
 Do not list conditions already covered — the planner only needs to know what is missing.
 Before listing findings, group them:
 
-**Group input variations that exercise the same code path** — these are candidates for a single
-parameterised test method using a PHPUnit data provider. If multiple input values all exercise the same
-logic and produce analogous outputs (e.g. zero, negative, both negative for an add() method that has no
-branches), mark them as a group explicitly.
+**Always prefer parameterisation over additional separate findings** — before listing a condition as
+a separate finding, ask: does this exercise the same code path as another finding but with different input
+values? If yes, it belongs as a row in a parameterised test, not a separate entry. Only list conditions
+separately when they exercise a genuinely distinct code path, side effect, or behavioral outcome.
 
-**List separately** any condition that exercises a distinct code path, side effect, or behavioral outcome —
+**Group input variations that exercise the same code path** — these are candidates for a single
+parameterised test using `#[TestWith]` or `#[DataProvider]`. For each group, one representative row per
+distinct condition is sufficient. "Both operands negative" is one condition needing one representative
+row — do not list multiple examples of the same condition (e.g. `-1,-2`, `-3,-4`, `-5,-5` are all the
+same condition). Pick one and move on.
+
+**List separately** only conditions that exercise a distinct code path, side effect, or behavioral outcome —
 these each warrant their own test method regardless of input similarity.
 
 Format your findings as:
 
 *Extend existing parameterised test (conditions missing from an existing provider or #[TestWith]):*
+
 - Extend `#[TestWith]` on `testMethodName` with: [list missing conditions]
 - Extend `testMethodNameProvider` with rows for: [list missing conditions]
   (Use the first form if the existing test uses `#[TestWith]`, the second if it uses `#[DataProvider]`)
 
 *New parameterised test needed (no existing test, multiple input variations of same code path):*
+
 - `methodName()` input variations: [list conditions] — all exercise [describe the shared path/behavior]
   Note: simple tables with no complex setup suit `#[TestWith]`; cases needing descriptive keys suit `#[DataProvider]`
 
 *New separate test method needed (distinct code path, side effect, or behavioral outcome):*
+
 - `methodName()` [specific condition] — [what distinct behavior or outcome is being verified]
 
 Do NOT include findings based on concurrency, race conditions, or parallel execution. PHP handles requests
 single-threadedly — these scenarios do not apply and will produce untestable gaps.
 
 Good findings (specific):
+
 - Data provider candidate: `add()` input variations — zero operands, negative, both negative, large values
   — all exercise the same addition + state write path with analogous outputs
 - Separate test: `add()` state write uses correct key `'qa_pipe_test.last_sum'` — verifies side effect
@@ -148,6 +162,7 @@ Good findings (specific):
 - Separate test: `getLastSum()` with non-integer state value — distinct branch (type filter returns null)
 
 Bad findings (too vague — do not write these):
+
 - test edge cases
 - test with invalid input
 - verify error handling

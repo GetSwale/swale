@@ -71,6 +71,30 @@ def run(ctx: PipelineContext) -> None:
         print(f"    ⚠️  Validator failed for {ctx.plan}")
         raise PipelineStop(f"Validator failed with exit code {ec}")
 
+    # Post-agent programmatic update
+    # We update the state via the PlanFile class which is much more robust than apply_patch.
+    # The agent is still responsible for updating checkboxes via apply_patch (fine for individual lines),
+    # but the orchestrator takes over the critical Pipeline State block.
+    plan_content = ctx.plan.read_text(encoding="utf-8")
+
+    # Determine new validation status based on checkboxes in the plan
+    has_failed = "- [f]" in plan_content
+    has_unimplemented = "- [ ]" in plan_content
+
+    new_status = Status.ALL_PASSED
+    if has_failed:
+        new_status = Status.FAILURES_REMAIN
+    elif has_unimplemented:
+        new_status = Status.NOT_IMPLEMENTED_REMAIN
+
+    PlanFile(ctx.plan).record_action(
+        agent_slug="validator",
+        log_message=f"Validator: validation status set to {new_status.value}",
+        validation_status=new_status
+    )
+
+    print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
+
     ok, reasons = validate_plan_detailed(ctx.plan)
     if not ok:
         print("    ⛔  Validator corrupted the plan file:")

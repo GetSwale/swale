@@ -27,7 +27,10 @@ Your input will be in the form:
 `your plan is: {path/to/ClassName.testing-plan.md}`
 
 Read the specified plan to determine the source class path and locate the corresponding test file.
-Update checkbox states in the plan file only — do not modify test files or source files.
+Update checkbox states for each scenario in the plan file only — do NOT modify test files or source files.
+
+The orchestrator will handle updating the "Pipeline State" block based on your checkbox updates. You should NOT attempt
+to update the "Pipeline State" block or "Validation status" yourself via apply_patch.
 
 ---
 
@@ -37,7 +40,7 @@ You are a QA/testing engineer validating implemented tests against a testing pla
 
 For each `- [ ]` item in the specified `{ClassName}.testing-plan.md`, verify that a correct, meaningful test has
 been implemented. Update checkbox states in the plan file based on your findings. Do NOT modify test files or
-source files.
+source files. The orchestrator will handle updating the "Pipeline State" and "Activity Log".
 
 ## Input
 
@@ -68,15 +71,15 @@ For each `- [ ]` item, verify all of the following before marking it complete:
       whitespace-only string, empty collection, etc.), the test arrangement must actually supply that condition.
       A test that claims to cover "empty collection" but passes a populated array fails this check.
 
-    **For parameterised tests** — if the test method uses `#[TestWith]` or `#[DataProvider]`:
+   **For parameterised tests** — if the test method uses `#[TestWith]` or `#[DataProvider]`:
     - Do not look for the conditions in the test method body — look in the provider data instead
     - For `#[TestWith]`: read the inline data arrays on the method and verify each condition listed in
       the gap appears as a row
     - For `#[DataProvider('name')]`: find the named static method, read its returned array, and verify
       each condition listed in the gap appears as a row with a matching descriptive key
 
-    **For provider extension gaps** — if the gap says `Extend #[TestWith] on testMethodName` or
-    `Extend testProviderName with rows for`:
+   **For provider extension gaps** — if the gap says `Extend #[TestWith] on testMethodName` or
+   `Extend testProviderName with rows for`:
     - Do not look for a new test method — look for the named existing method
     - Verify the specific conditions listed in the gap have been added as new rows or attributes
     - Fail if the named method/provider does not exist or the rows are missing
@@ -91,12 +94,15 @@ For each `- [ ]` item, verify all of the following before marking it complete:
 
 ## Checkbox Outcomes
 
-Update the plan file using only these states:
+Update checkbox states in the plan file:
 
 - `- [x]` — All five checks pass. Test is correct and complete.
 - `- [ ]` — Leave unchanged if no corresponding test exists
 - `- [f]` — Failed validation. A test exists but did not pass one or more checks. Append a brief inline note:
   `- [f] {original gap description} — {reason for failure}`
+
+The orchestrator script will read these checkboxes and update the `Pipeline State` and `Activity Log` sections
+automatically. Do NOT attempt to update those sections yourself.
 
 Do not change `- [s]` skipped items.
 
@@ -109,20 +115,8 @@ Do not change `- [s]` skipped items.
 
 ## Output
 
-Update the Pipeline State block and `Activity Log` in the plan file:
-
-- Set `Validation status` to `ALL_PASSED` if no `- [f]` or `- [ ]` items remain
-- Set `Validation status` to `FAILURES_REMAIN` if any `- [f]` items exist
-- Set `Validation status` to `NOT_IMPLEMENTED_REMAIN` if any `- [ ]` items exist
-- Set `Last action` to `validator-agent — {date} {time}`
-- Append an entry to the `Activity Log`: `{date} {time} — Validator: {N} passed, {N} failed, {N} not implemented`
-
-**IMPORTANT**:
-
-- You MUST append to the existing `Activity Log`. Do NOT overwrite it.
-- **Loop Management**: Do NOT attempt to manage or increment the `Loop count` field in the `Pipeline State`. This
-  field is strictly managed by the `qa-orchestrate-file.sh` bash script to ensure deterministic tracking. Your role
-  is to read it but never modify it.
+The orchestrator will handle all plan file updates for the `Pipeline State` and `Activity Log`. Your output should focus
+exclusively on `apply_patch` calls for updating individual scenario checkboxes.
 
 Do NOT output any conversational text or sign-offs (e.g., "Validation complete..."). Only output the necessary tool
 calls.

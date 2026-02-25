@@ -80,7 +80,9 @@ type. The implementer chooses `#[TestWith]` for simple rows, `#[DataProvider]` w
 keys or complex setup.
 
 Example:
-- `add()` returns correct sum — input variations: zero operands, negative, both negative, large values (use data provider)
+
+- `add()` returns correct sum — input variations: zero operands, negative, both negative, large values (use data
+  provider)
 
 **2. A provider extension** — when an existing parameterised test is missing conditions. Use the exact
 format the analyzer prescribed, which identifies both the type and the target:
@@ -113,12 +115,14 @@ only — do not include it in the plan file:
 6. **Previous Failures** — (If applicable) Why did the previous plan fail to produce passing tests? Was the mocking too
    complex? Was an edge case missed? Was it actually a Kernel test instead of a Unit test?
 7. **Loop Management** — Do NOT attempt to manage or increment the `Loop count` field in the `Pipeline State`. This
-   field is strictly managed by the `qa-orchestrate-file.sh` bash script to ensure deterministic tracking. Your role
-   is to read it but never modify it.
+   field is strictly managed by the orchestrator.
+8. **Pipeline State** — The orchestrator will handle updating the "Pipeline State" block and "Activity Log". You should
+   NOT attempt to update the "Pipeline State" block or "Validation status" yourself via apply_patch.
 
 ## Per-Method Input Analysis (mandatory — complete before writing any gaps)
 
 Read the analysis file provided via the `analysis:` input. It contains:
+
 - Existing coverage per method — what is already tested and what patterns exist
 - Per-method findings — parameter edge cases, side effects, dependency behaviors, branches
 - A findings summary per method listing only uncovered conditions
@@ -155,11 +159,7 @@ After drafting the plan, run these checks before writing the file. All must pass
    identified.
 10. **Summary reconciliation** — Recount all summary figures. They must match the actual contents of the plan exactly.
 
-Only write the plan file once all checks pass. Append an initial entry to the `Activity Log`:
-
-- `{date} {time} — Planner: Initial draft generated with {N} gaps (High priority: {N})`
-- (If re-evaluating)
-  `{date} {time} — Planner: Strategic re-evaluation complete. Adjusted {N} gaps based on previous failures.`
+Only write the plan file once all checks pass. The orchestrator will handle the `Activity Log` entry.
 
 Do NOT output any conversational text or sign-offs (e.g., "Here is the plan...", "Would you like me to expand..."). Only
 output the tool calls to create the file.

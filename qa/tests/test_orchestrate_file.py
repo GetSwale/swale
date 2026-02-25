@@ -71,6 +71,38 @@ def mock_project_roots(tmp_dir, monkeypatch):
     return tmp_dir
 
 
+def test_run_pipeline_calls_report(tmp_dir, fake_runner, monkeypatch):
+    # Mock PROJECT_ROOT and DATA_ROOT
+    monkeypatch.setattr(m, "PROJECT_ROOT", tmp_dir)
+    monkeypatch.setattr(m, "DATA_ROOT", tmp_dir / "data")
+    (tmp_dir / "data" / "test-plans").mkdir(parents=True)
+
+    php_file = tmp_dir / "Foo.php"
+    php_file.write_text("<?php class Foo {}")
+
+    # Mock steps to avoid real execution
+    with patch("opencode_pipelines.qa.steps.preflight.run"), \
+         patch("opencode_pipelines.qa.steps.analyze.run"), \
+         patch("opencode_pipelines.qa.steps.plan.run"), \
+         patch("opencode_pipelines.qa.steps.review.run"), \
+         patch("opencode_pipelines.qa.steps.implement.run"), \
+         patch("opencode_pipelines.qa.steps.run_tests.run"), \
+         patch("opencode_pipelines.qa.steps.validate.run"), \
+         patch("opencode_pipelines.qa.steps.report.run") as mock_report, \
+         patch("opencode_pipelines.qa.orchestrate_file.plan_is_complete", side_effect=[False, True, True, True]), \
+         patch("opencode_pipelines.qa.orchestrate_file.in_git_repo", return_value=False):
+
+        m.run_pipeline(
+            runner=fake_runner,
+            php_file=php_file,
+            max_strategic_loops=1,
+            max_tactical_retries=1,
+            start_at=None
+        )
+
+        mock_report.assert_called_once()
+
+
 # ===========================================================================
 # Plan I/O (Typed State)
 # ===========================================================================
@@ -78,19 +110,22 @@ def mock_project_roots(tmp_dir, monkeypatch):
 def test_resolve_start_step():
     assert m._resolve_start_step(None) is None
     assert m._resolve_start_step(0) == "preflight"
-    assert m._resolve_start_step(5) == "validate"
-    assert m._resolve_start_step(6) is None
+    assert m._resolve_start_step(1) == "analyze"
+    assert m._resolve_start_step(6) == "validate"
+    assert m._resolve_start_step(7) is None
     assert m._resolve_start_step("plan") == "plan"
     assert m._resolve_start_step("ghost") is None
 
 
 def test_steps_have_slugs():
     assert m.preflight.SLUG == "preflight"
+    assert m.analyze.SLUG == "analyze"
     assert m.plan.SLUG == "plan"
     assert m.review.SLUG == "review"
     assert m.implement.SLUG == "implement"
     assert m.run_tests.SLUG == "run_tests"
     assert m.validate.SLUG == "validate"
+    assert m.report.SLUG == "report"
 
 
 def test_strategic_iteration_respects_start_at(tmp_dir, fake_runner):
@@ -103,6 +138,7 @@ def test_strategic_iteration_respects_start_at(tmp_dir, fake_runner):
         rel_path=Path("Test.php"),
         rel_noext="Test",
         plan=plan_path,
+        analysis_file=tmp_dir / "Test.analysis.md",
         run_dir=run_dir,
         max_strategic_loops=3,
         max_tactical_retries=3,
@@ -128,6 +164,7 @@ def test_tactical_iteration_respects_start_at(tmp_dir, fake_runner):
         rel_path=Path("Test.php"),
         rel_noext="Test",
         plan=plan_path,
+        analysis_file=tmp_dir / "Test.analysis.md",
         run_dir=run_dir,
         max_strategic_loops=3,
         max_tactical_retries=3,
@@ -155,6 +192,7 @@ def test_tactical_sequence_nesting(tmp_dir, fake_runner):
         rel_path=Path("Test.php"),
         rel_noext="Test",
         plan=plan_path,
+        analysis_file=tmp_dir / "Test.analysis.md",
         run_dir=run_dir,
         max_strategic_loops=3,
         max_tactical_retries=3,
@@ -162,7 +200,8 @@ def test_tactical_sequence_nesting(tmp_dir, fake_runner):
         force=False,
     )
 
-    with patch("opencode_pipelines.qa.steps.plan.run") as mock_plan, \
+    with patch("opencode_pipelines.qa.steps.analyze.run") as mock_analyze, \
+            patch("opencode_pipelines.qa.steps.plan.run") as mock_plan, \
             patch("opencode_pipelines.qa.steps.review.run") as mock_review, \
             patch("opencode_pipelines.qa.steps.implement.run") as mock_implement, \
             patch("opencode_pipelines.qa.steps.run_tests.run") as mock_tests, \
@@ -177,6 +216,7 @@ def test_tactical_sequence_nesting(tmp_dir, fake_runner):
             with patch("opencode_pipelines.qa.orchestrate_file.plan_is_complete", side_effect=[False, True]):
                 m.strategic_iteration(ctx)
 
+        mock_analyze.assert_called_once()
         mock_plan.assert_called_once()
         mock_review.assert_called_once()
         # tactical_sequence is nested in strategic_sequence, but strategic_iteration

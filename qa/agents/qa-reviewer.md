@@ -97,13 +97,7 @@ If the plan is complete and accurate, state clearly:
 
 ## Output
 
-Update the plan file **in place**.
-
-If changes were made, append a record to the `Activity Log`:
-`{date} {time} — Reviewer: {N} gaps added, {N} gaps removed, {N} gaps modified`
-
-If no changes were made, append:
-`{date} {time} — Reviewer: no changes — plan complete`
+Update the plan file **in place**. The orchestrator will handle the `Activity Log` entry.
 
 Do NOT output any conversational text. Only output the tool call to update the file.
 If you omit the tool call and only output conversational text, you HAVE FAILED.

@@ -271,6 +271,22 @@ def test_append_activity(plan_file):
             msg_idx = i
     assert msg_idx > header_idx
 
+    # Test multiple entries - unified logic appends to the top of the section
+    plan_file.append_activity("Second message")
+    content2 = plan_file.path.read_text()
+    assert "Second message" in content2
+    lines2 = content2.splitlines()
+    msg1_idx = -1
+    msg2_idx = -1
+    for i, line in enumerate(lines2):
+        if "Test message" in line:
+            msg1_idx = i
+        if "Second message" in line:
+            msg2_idx = i
+    # Since it replaces "## Activity Log" with "## Activity Log\n{entry}"
+    # newest should be above oldest
+    assert msg2_idx < msg1_idx
+
 def test_read_activity(plan_file):
     log = plan_file.read_activity()
     assert "Planner: Initial draft generated" in log

@@ -132,6 +132,23 @@ class PlanStep:
             raise PipelineStop(f"Planner produced an invalid plan: {failure_summary}")
 
         snapshot_plan(ctx.plan, ctx.run_dir, "planned")
+
+        # Programmatically update the Pipeline State after the planner finishes
+        # Extract number of gaps for the activity log
+        plan_content = ctx.plan.read_text(encoding="utf-8")
+        total_gaps = plan_content.count("- [ ]") + plan_content.count("- [x]") + plan_content.count("- [s]")
+
+        action_msg = f"Planner: Initial draft generated with {total_gaps} gaps"
+        if ctx.strategic_loop > 1:
+            action_msg = f"Planner: Strategic re-evaluation complete. Loop {ctx.strategic_loop}."
+
+        PlanFile(ctx.plan).record_action(
+            agent_slug="planner",
+            log_message=action_msg,
+            loop_count=ctx.strategic_loop
+        )
+
+        print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")
         print()
 
 
