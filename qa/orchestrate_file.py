@@ -44,7 +44,7 @@ from opencode_pipelines.core.plan import (
     PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed,
     validate_plan_detailed, snapshot_plan, enforce_tests_only_diff,
 )
-from opencode_pipelines.qa.steps import implement, plan as qaplan
+from opencode_pipelines.qa.steps import implement, plan as qaplan, validate
 
 
 # Resolve PROJECT_ROOT:
@@ -203,29 +203,7 @@ def step_run_tests(ctx: PipelineContext) -> PipelineContext:
 
 
 def step_validate(ctx: PipelineContext) -> PipelineContext:
-    print("    Step 5: Validating")
-
-    test_ec = ctx.test_exit_code
-    if test_ec is None and ctx.start_at == "validate":
-         ec_file = ctx.run_dir / "tests.exitcode"
-         test_ec = int(ec_file.read_text().strip()) if ec_file.exists() else 1
-
-    log = ctx.run_dir / "validate.log.md"
-    run_oc(
-        ctx.runner,
-        "qa-validator",
-        f"your plan is: {ctx.plan}, test exit code: {test_ec}, test logs: {ctx.run_dir}",
-        log_file=log,
-    )
-
-    ok, reasons = validate_plan_detailed(ctx.plan)
-    if not ok:
-        print("    ⛔  Validator corrupted the plan file:")
-        for r in reasons:
-            print(f"        - {r}")
-        raise PipelineStop("Validator corrupted the plan file")
-
-    snapshot_plan(ctx.plan, ctx.run_dir, "validated")
+    validate.run(ctx)
     return ctx
 
 

@@ -24,10 +24,71 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.plan import PlanFile, Status
+from opencode_pipelines.core.plan import (
+    PipelineContext, PlanFile, Status, PipelineStop,
+    validate_plan_detailed,
+    snapshot_plan,
+)
+
+
+def run(ctx: PipelineContext) -> None:
+    """Runs the validator agent on a single testing plan."""
+    print("    Step 5: Validating")
+
+    test_ec = ctx.test_exit_code
+    if test_ec is None:
+        ec_file = ctx.run_dir / "tests.exitcode"
+        test_ec = int(ec_file.read_text().strip()) if ec_file.exists() else 1
+
+    log = ctx.run_dir / "validate.log.md"
+
+    # Parity fixes:
+    # 1. Pass test exit code: {ctx.test_exit_code} in the agent prompt
+    # 2. Pass test logs: {ctx.run_dir} in the agent prompt
+    prompt = f"your plan is: {ctx.plan}, test exit code: {test_ec}, test logs: {ctx.run_dir}"
+
+    # Translate all project root paths to /workspace for the agent
+    from opencode_pipelines.core.runner import translate_args
+    translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
+
+    # Disable TTY for agent runs within the pipeline to avoid \r artifacts
+    import os
+    env = os.environ.copy()
+    env["OPENCODE_NO_TTY"] = "true"
+
+    # We use run_captured with the direct command to bash oc-run.sh
+    # because CommandRunner.run_oc does not yet support log_file correctly
+    # with the Popen implementation in run_captured.
+    cmd = ["bash", str(ctx.runner.oc_run_path), "run", "--agent", "qa-validator", translated_prompt]
+    ec = ctx.runner.run_captured(cmd, log_file=log, env=env).returncode
+
+    if ec != 0:
+        print(f"    ⚠️  Validator failed for {ctx.plan}")
+        raise PipelineStop(f"Validator failed with exit code {ec}")
+
+    ok, reasons = validate_plan_detailed(ctx.plan)
+    if not ok:
+        print("    ⛔  Validator corrupted the plan file:")
+        for r in reasons:
+            print(f"        - {r}")
+        raise PipelineStop("Validator corrupted the plan file")
+
+    snapshot_plan(ctx.plan, ctx.run_dir, "validated")
 
 
 def main(runner: CommandRunner | None = None) -> None:
+    """
+    Main entry point for CLI usage.
+
+    Loops over all ClassName.testing-plan.md files in a directory and validates
+    implemented tests.
+
+    Note: In this batch context, test_exit_code and run_dir are not available
+    per-plan via the CLI. run() will fall back to reading tests.exitcode
+    from the run_dir if provided, but since we don't have a run_dir per plan
+    here easily, it uses a default fallback or can be extended.
+    Currently, this CLI wrapper is primarily for manual bulk validation.
+    """
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")
@@ -72,14 +133,36 @@ def main(runner: CommandRunner | None = None) -> None:
             continue
 
         print(f"🔍  Validating: {plan}")
-        ec = runner.run_oc("qa-validator", f"your plan is: {plan}")
-        if ec == 0:
+
+        # For batch mode, we create a minimal context.
+        # We don't have a specific run_dir, so we'll use the plan's directory
+        # as a fallback run_dir for logs if needed, but run() will try to
+        # read tests.exitcode from it.
+        ctx = PipelineContext(
+            runner=runner,
+            php_file=Path(""),  # Not used by run()
+            rel_path="",
+            rel_noext="",
+            plan=plan,
+            run_dir=plan.parent,
+            max_strategic_loops=0,
+            max_tactical_retries=0,
+            start_at=None,
+            force=False
+        )
+
+        try:
+            run(ctx)
             validated += 1
             state_after = pf.read_state()
             if state_after.validation_status != Status.ALL_PASSED:
                 needs_attention.append(f"{plan} ({state_after.validation_status.value if state_after.validation_status else 'UNKNOWN'})")
-        else:
-            print(f"    ⚠️  Validator failed for {plan}")
+        except PipelineStop as e:
+            print(f"    ⚠️  {e}")
+            errors += 1
+            exit_code = 1
+        except Exception as e:
+            print(f"    ❌  Unexpected error: {e}")
             errors += 1
             exit_code = 1
 
