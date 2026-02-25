@@ -61,7 +61,7 @@ class PipelineContext:
     run_dir: Path
     max_strategic_loops: int
     max_tactical_retries: int
-    start_at: str | None
+    start_at: str | int | None
     force: bool
 
     strategic_loop: int = 0
@@ -85,10 +85,19 @@ class Step(Protocol):
     def run(self, ctx: PipelineContext) -> StepResult: ...
 
 
-def gate(start_at: str | None, step_slug: str, step_slugs: list[str]) -> bool:
+def gate(start_at: str | int | None, step_slug: str, step_slugs: list[str]) -> bool:
     """Returns True if the step should run given the starting point."""
     if start_at is None:
         return True
+    if isinstance(start_at, int):
+        # Treat as index
+        if start_at < 0:
+            return True
+        try:
+            current_index = step_slugs.index(step_slug)
+            return current_index >= start_at
+        except ValueError:
+            return True
     if start_at not in step_slugs:
         return True
     return step_slugs.index(step_slug) >= step_slugs.index(start_at)
@@ -153,12 +162,17 @@ class StepSequence:
         for step in self.steps:
             all_slugs.append(step.slug)
 
+        # If start_at is not in this sequence, but we have a tactical loop,
+        # we might need to decide if we should run the tactical loop.
+        # Hardcoded check for 'tactical' slug if any of its internal slugs are start_at.
+        tactical_slugs = ['implement', 'run_tests', 'validate']
+        effective_start_at = self.start_at
+        if self.start_at in tactical_slugs and 'tactical' in all_slugs:
+            effective_start_at = 'tactical'
+
         for step in self.steps:
-            if gate(self.start_at, step.slug, all_slugs):
-                print(f"DEBUG: Running step {step.slug}")
+            if gate(effective_start_at, step.slug, all_slugs):
                 ctx = step.run(ctx).ctx
-            else:
-                print(f"DEBUG: Gating out step {step.slug} (start_at={self.start_at})")
         return ctx
 
 

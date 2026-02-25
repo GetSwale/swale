@@ -39,11 +39,11 @@ def run(ctx: PipelineContext) -> None:
     state = pf.read_state()
 
     # Check if human review is required
-    if state.requires_human_review and ctx.start_at != "review":
+    if state.requires_human_review and ctx.start_at != SLUG:
         raise HumanReviewRequired(ctx.plan, "Plan requires human review")
 
     # Check if plan is already reviewed unless force is set
-    if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not ctx.force:
+    if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not ctx.force and ctx.start_at != SLUG:
         raise PipelineStop(ctx.plan, "Plan already reviewed, use --force to re-review")
 
     ec = ctx.runner.run_oc("qa-reviewer", f"your file is: {ctx.plan}, plan is: {ctx.plan}")

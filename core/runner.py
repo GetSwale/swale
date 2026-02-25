@@ -76,8 +76,10 @@ class CommandRunner:
     project_root: Path
     oc_run_path: Path
 
-    def run(self, cmd: list[str], **kwargs: Any) -> int:
+    def run(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> int:
         """Run a command relative to project root, return exit code."""
+        if log_file:
+            return self.run_captured(cmd, log_file=log_file, **kwargs).returncode
         # Ensure cwd is set if not provided
         if 'cwd' not in kwargs:
             kwargs['cwd'] = self.project_root

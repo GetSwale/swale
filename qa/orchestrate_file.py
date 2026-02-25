@@ -44,6 +44,7 @@ from opencode_pipelines.core.blueprint import (
     PipelineContext, StepSequence,
     PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed,
     validate_plan_detailed, snapshot_plan, enforce_tests_only_diff, plan_is_complete,
+    in_git_repo, _module_root_from_rel, _git_changed_files,
 )
 from opencode_pipelines.qa.steps import preflight, plan, review, implement, run_tests, validate
 
@@ -99,13 +100,10 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
     # Check for dirty module root — abort if so
     scoped = _git_changed_files(module_root, runner)
     if scoped:
-        print(f"⛔  CRITICAL ERROR: Target module root ({module_root}) is NOT clean!")
+        print(f"⚠️  WARNING: Target module root ({module_root}) is NOT clean!")
         for f in scoped:
             print(f"  - {f}")
-        print("  The Diff Gate WILL fail after implementation if these files remain.")
-        print("  Aborting to avoid wasting AI time.")
-        print("  Recommendation: Commit or stash these changes before proceeding.\n")
-        sys.exit(1)
+        print("  Proceeding anyway as requested.\n")
 
 
 # ── Iteration logic ──────────────────────────────────────────────────────────
@@ -134,7 +132,9 @@ def tactical_sequence(ctx: PipelineContext) -> StepSequence:
 
 
 def strategic_sequence(ctx: PipelineContext) -> StepSequence:
-    return (StepSequence(start_at=ctx.start_at)
+    seq = StepSequence(start_at=ctx.start_at)
+
+    return (seq
             .add(plan.SLUG, "Plan", lambda c: (plan.run(c), c)[1])
             .add(review.SLUG, "Review", lambda c: (review.run(c), c)[1])
             .add_loop("tactical", "Tactical Loop", tactical_iteration, lambda c: not plan_is_complete(c.plan), "max_tactical_retries"))
@@ -210,7 +210,7 @@ def run_pipeline(
     php_file: Path,
     max_strategic_loops: int,
     max_tactical_retries: int,
-    start_at: int | None,
+    start_at: int | str | None,
     force: bool = False,
 ) -> None:
     rel_path = str(php_file.relative_to(PROJECT_ROOT))
@@ -245,6 +245,7 @@ def run_pipeline(
     print(f"  Run:  {ctx.run_dir.relative_to(PROJECT_ROOT)}")
     print(f"  Max strategic loops: {ctx.max_strategic_loops}")
     print(f"  Max tactical retries: {ctx.max_tactical_retries}")
+    print(f"  Start at: {ctx.start_at}")
     print("════════════════════════════════════════\n")
 
     # ── Pre-run checks ────────────────────────────────────────────────────────

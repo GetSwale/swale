@@ -94,8 +94,11 @@ class PlanStep:
         if ctx.plan.exists():
             ok, reasons = validate_plan_detailed(ctx.plan)
             if ok:
-                print("✅  Valid plan already exists, skipping.")
-                return
+                if ctx.start_at == self.slug:
+                    print("📋  Forcing re-plan because start_at == 'plan'")
+                else:
+                    print("✅  Valid plan already exists, skipping.")
+                    return
             else:
                 print("⚠️  Existing plan file is invalid or corrupted:")
                 for r in reasons:

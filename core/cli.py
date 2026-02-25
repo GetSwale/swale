@@ -11,7 +11,7 @@ class PipelineArgs:
     max_loops: int = 4
     max_outer_loops: int = 3
     max_inner_loops: int = 3
-    start_at: Optional[int] = None
+    start_at: Optional[int | str] = None
     force: bool = False
 
 
@@ -46,11 +46,17 @@ def parse_pipeline_args() -> PipelineArgs:
         default=3,
         help="Max tactical retries per strategic loop (default: 3)"
     )
+    def auto_int_or_str(value: str) -> int | str:
+        try:
+            return int(value)
+        except ValueError:
+            return value
+
     parser.add_argument(
         "--start-at",
-        type=int,
+        type=auto_int_or_str,
         default=None,
-        help="Skip to step N (0–5)"
+        help="Skip to step N (0–5) or step slug (e.g., 'implement')"
     )
     parser.add_argument(
         "--force",

@@ -6,7 +6,7 @@ from opencode_pipelines.core.blueprint import (
     PipelineState, PlanFile, Status, ReviewStatus,
     PipelineContext, SimpleStep, StepSequence, replace,
     plan_is_complete, validate_plan_detailed, snapshot_plan,
-    enforce_tests_only_diff
+    enforce_tests_only_diff, gate
 )
 from unittest.mock import MagicMock, patch
 
@@ -150,6 +150,82 @@ def test_step_sequence(tmp_dir):
     seq3.add("s1", "Step 1", step1).add("s2", "Step 2", step2)
     new_ctx3 = seq3.run(ctx)
     assert new_ctx3.total_loops == 10
+
+def test_gate():
+    slugs = ["preflight", "plan", "review", "tactical"]
+
+    # None: all run
+    assert gate(None, "preflight", slugs) is True
+    assert gate(None, "tactical", slugs) is True
+
+    # String: start from slug
+    assert gate("plan", "preflight", slugs) is False
+    assert gate("plan", "plan", slugs) is True
+    assert gate("plan", "review", slugs) is True
+
+    # String NOT in slugs: runs everything (fallback)
+    assert gate("nonexistent", "preflight", slugs) is True
+
+    # Integer: start from index
+    assert gate(0, "preflight", slugs) is True
+    assert gate(1, "preflight", slugs) is False
+    assert gate(1, "plan", slugs) is True
+    assert gate(3, "tactical", slugs) is True
+    assert gate(4, "tactical", slugs) is False
+
+    # Negative integer: runs everything
+    assert gate(-1, "preflight", slugs) is True
+
+def test_step_sequence_tactical_mapping(tmp_dir):
+    ctx = PipelineContext(
+        runner=None,
+        php_file=tmp_dir / "Foo.php",
+        rel_path="Foo.php",
+        rel_noext="Foo",
+        plan=tmp_dir / "Foo.plan.md",
+        run_dir=tmp_dir / "run",
+        max_strategic_loops=3,
+        max_tactical_retries=3,
+        start_at="implement",
+        force=False
+    )
+
+    def step_fn(c): return replace(c, total_loops=c.total_loops + 1)
+
+    # Sequence with 'tactical' slug
+    seq = (StepSequence(start_at="implement")
+           .add("plan", "Plan", step_fn)
+           .add("review", "Review", step_fn)
+           .add("tactical", "Tactical", step_fn))
+
+    new_ctx = seq.run(ctx)
+    # Should only run 'tactical' (1 loop) because 'implement' maps to 'tactical'
+    assert new_ctx.total_loops == 1
+
+def test_step_sequence_numeric_gating(tmp_dir):
+    ctx = PipelineContext(
+        runner=None,
+        php_file=tmp_dir / "Foo.php",
+        rel_path="Foo.php",
+        rel_noext="Foo",
+        plan=tmp_dir / "Foo.plan.md",
+        run_dir=tmp_dir / "run",
+        max_strategic_loops=3,
+        max_tactical_retries=3,
+        start_at=1, # Skip first step (index 0)
+        force=False
+    )
+
+    def step1(c): return replace(c, total_loops=c.total_loops + 1)
+    def step2(c): return replace(c, total_loops=c.total_loops + 10)
+
+    seq = (StepSequence(start_at=1)
+           .add("s1", "Step 1", step1)
+           .add("s2", "Step 2", step2))
+
+    new_ctx = seq.run(ctx)
+    # If start_at is 1, s1 (index 0) should be skipped, s2 (index 1) should run.
+    assert new_ctx.total_loops == 10
 
 def test_append_activity(plan_file):
     plan_file.append_activity("Test message")
