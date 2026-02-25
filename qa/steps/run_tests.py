@@ -48,6 +48,9 @@ def run(ctx: PipelineContext) -> int:
     run_dir = ctx.run_dir
     runner = ctx.runner
 
+    print("──────────────────────────────────────")
+    print("  ...Running tests")
+    print("──────────────────────────────────────")
     module_root = _module_root_from_rel(str(php_file))
     if not module_root:
         print(f"Error: Could not infer module root from {php_file}")
@@ -70,7 +73,7 @@ def run(ctx: PipelineContext) -> int:
         # unit_dir here is absolute (if in test) or relative to project root (if production)
         # We should ensure it's relative to project root for the ddev command
         rel_unit_dir = os.path.relpath(unit_dir, root_path)
-        ec = runner.run_ddev(["exec", "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", rel_unit_dir], log_file=log_file)
+        ec = runner.run_ddev(["exec", "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", "--display-all-issues", rel_unit_dir], log_file=log_file)
         if ec != 0:
             total_ec = 1
     else:
@@ -79,13 +82,16 @@ def run(ctx: PipelineContext) -> int:
     if kernel_dir.exists():
         print(f"Running Kernel tests in {kernel_dir}...")
         log_file = run_dir / "phpunit-kernel.log"
-        env = os.environ.copy()
-        env["SIMPLETEST_DB"] = "mysql://db:db@db/db"
-        env["SIMPLETEST_BASE_URL"] = "http://web"
         rel_kernel_dir = os.path.relpath(kernel_dir, root_path)
+
+        # Build the command. Note that runner.run_ddev handles 'exec' and env propagation.
+        # We use 'env' command inside the container to set variables for phpunit.
         cmd = [
             "exec",
-            "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", rel_kernel_dir
+            "env",
+            "SIMPLETEST_DB=mysql://db:db@db/db",
+            "SIMPLETEST_BASE_URL=http://web",
+            "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", "--display-all-issues", rel_kernel_dir
         ]
         ec = runner.run_ddev(cmd, log_file=log_file)
         if ec != 0:
