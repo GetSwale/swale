@@ -375,6 +375,20 @@ def validate_plan_detailed(plan: Path) -> tuple[bool, list[str]]:
     return len(failures) == 0, failures
 
 
+def plan_is_complete(plan: Path) -> bool:
+    """
+    Check if the plan has reached ALL_PASSED state.
+    Returns True if the plan status is ALL_PASSED.
+    """
+    try:
+        pf = PlanFile(plan)
+        state = pf.read_state()
+        return (state.implementation_status == Status.ALL_PASSED and
+                state.validation_status == Status.ALL_PASSED)
+    except Exception:
+        return False
+
+
 def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
     if not plan.exists():
         return

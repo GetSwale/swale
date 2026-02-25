@@ -42,9 +42,9 @@ from opencode_pipelines.core.plan import (
     PipelineState, PlanFile, Status, ReviewStatus,
     PipelineContext, Step, StepResult, SimpleStep, StepSequence, run_steps,
     PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed,
-    validate_plan_detailed, snapshot_plan, enforce_tests_only_diff,
+    validate_plan_detailed, snapshot_plan, enforce_tests_only_diff, plan_is_complete,
 )
-from opencode_pipelines.qa.steps import implement, plan as qaplan, validate
+from opencode_pipelines.qa.steps import preflight, plan, review, implement, run_tests, validate
 
 
 # Resolve PROJECT_ROOT:
@@ -107,106 +107,6 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
         sys.exit(1)
 
 
-# ── Subprocess Helpers ────────────────────────────────────────────────────────
-
-def run_cmd(runner: CommandRunner, cmd: list[str], log_file: Path | None = None, **kwargs: Any) -> int:
-    """
-    Run a command using the provided runner, optionally teeing to a log file.
-    """
-    if log_file:
-        return runner.run_captured(cmd, log_file=log_file, **kwargs).returncode
-    return runner.run(cmd, **kwargs)
-
-
-def run_oc(runner: CommandRunner, agent: str, prompt: str, log_file: Path | None = None) -> int:
-    """Run an opencode agent, optionally teeing to a log file."""
-    # Since we are running INSIDE ddev, and oc-run.sh uses docker (available via socket),
-    # we can run oc-run.sh directly.
-    # Translate all project root paths to /workspace for the agent
-    translated_prompt = translate_args([prompt], runner.project_root)[0]
-
-    # Disable TTY for agent runs within the pipeline to avoid \r artifacts (stair-stepping)
-    env = os.environ.copy()
-    env["OPENCODE_NO_TTY"] = "true"
-
-    if log_file:
-        return run_cmd(runner, ["bash", str(runner.oc_run_path), "run", "--agent", agent, translated_prompt], log_file=log_file, env=env)
-
-    # When not using run_cmd (which calls run_captured), we need to ensure the runner.run_oc
-    # call also respects the NO_TTY environment variable.
-    # CommandRunner.run_oc calls sys.executable -m opencode_pipelines.core.runner run ...
-    # which eventually calls cmd_run.
-    return runner.run_oc(agent, translated_prompt, env=env)
-
-
-def step_wrapper(ctx: PipelineContext, step: PlanStep) -> StepResult:
-    """Wrapper to convert PlanStep into a StepSequence-compatible callable."""
-    result = step.run(ctx)
-    return result
-
-
-# ── Pipeline Steps ───────────────────────────────────────────────────────────
-
-def step_preflight(ctx: PipelineContext) -> PipelineContext:
-    print("──────────────────────────────────────")
-    print("  Step 0: Preflight")
-    print("──────────────────────────────────────")
-    log = ctx.run_dir / "preflight.log.md"
-    ec = run_cmd(
-        ctx.runner,
-        ["python3", "-u", "-m", "opencode_pipelines.qa.steps.preflight"],
-        log_file=log,
-    )
-    if ec != 0:
-        raise PreflightFailed(f"Preflight checks failed with exit code {ec}")
-    print()
-    return ctx
-
-
-def step_review(ctx: PipelineContext) -> PipelineContext:
-    print("──────────────────────────────────────")
-    print("  Step 2: Reviewing")
-    print("──────────────────────────────────────")
-
-    pf = PlanFile(ctx.plan)
-    state = pf.read_state()
-    if state.requires_human_review and ctx.start_at != "review" and not ctx.force:
-        raise HumanReviewRequired("Plan flagged for human review — stopping")
-
-    log = ctx.run_dir / "review.log.md"
-    run_oc(ctx.runner, "qa-reviewer", f"your file is: {ctx.php_file}, plan is: {ctx.plan}", log_file=log)
-
-    ok, reasons = validate_plan_detailed(ctx.plan)
-    if not ok:
-        print("⛔  Reviewer corrupted the plan file:")
-        for r in reasons:
-            print(f"    - {r}")
-        raise PipelineStop("Reviewer corrupted the plan file")
-
-    snapshot_plan(ctx.plan, ctx.run_dir, "reviewed")
-    print()
-    return ctx
-
-
-def step_implement(ctx: PipelineContext) -> PipelineContext:
-    implement.run(ctx)
-    return ctx
-
-
-def step_run_tests(ctx: PipelineContext) -> PipelineContext:
-    print("    Step 4: Running tests")
-    ec = run_cmd(
-        ctx.runner,
-        ["python3", "-m", "opencode_pipelines.qa.steps.run_tests", str(ctx.php_file), str(ctx.run_dir)],
-    )
-    return replace(ctx, test_exit_code=ec)
-
-
-def step_validate(ctx: PipelineContext) -> PipelineContext:
-    validate.run(ctx)
-    return ctx
-
-
 # ── Iteration logic ──────────────────────────────────────────────────────────
 
 def strategic_iteration(ctx: PipelineContext) -> PipelineContext:
@@ -233,8 +133,8 @@ def strategic_iteration(ctx: PipelineContext) -> PipelineContext:
         PlanFile(ctx.plan).append_activity(f"[Recovering from strategic loop {ctx.strategic_loop - 1}]\n{previous_activity}")
 
     pipeline = (StepSequence(start_at=ctx.start_at)
-        .add("plan", "Plan", lambda ctx: step_wrapper(ctx, PlanStep()))
-        .add("review", "Review", step_review))
+        .add("plan", "Plan", lambda ctx: (plan.run(ctx), ctx)[1])
+        .add("review", "Review", lambda ctx: (review.run(ctx), ctx)[1]))
     ctx = pipeline.run(ctx)
 
     # Tactical sub-loop
@@ -272,9 +172,9 @@ def tactical_iteration(ctx: PipelineContext) -> PipelineContext:
     print("  ────────────────────────────────────")
 
     pipeline = (StepSequence(start_at=ctx.start_at)
-        .add("implement", "Implement", step_implement)
-        .add("run_tests", "Run Tests", step_run_tests)
-        .add("validate", "Validate", step_validate))
+        .add("implement", "Implement", lambda ctx: (implement.run(ctx), ctx)[1])
+        .add("run_tests", "Run Tests", lambda ctx: replace(ctx, test_exit_code=run_tests.run(ctx)))
+        .add("validate", "Validate", lambda ctx: (validate.run(ctx), ctx)[1]))
     ctx = pipeline.run(ctx)
     return ctx
 
@@ -329,7 +229,7 @@ def run_pipeline(
     try:
         # ── Step 0: Preflight ─────────────────────────────────────────────────────
         pipeline = (StepSequence(start_at=ctx.start_at)
-            .add("preflight", "Preflight", step_preflight))
+            .add("preflight", "Preflight", lambda ctx: (preflight.run(ctx), ctx)[1]))
         ctx = pipeline.run(ctx)
 
         # ── Strategic loops ───────────────────────────────────────────────────────

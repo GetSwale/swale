@@ -36,7 +36,7 @@ def run(ctx: PipelineContext) -> None:
     state = pf.read_state()
 
     # Check if human review is required
-    if state.requires_human_review:
+    if state.requires_human_review and ctx.start_at != "review":
         raise HumanReviewRequired(ctx.plan, "Plan requires human review")
 
     # Check if plan is already reviewed unless force is set

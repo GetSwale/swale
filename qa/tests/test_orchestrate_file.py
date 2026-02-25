@@ -72,25 +72,8 @@ def mock_project_roots(tmp_dir, monkeypatch):
 
 
 # ===========================================================================
-# Typed State tests
+# Plan I/O (Typed State)
 # ===========================================================================
-
-def test_plan_is_complete_with_typed_state(tmp_dir):
-    plan = make_plan(tmp_dir)
-    # Default is not complete
-    assert qaplan.plan_is_complete(plan) is False
-
-    pf = PlanFile(plan)
-    state = pf.read_state()
-    state = replace(state, implementation_status=Status.ALL_PASSED, validation_status=Status.ALL_PASSED)
-    pf.write_state(state)
-    assert qaplan.plan_is_complete(plan) is True
-
-    state = pf.read_state()
-    state = replace(state, validation_status=Status.NOT_STARTED, requires_human_review=True)
-    pf.write_state(state)
-    assert qaplan.plan_is_complete(plan) is False
-
 
 def test_step_review_stops_on_human_review(tmp_dir, fake_runner):
     plan = make_plan(tmp_dir)
@@ -116,7 +99,7 @@ def test_step_review_stops_on_human_review(tmp_dir, fake_runner):
     )
 
     with pytest.raises(m.HumanReviewRequired):
-        m.step_review(ctx)
+        m.review.run(ctx)
 
 
 def test_step_review_allows_human_review_if_start_at_review(tmp_dir, fake_runner):
@@ -143,19 +126,14 @@ def test_step_review_allows_human_review_if_start_at_review(tmp_dir, fake_runner
     )
 
     # Should not raise HumanReviewRequired because start_at is "review"
-    m.step_review(ctx)
+    m.review.run(ctx)
     # Verify it actually called the reviewer.
     reviewer_call_found = False
-    for call_type, cmd, log_file, kwargs in fake_runner.calls:
-        if call_type == "run_captured" and "qa-reviewer" in cmd:
+    for call in fake_runner.calls:
+        if call[0] == "run_oc" and call[1] == "qa-reviewer":
             reviewer_call_found = True
             break
     assert reviewer_call_found is True, "qa-reviewer was not called"
-
-
-# ===========================================================================
-# Plan I/O (Typed State)
-# ===========================================================================
 
 def test_extracts_state_values(tmp_dir):
     plan = make_plan(tmp_dir)
@@ -665,30 +643,3 @@ def test_returns_false_when_outside_repo(mock_which):
     assert p.in_git_repo(runner) is False
 
 
-# ===========================================================================
-# run_cmd (FakeRunner)
-# ===========================================================================
-
-def test_returns_exit_code(mock_project_roots, fake_runner):
-    fake_runner.return_codes["echo"] = 0
-    ec = m.run_cmd(fake_runner, ["echo", "hi"])
-    assert ec == 0
-    assert fake_runner.calls[0][1] == ["echo", "hi"]
-
-
-def test_writes_to_log_file(mock_project_roots, fake_runner):
-    log = mock_project_roots / "out.log"
-    fake_runner.return_codes["echo:stdout"] = "hello\n"
-    fake_runner.return_codes["echo"] = 0
-
-    m.run_cmd(fake_runner, ["echo", "hello"], log_file=log)
-    # Check that runner was called
-    assert fake_runner.calls[0][0] == "run_captured"
-    # In FakeRunner, log_file parameter is stored in calls[0][2] if it was passed
-    assert fake_runner.calls[0][2] == log
-
-
-def test_nonzero_exit_returned(mock_project_roots, fake_runner):
-    fake_runner.return_codes["false"] = 1
-    ec = m.run_cmd(fake_runner, ["false"])
-    assert ec == 1

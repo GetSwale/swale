@@ -4,8 +4,11 @@ import shutil
 import pytest
 from opencode_pipelines.core.plan import (
     PipelineState, PlanFile, Status, ReviewStatus,
-    PipelineContext, SimpleStep, StepSequence, run_steps, replace
+    PipelineContext, SimpleStep, StepSequence, run_steps, replace,
+    plan_is_complete, validate_plan_detailed, snapshot_plan,
+    enforce_tests_only_diff
 )
+from unittest.mock import MagicMock, patch
 
 VALID_PLAN_CONTENT = """# Testing Plan
 ## Pipeline State
@@ -173,3 +176,75 @@ def test_validate(plan_file):
 
     plan_file.path.write_text("Line\n" * 15)
     assert plan_file.validate() is False # Missing header
+
+
+def test_plan_is_complete(tmp_dir):
+    plan_path = tmp_dir / "complete.testing-plan.md"
+    plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
+    pf = PlanFile(plan_path)
+
+    # Initially not complete
+    assert plan_is_complete(plan_path) is False
+
+    # Mark as complete
+    state = pf.read_state()
+    state = replace(state, implementation_status=Status.ALL_PASSED, validation_status=Status.ALL_PASSED)
+    pf.write_state(state)
+    assert plan_is_complete(plan_path) is True
+
+    # One missing
+    state = replace(state, validation_status=Status.NOT_STARTED)
+    pf.write_state(state)
+    assert plan_is_complete(plan_path) is False
+
+
+def test_validate_plan_detailed(tmp_dir):
+    plan_path = tmp_dir / "MyClass.testing-plan.md"
+    content = """# Testing Plan for MyClass
+## Pipeline State
+- Plan status: `DRAFT`
+- Implementation status: `NOT_STARTED`
+- Validation status: `NOT_STARTED`
+- Loop count: 0
+- Last action: planner
+- Requires human review: `NO`
+## Summary
+- Total gaps identified: 1
+## Activity Log
+- 2026-01-01 00:00:00 — Planner: Initial draft generated
+---
+### Gaps
+- [ ] Gap 1
+"""
+    plan_path.write_text(content, encoding="utf-8")
+
+    ok, failures = validate_plan_detailed(plan_path)
+    assert ok is True, f"Validation failed: {failures}"
+
+    # Test failure: missing section
+    bad_content = content.replace("## Summary", "## NotSummary")
+    plan_path.write_text(bad_content)
+    ok, failures = validate_plan_detailed(plan_path)
+    assert ok is False
+    assert any("Missing required section" in f for f in failures)
+
+
+def test_snapshot_plan(tmp_dir):
+    plan_path = tmp_dir / "orig.md"
+    plan_path.write_text("content")
+    run_dir = tmp_dir / "run"
+    run_dir.mkdir()
+
+    snapshot_plan(plan_path, run_dir, "test")
+    snapshot = run_dir / "plan-snapshot-test.md"
+    assert snapshot.exists()
+    assert snapshot.read_text() == "content"
+
+
+def test_enforce_tests_only_diff_no_git(tmp_dir):
+    # Test when git is not available
+    from opencode_pipelines.core.runner import CommandRunner
+    runner = MagicMock(spec=CommandRunner)
+
+    with patch("opencode_pipelines.core.plan.in_git_repo", return_value=False):
+        assert enforce_tests_only_diff("some/path.php", tmp_dir / "plan.md", runner) is True

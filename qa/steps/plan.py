@@ -31,6 +31,7 @@ from opencode_pipelines.core.plan import (
     ReviewStatus,
     validate_plan_detailed,
     snapshot_plan,
+    plan_is_complete,
 )
 
 
@@ -62,21 +63,6 @@ def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
                 print(f"    - {reason}")
 
     return False
-
-
-def plan_is_complete(plan: Path) -> bool:
-    """
-    Check if the plan has reached ALL_PASSED state.
-    Returns True if the plan status is ALL_PASSED.
-    """
-    try:
-        pf = PlanFile(plan)
-        state = pf.read_state()
-        return state.plan_status == ReviewStatus.DRAFT and \
-               state.implementation_status == Status.ALL_PASSED and \
-               state.validation_status == Status.ALL_PASSED
-    except Exception:
-        return False
 
 
 def run_oc(runner: CommandRunner, agent: str, prompt: str) -> None:
