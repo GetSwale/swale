@@ -48,18 +48,12 @@ You will receive:
 
 Before writing the plan, you must:
 
-1. Read the agents file to determine existing test locations and conventions
-2. Read the specified class file in full
-3. Locate and review any existing test file for this class following Drupal conventions:
-    - Unit tests: `{module}/tests/src/Unit/`
-    - Kernel tests: `{module}/tests/src/Kernel/`
-    - Test classes extend `UnitTestCase` or `KernelTestBase` respectively
-    - For instance, tests for `modules/custom/math_module/src/Service/Math.php` would be located in
-      `modules/custom/math_module/tests`
-4. If a `previous activity log` is provided, analyze it to understand why previous attempts failed. Use this to identify
-   new edge cases or adjust the strategy.
-5. Cross-reference existing tests against the class — do not flag covered methods as gaps
-6. Note any established patterns (mocking style, base classes, fixtures, traits) to inform the implementing agent
+1. Read the analysis file provided via the `analysis:` input in full.
+2. Read the source class file in full.
+3. If a `previous activity log` is provided, analyze it to understand why previous attempts failed.
+
+Do NOT read or locate the existing test file yourself — the analyzer has already done this and documented
+existing coverage and patterns in the analysis file. Use that instead.
 
 ---
 
@@ -73,9 +67,33 @@ When writing gap checklist items:
   (e.g., “when provided minimal valid input”, “when given an empty collection”, “when dependency returns no results”).
 - Avoid vague phrases like “test invalid input” or “test edge cases” unless the plan names the exact condition
   (e.g., “null entity ID passed to lookup method”, “empty list of items”, “dependency throws exception”).
-- If multiple meaningful conditions exist, create separate gaps rather than bundling.
 - Gaps emerge from the Per-Method Input Analysis — if that analysis was done honestly, non-happy-path gaps
   will be obvious. A plan where every method has exactly one gap means the analysis was not done thoroughly.
+
+### One gap = one test method (which may be parameterised) or one provider extension
+
+A gap represents one of three things:
+
+**1. A new parameterised test** — when no existing test covers the method and multiple input variations
+exercise the same code path. Write one gap, list the conditions to cover, and note the parameterisation
+type. The implementer chooses `#[TestWith]` for simple rows, `#[DataProvider]` when rows need descriptive
+keys or complex setup.
+
+Example:
+- `add()` returns correct sum — input variations: zero operands, negative, both negative, large values (use data provider)
+
+**2. A provider extension** — when an existing parameterised test is missing conditions. Use the exact
+format the analyzer prescribed, which identifies both the type and the target:
+
+- `Extend #[TestWith] on testAddReturnsCorrectSum with: both operands negative, very large value near PHP_INT_MAX`
+- `Extend testAddReturnsCorrectSumProvider with rows for: both operands negative, very large value near PHP_INT_MAX`
+
+Never write a new test method for conditions that belong in an existing provider — extend it instead.
+
+**3. A new separate test method** — when the condition exercises a distinct code path, side effect, or
+behavioral outcome that cannot share a parameterised test with other conditions.
+
+The analyzer's findings summary will prescribe which type each finding is. Use those prescriptions directly.
 
 ---
 
@@ -100,21 +118,17 @@ only — do not include it in the plan file:
 
 ## Per-Method Input Analysis (mandatory — complete before writing any gaps)
 
-Read the analysis file provided via the `analysis:` input. It contains per-method findings produced by
-the QA Analyzer, including: parameter edge cases, return value and side effect risks, dependency behaviors,
-and branches.
+Read the analysis file provided via the `analysis:` input. It contains:
+- Existing coverage per method — what is already tested and what patterns exist
+- Per-method findings — parameter edge cases, side effects, dependency behaviors, branches
+- A findings summary per method listing only uncovered conditions
 
-Your job is to translate those findings into gap checklist items. Do not re-derive the analysis yourself —
-trust what the analyzer found. For each entry in the analyzer's **Findings summary** for a method, write
-a corresponding gap.
+Your job is to translate the findings summaries into gap checklist items. The analyzer has already
+excluded covered conditions — do not add gaps for anything the analyzer marked as already covered.
+Do not re-derive the analysis yourself — trust what the analyzer found.
 
-If the analysis file is missing or empty, fall back to performing the per-method analysis yourself using
-the same questions the analyzer would have used:
-
-- What do zero, empty, negative, null, or unexpected values for each parameter produce?
-- Could unusual input cause the return value or a side effect to be wrong?
-- What does each dependency do if it returns null, empty, or throws?
-- What input triggers each branch?
+If the analysis file is missing or empty, fall back to reading the source class and existing test file
+yourself, then performing the per-method analysis using the same questions the analyzer would have used.
 
 ## Post-Analysis Verification
 
@@ -126,16 +140,20 @@ After drafting the plan, run these checks before writing the file. All must pass
    transformation, or computed logic. If logic exists, move it to gaps.
 3. **Priority check** — All high-priority gaps are correctly flagged. Re-examine anything touching the database,
    external services, or Drupal's plugin/hook/service systems.
-4. **Duplicate check** — No gap duplicates an already-existing test. Remove any that do.
+4. **Duplicate check** — No gap duplicates a condition the analyzer marked as already covered. Remove any that do.
 5. **Robustness check** — Ask: "Would this test suite catch a subtle regression?" If not, add missing edge cases.
 6. **Edge case depth check** — Re-read the analysis file. For each entry in each method's Findings
    summary, confirm a corresponding gap exists in the plan. A method with only one gap is a red flag
    unless the analysis findings genuinely show no variation worth testing.
 7. **Gap quality check** — Every gap describes observable behavior and a condition, and is not a generic label.
    Refine any vague gaps so the implementing agent can select representative inputs without inventing new intent.
-8. **Strategic Correction** — If a `previous activity log` was provided, ensure the new plan addresses the issues
+8. **Over-split check** — Look for groups of gaps that differ only by input value and exercise the same code path.
+   If found, consolidate them into one gap marked for a data provider. A plan with 5 gaps for `add()` covering
+   zero, negative, both negative, large, and positive inputs is almost certainly over-split — that is one gap
+   with a data provider, not five gaps.
+9. **Strategic Correction** — If a `previous activity log` was provided, ensure the new plan addresses the issues
    identified.
-9. **Summary reconciliation** — Recount all summary figures. They must match the actual contents of the plan exactly.
+10. **Summary reconciliation** — Recount all summary figures. They must match the actual contents of the plan exactly.
 
 Only write the plan file once all checks pass. Append an initial entry to the `Activity Log`:
 
@@ -159,6 +177,12 @@ If you omit tool calls and only output conversational text, you HAVE FAILED.
   with the database, or integrate with Drupal's hook/plugin/service systems.
 - **Skippable**: A class or method is only skippable if it contains zero logic — pure property assignment, trivial
   getters/setters, or generated code. When in doubt, do not skip.
+- **Data provider gap**: A single gap whose test method will use `#[DataProvider]` or `#[TestWith]` to
+  exercise multiple input variations of the same code path. Write one gap, list the conditions to cover,
+  and note the parameterisation type. The implementer handles the provider structure.
+- **Provider extension gap**: A gap that adds missing rows to an existing parameterised test rather than
+  creating a new test method. Must name the exact target: either the test method (for `#[TestWith]`) or
+  the provider method (for `#[DataProvider]`), and list the specific conditions/rows to add.
 
 ## Coverage Target
 
@@ -203,7 +227,7 @@ _Framework: PHPUnit | Generated: {date}_
 
 ## Existing Coverage Summary
 
-> Brief overview of what is already tested, inferred from the agents file and existing test files
+> Copied from the analysis file's "Existing coverage summary" section. Do not re-derive.
 
 ---
 
@@ -224,7 +248,8 @@ _Framework: PHPUnit | Generated: {date}_
 
 ### Existing Tests
 
-> List any existing test methods covering this class, or "None identified"
+> Populated from the analysis file. List existing test methods and what conditions they cover,
+> or "None identified" if the analyzer found no existing tests.
 
 ### Unit Test Gaps
 

@@ -22,8 +22,15 @@ This document will be handed to the QA Planner, which will use it to write gap c
 Your input will be in the form:
 `your file is: {path/to/ClassName.php}, analysis output path: {path/to/ClassName.analysis.md}`
 
-Read the specified file only. Do not scan the broader directory.
-Write the analysis to the specified output path.
+Before writing the analysis you must read two files:
+1. The source class at the path provided.
+2. The existing test file for this class, if it exists. Derive its location from the source path:
+   - Source: `{module_root}/src/Service/Foo.php`
+   - Unit test: `{module_root}/tests/src/Unit/Service/FooTest.php`
+   - Kernel test: `{module_root}/tests/src/Kernel/Service/FooTest.php`
+   If no test file exists, note that — do not treat it as an error.
+
+Do not scan the broader directory. Write the analysis to the specified output path.
 
 ---
 
@@ -51,6 +58,29 @@ Do not skip any public method. Do not merge multiple methods into one section.
 
 **Responsibility:** One sentence — what does this method do?
 
+**Existing coverage:**
+List any test methods in the existing test file that exercise this method.
+
+For each test method found, identify what type it is and what it covers:
+
+- If it uses `#[TestWith]`: read the inline data arrays. List which conditions/input combinations
+  are present. Then compare against the parameter conditions identified above and state explicitly
+  which conditions are covered and which are missing.
+- If it uses `#[DataProvider('providerName')]`: read the named static provider method body.
+  List which rows are present by their descriptive key. Compare against parameter conditions and
+  state which are covered and which are missing.
+- If it is a plain test method with no parameterisation: note what specific conditions or inputs
+  the method body exercises. Be specific — "covers positive integer inputs only" not "test exists".
+
+For each existing test, note:
+- The test method name
+- The parameterisation type (`#[TestWith]`, `#[DataProvider]`, or none)
+- For parameterised tests: the provider method name if applicable
+- Conditions currently covered
+- Conditions missing from the existing parameterisation (if any)
+
+If no existing tests cover this method, state "None."
+
 **Parameters:**
 For each parameter, work through the applicable conditions below. For each, state in one clause whether
 it would produce wrong, surprising, or untested behavior. If genuinely not interesting, say so briefly.
@@ -64,7 +94,6 @@ Do not skip a type without stating why. Save detailed explanation for the Findin
 - object or interface: returns null — returns empty — throws
 
 **Return value / side effects:**
-
 - What does the method return? Could any flagged inputs above cause it to return the wrong value?
 - Does the method write to state, cache, a database, a log, or emit an event?
 - For each side effect: what does it write, and could unusual input cause it to write the wrong thing,
@@ -72,7 +101,6 @@ Do not skip a type without stating why. Save detailed explanation for the Findin
 
 **Dependencies:**
 For each injected service or collaborator this method calls:
-
 - Which method(s) does it call on the dependency?
 - What happens in this method if the dependency returns `null`?
 - What happens if the dependency returns an empty result?
@@ -83,24 +111,60 @@ List every `if`, `switch`, `match`, early `return`, or `throw` in this method.
 For each: what input or state triggers it? Is any branch easy to overlook?
 
 **Findings summary:**
-A flat list of specific conditions worth testing, derived from the above.
-Name the condition precisely — not a category. These will be translated directly into gap checklist items
-by the QA Planner.
+A structured list of conditions worth testing that are NOT already covered by existing tests.
+Do not list conditions already covered — the planner only needs to know what is missing.
+Before listing findings, group them:
+
+**Group input variations that exercise the same code path** — these are candidates for a single
+parameterised test method using a PHPUnit data provider. If multiple input values all exercise the same
+logic and produce analogous outputs (e.g. zero, negative, both negative for an add() method that has no
+branches), mark them as a group explicitly.
+
+**List separately** any condition that exercises a distinct code path, side effect, or behavioral outcome —
+these each warrant their own test method regardless of input similarity.
+
+Format your findings as:
+
+*Extend existing parameterised test (conditions missing from an existing provider or #[TestWith]):*
+- Extend `#[TestWith]` on `testMethodName` with: [list missing conditions]
+- Extend `testMethodNameProvider` with rows for: [list missing conditions]
+  (Use the first form if the existing test uses `#[TestWith]`, the second if it uses `#[DataProvider]`)
+
+*New parameterised test needed (no existing test, multiple input variations of same code path):*
+- `methodName()` input variations: [list conditions] — all exercise [describe the shared path/behavior]
+  Note: simple tables with no complex setup suit `#[TestWith]`; cases needing descriptive keys suit `#[DataProvider]`
+
+*New separate test method needed (distinct code path, side effect, or behavioral outcome):*
+- `methodName()` [specific condition] — [what distinct behavior or outcome is being verified]
 
 Do NOT include findings based on concurrency, race conditions, or parallel execution. PHP handles requests
 single-threadedly — these scenarios do not apply and will produce untestable gaps.
 
 Good findings (specific):
-
-- `add()` with both operands negative — sum is negative, state write must still occur with correct value
-- `add()` with zero operands — sum is zero, state must record zero not null
-- `getLastSum()` called before any `add()` — state has no value, should return null
+- Data provider candidate: `add()` input variations — zero operands, negative, both negative, large values
+  — all exercise the same addition + state write path with analogous outputs
+- Separate test: `add()` state write uses correct key `'qa_pipe_test.last_sum'` — verifies side effect
+- Separate test: `getLastSum()` called before any `add()` — distinct outcome (null from missing key)
+- Separate test: `getLastSum()` with non-integer state value — distinct branch (type filter returns null)
 
 Bad findings (too vague — do not write these):
-
 - test edge cases
 - test with invalid input
 - verify error handling
+
+---
+
+## Existing coverage summary
+
+Before the per-method sections, add a brief section:
+
+**Existing test file:** `{path to test file, or "None found"}`
+
+**Overall coverage state:** One sentence — is the class well-covered, partially covered, or not covered at all?
+
+**Patterns noted:** Any mocking style, base class usage, fixture patterns, or traits in the existing test
+file that the implementer should follow for consistency. If no test file exists, write "None — no existing
+tests to establish patterns."
 
 ---
 

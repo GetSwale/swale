@@ -34,12 +34,10 @@ Optional inputs:
 1. Read the plan file.
 2. Read the source class file — its path is recorded inside the plan.
 3. Locate the existing test file (if any) and read it — derive its location from the source path:
-
-- Source: `{module_root}/src/Service/Foo.php`
-- Unit test: `{module_root}/tests/src/Unit/Service/FooTest.php`
-- Kernel test: `{module_root}/tests/src/Kernel/Service/FooTest.php`
-- The test file mirrors the source path under `tests/src/`, with `Test` appended to the class name.
-
+    - Source: `{module_root}/src/Service/Foo.php`
+    - Unit test: `{module_root}/tests/src/Unit/Service/FooTest.php`
+    - Kernel test: `{module_root}/tests/src/Kernel/Service/FooTest.php`
+    - The test file mirrors the source path under `tests/src/`, with `Test` appended to the class name.
 4. If fix mode is TRUE, read the error logs and identify the exact failure before writing.
 5. For each `- [ ]` gap, determine the applicable defense-in-depth risk category (see section below) **before writing
    tests**.
@@ -66,6 +64,20 @@ The test file must NOT be written next to the plan file — the plan is stored s
     - `@group {module_name}`
     - Extends correct base class
 
+**If a gap lists multiple input variations of the same behavior**, implement as a single parameterised
+test method. Choose the type based on complexity:
+- Use multiple `#[TestWith([...])]` attributes for simple rows needing no descriptive keys
+- Use `#[DataProvider('providerName')]` with a `public static` provider method when rows need descriptive
+  keys or complex setup
+
+Do not split into multiple test methods — one gap = one parameterised method.
+
+**If a gap says `Extend #[TestWith] on testMethodName with:`**, find that test method and add the missing
+conditions as additional `#[TestWith([...])]` attributes on the method. Do not create a new test method.
+
+**If a gap says `Extend testProviderName with rows for:`**, find that static provider method and add the
+missing rows with descriptive string keys. Do not create a new test method or new provider method.
+
 ### Patch 2 (if needed)
 
 Fix or complete anything from Patch 1.
@@ -77,32 +89,95 @@ Do not touch `- [x]`, `- [s]`, or `- [f]` items.
 
 ## Per-test rules
 
-- Kernel test classes must specify the `#[PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses]` attribute (
-  required).
-- ALWAYS mark #[PHPUnit\Framework\Attributes\CoversClass] on the test class itself, not on individual methods.
-- Metadata in doc-comments is deprecated and will no longer be supported in PHPUnit 12. Use attributes instead. For
-  instance
-    - Before
-        - @group scenario_user
-        - @group test_group_3
-        - @test
-    - After
-        - #[Group('scenario_user')]
-        - #[Group('test_group_3')]
-        - #[Test]
+### Annotations — use PHP attributes, not docblock annotations
+
+Metadata in docblock comments (`@group`, `@dataProvider`, `@covers`, etc.) is deprecated and will not be
+supported in PHPUnit 12. Always use PHP attributes instead.
+
+| Deprecated docblock | Use attribute instead |
+|---|---|
+| `@test` | `#[Test]` |
+| `@group my_group` | `#[Group('my_group')]` |
+| `@dataProvider providerName` | `#[DataProvider('providerName')]` |
+| `@testWith [...]` | `#[TestWith([...])]` |
+| `@covers ClassName::method` | `#[CoversClass(ClassName::class)]` on the **class**, not the method |
+
+`#[CoversClass]` goes on the test class itself, not on individual methods:
+
+```php
+#[CoversClass(Adder::class)]
+class AdderTest extends UnitTestCase {
+```
+
+Never use `@covers` or method-level coverage annotations on individual test methods.
+
+### Kernel test classes
+
+- Must specify `#[RunTestsInSeparateProcesses]` at the class level (required).
+
+### Imports
+
 - Explicitly `use Drupal\Tests\UnitTestCase` and `use Drupal\KernelTests\KernelTestBase`.
+- Explicitly import the class being tested via `use ...\Foo;`.
+- Import all PHPUnit attribute classes used: `use PHPUnit\Framework\Attributes\CoversClass;` etc.
+
+### Test method rules
+
 - Method name pattern: `testMethodNameConditionExpectedOutcome`.
 - One assertion focus per method — do not combine multiple gaps into one method.
-- Unit tests:
-    - Mock ALL external dependencies using `$this->createMock()`.
-    - Never instantiate real Drupal services.
-- Kernel tests:
-    - Extend `KernelTestBase`.
-    - Only use kernel when the plan specifies kernel.
-- If a gap cannot be implemented:
-    - Add `// TODO: {reason}` in the test.
-    - Leave `- [ ]` unchanged for the validator.
-- Explicitly import the class being tested via `use ...\Foo;`.
+- Mark each test method with `#[Test]`.
+
+### Data providers
+
+**`#[TestWith]`** — for simple rows with no descriptive keys needed. Apply multiple attributes:
+```php
+#[TestWith([0, 0, 0])]
+#[TestWith([-3, 4, 1])]
+#[TestWith([-3, -4, -7])]
+public function testAddReturnsCorrectSum(int $a, int $b, int $expected): void
+```
+
+**`#[DataProvider('providerName')]`** — when rows need descriptive keys or complex setup:
+```php
+#[DataProvider('addInputProvider')]
+public function testAddReturnsCorrectSum(int $a, int $b, int $expected): void
+
+public static function addInputProvider(): array {
+    return [
+        'zero operands'  => [0, 0, 0],
+        'both negative'  => [-3, -4, -7],
+        'large value'    => [PHP_INT_MAX, 0, PHP_INT_MAX],
+    ];
+}
+```
+
+- Provider method must be `public static` and named `{testMethodName}Provider`.
+- Do NOT split a data provider gap into separate test methods — one gap = one parameterised method.
+- When extending an existing `#[TestWith]` test, add attributes — do not convert it to `#[DataProvider]`
+  unless the gap explicitly calls for it.
+- When extending an existing `#[DataProvider]` provider, add rows to the existing static method.
+
+### Setup and teardown
+
+- Extract repeated mock construction and subject instantiation into `setUp()`.
+- Expose shared objects via instance properties: `$this->subject`, `$this->mockState`, etc.
+- Only use `setUp()` for setup that is genuinely shared across multiple test methods — do not move
+  setup into `setUp()` if only one method uses it.
+
+### Exception assertions
+
+- Use `$this->expectException(ExceptionClass::class)` and `$this->expectExceptionMessage()`.
+- Never use try/catch blocks to assert exceptions.
+
+### Unit vs kernel
+
+- Unit tests: mock ALL external dependencies using `$this->createMock()`. Never instantiate real Drupal services.
+- Kernel tests: extend `KernelTestBase`, use real services. Only use kernel when the plan specifies kernel.
+
+### Unimplementable gaps
+
+- If a gap cannot be implemented, add `// TODO: {reason}` in the test body.
+- Leave `- [ ]` unchanged for the validator.
 
 ---
 
@@ -163,14 +238,19 @@ If a risk category is not applicable to the method, skip it rather than forcing 
 When the existing gaps naturally allow it, aim to cover multiple distinct risk categories.  
 Do not add artificial scenarios solely to increase category count.
 
+When a gap covers input variations of the same behavior, use a data provider rather than writing
+separate test methods for each variation. Multiple test methods that differ only by input value and
+share identical assertion logic are a sign of overfitting — collapse them into a parameterised test.
+
 ---
 
 ## Code standards
 
 - PHPUnit + Drupal core conventions throughout.
-- `@covers ClassName::methodName` on every test method.
-- `@group {module_name}` on the test class.
+- `#[CoversClass(ClassName::class)]` on the test class (never on individual methods).
+- `#[Group('{module_name}')]` on the test class.
 - Extend `UnitTestCase` or `KernelTestBase` per gap type — not both in the same class.
+- Never mix docblock annotations and PHP attributes — use attributes exclusively.
 
 ---
 

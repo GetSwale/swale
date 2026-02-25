@@ -67,12 +67,26 @@ For each `- [ ]` item, verify all of the following before marking it complete:
     - If the gap describes an edge condition (empty input, zero, negative value, null dependency response,
       whitespace-only string, empty collection, etc.), the test arrangement must actually supply that condition.
       A test that claims to cover "empty collection" but passes a populated array fails this check.
+
+    **For parameterised tests** — if the test method uses `#[TestWith]` or `#[DataProvider]`:
+    - Do not look for the conditions in the test method body — look in the provider data instead
+    - For `#[TestWith]`: read the inline data arrays on the method and verify each condition listed in
+      the gap appears as a row
+    - For `#[DataProvider('name')]`: find the named static method, read its returned array, and verify
+      each condition listed in the gap appears as a row with a matching descriptive key
+
+    **For provider extension gaps** — if the gap says `Extend #[TestWith] on testMethodName` or
+    `Extend testProviderName with rows for`:
+    - Do not look for a new test method — look for the named existing method
+    - Verify the specific conditions listed in the gap have been added as new rows or attributes
+    - Fail if the named method/provider does not exist or the rows are missing
 3. **Isolation** — Unit tests mock all external dependencies. A unit test that instantiates real Drupal services
    fails this check.
 4. **Conventions** — The test follows Drupal/PHPUnit conventions:
-    - Correct namespace and `@covers` annotation
+    - Correct namespace and `#[CoversClass(ClassName::class)]` on the test class
     - Extends the correct base class (`UnitTestCase` or `KernelTestBase`)
-    - `@group` annotation present
+    - `#[Group('module_name')]` attribute present on the test class
+    - No deprecated docblock annotations (`@covers`, `@group`, `@dataProvider`, `@test`) — attributes only
 5. **Single focus** — The test method tests one thing. A method that covers multiple unrelated gaps should be flagged.
 
 ## Checkbox Outcomes
