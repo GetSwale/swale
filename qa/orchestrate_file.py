@@ -41,9 +41,11 @@ from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_a
 from opencode_pipelines.core.plan import (
     PipelineState, PlanFile, Status, ReviewStatus,
     PipelineContext, Step, StepResult, SimpleStep, StepSequence, run_steps,
-    PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed
+    PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed,
 )
-from opencode_pipelines.core.cli import parse_pipeline_args
+from opencode_pipelines.qa.steps.plan import (
+    PlanStep, validate_plan_detailed, plan_is_complete, snapshot_plan, restore_plan_from_snapshot
+)
 
 
 # Resolve PROJECT_ROOT:
@@ -64,162 +66,6 @@ else:
         PROJECT_ROOT = (SCRIPT_DIR / "../../../../..").resolve()
 
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
-
-
-# ── Plan File Helpers ─────────────────────────────────────────────────────────
-
-def plan_is_complete(plan: Path) -> bool:
-    """
-    Check if the plan has reached a terminal state.
-    """
-    if not plan.exists():
-        return False
-    pf = PlanFile(plan)
-    state = pf.read_state()
-    return state.validation_status == Status.ALL_PASSED or state.requires_human_review
-
-
-def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
-    if not plan.exists():
-        return
-    snapshot = run_dir / f"plan-snapshot-{label}.md"
-    shutil.copy2(plan, snapshot)
-
-
-def validate_plan(plan: Path) -> bool:
-    """Return True if the plan passes all structural and semantic checks."""
-    _, failures = validate_plan_detailed(plan)
-    return len(failures) == 0
-
-
-def validate_plan_detailed(plan: Path) -> tuple[bool, list[str]]:
-    """
-    Validate a testing plan file for structural and semantic correctness.
-    Returns (is_valid, list_of_failure_reasons).
-
-    Checks performed:
-      - File existence and minimum length
-      - Required sections present
-      - Pipeline State fields populated
-      - At least one checklist item (not a blank template)
-      - Summary gap count present
-      - No planner refusal / conversational filler text
-      - Plan references its own source class name
-    """
-    failures = []
-
-    if not plan.exists():
-        return False, ["Plan file does not exist"]
-
-    text = plan.read_text(encoding="utf-8")
-    lines = text.splitlines()
-
-    # Minimum length
-    if len(lines) < 10:
-        failures.append(f"Plan too short: {len(lines)} lines (minimum 10)")
-
-    # Required sections
-    for section in ("## Pipeline State", "## Summary", "## Activity Log"):
-        if section not in text:
-            failures.append(f"Missing required section: '{section}'")
-
-    # Pipeline State fields are populated
-    for pattern in (
-        r"Plan status:\s*`\w+`",
-        r"Loop count:\s*\d+",
-        r"Last action:",
-    ):
-        if not re.search(pattern, text):
-            failures.append(f"Pipeline State missing or malformed field matching: {pattern}")
-
-    # Must have at least one checklist item — catches blank templates
-    if not re.search(r"- \[[ xs]\]", text):
-        failures.append("No checklist items found — plan appears to be an unfilled template")
-
-    # Summary gap count must be present
-    summary_match = re.search(r"Total gaps identified:\s*(\d+)", text)
-    if not summary_match:
-        failures.append("Summary is missing 'Total gaps identified' count")
-    elif int(summary_match.group(1)) == 0:
-        has_existing_tests = (
-            re.search(r"- \[[x]\]", text, re.IGNORECASE) is not None
-            or re.search(r"### Existing Tests\s*\n(?!.*None identified)", text) is not None
-        )
-        if not has_existing_tests:
-            failures.append(
-                "Summary reports 0 gaps and no existing tests were identified — "
-                "verify the planner did not skip analysis"
-            )
-
-    # Detect planner refusals / conversational filler written into the plan file
-    refusal_patterns = [
-        r"(?i)i cannot assist",
-        r"(?i)i(?:'m| am) sorry",
-        r"(?i)here is (?:the|your) plan",
-        r"(?i)would you like me to",
-        r"(?i)as an ai",
-    ]
-    for pattern in refusal_patterns:
-        if re.search(pattern, text):
-            failures.append(
-                f"Plan contains conversational or refusal text matching pattern: {pattern}"
-            )
-
-    # Plan must reference its own source class name
-    # If this is a snapshot (e.g., plan-snapshot-planned.md), the stem is not the class name.
-    # Snapshots are always stored in a directory named after the class (no extension).
-    # But wait, validate_plan_detailed doesn't know about its parent directory's name
-    # if we only pass the Path to the file.
-    class_stem = plan.stem.replace(".testing-plan", "")
-    if class_stem.startswith("plan-snapshot-"):
-        # We can't easily verify the class name for a standalone snapshot without more context.
-        # However, in this pipeline, snapshots are always validated in-context.
-        pass
-    elif class_stem and class_stem not in text:
-        failures.append(
-            f"Plan does not appear to reference its source class '{class_stem}'"
-        )
-
-    return len(failures) == 0, failures
-
-
-def plan_is_complete(plan: Path) -> bool:
-    """Return True if the plan is done (ALL_PASSED or requires human review)."""
-    pf = PlanFile(plan)
-    state = pf.read_state()
-    return state.requires_human_review or state.validation_status == Status.ALL_PASSED
-
-
-def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
-    """Copy the plan file to run_dir as a labelled snapshot."""
-    if plan.exists():
-        shutil.copy2(plan, run_dir / f"plan-snapshot-{label}.md")
-
-
-def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
-    """
-    Attempt to restore the plan from the most recent valid snapshot.
-    Returns True if restoration succeeded.
-    """
-    print("🔍  Attempting to restore plan from the most recent valid snapshot...")
-    runs_dir = DATA_ROOT / "runs" / rel_noext
-    if not runs_dir.is_dir():
-        print("ℹ️  No previous runs found for restoration.")
-        return False
-
-    label_priority = ["validated", "implemented", "reviewed", "planned"]
-    for run in sorted(runs_dir.iterdir(), reverse=True):
-        if not run.is_dir():
-            continue
-        for label in label_priority:
-            snapshot = run / f"plan-snapshot-{label}.md"
-            if snapshot.exists() and validate_plan(snapshot):
-                print(f"✅  Restored plan from: {snapshot.relative_to(PROJECT_ROOT)}")
-                shutil.copy2(snapshot, plan)
-                return True
-
-    print("❌  No valid snapshots found.")
-    return False
 
 
 # ── Git / Diff Helpers ────────────────────────────────────────────────────────
@@ -359,7 +205,13 @@ def run_oc(runner: CommandRunner, agent: str, prompt: str, log_file: Path | None
     return runner.run_oc(agent, translated_prompt, env=env)
 
 
-# ── Pipeline Steps ────────────────────────────────────────────────────────────
+def step_wrapper(ctx: PipelineContext, step: PlanStep) -> StepResult:
+    """Wrapper to convert PlanStep into a StepSequence-compatible callable."""
+    result = step.run(ctx)
+    return result
+
+
+# ── Pipeline Steps ───────────────────────────────────────────────────────────
 
 def step_preflight(ctx: PipelineContext) -> PipelineContext:
     print("──────────────────────────────────────")
@@ -373,53 +225,6 @@ def step_preflight(ctx: PipelineContext) -> PipelineContext:
     )
     if ec != 0:
         raise PreflightFailed(f"Preflight checks failed with exit code {ec}")
-    print()
-    return ctx
-
-
-def step_plan(ctx: PipelineContext) -> PipelineContext:
-    print("──────────────────────────────────────")
-    print("  Step 1: Planning")
-    print("──────────────────────────────────────")
-
-    if ctx.plan.exists():
-        ok, reasons = validate_plan_detailed(ctx.plan)
-        ok, reasons = validate_plan_detailed(ctx.plan)
-        if ok:
-            print("✅  Valid plan already exists, skipping.")
-            return ctx
-        else:
-            print("⚠️  Existing plan file is invalid or corrupted:")
-            for r in reasons:
-                print(f"    - {r}")
-            if not restore_plan_from_snapshot(ctx.plan, ctx.rel_noext):
-                print("ℹ️  Starting fresh plan.")
-
-    activity_log = ""
-    if ctx.strategic_loop > 1:
-        activity_log = PlanFile(ctx.plan).read_activity()
-
-    prompt = f"your file is: {ctx.php_file}, plan output path: {ctx.plan}"
-    if activity_log:
-        prompt += f", previous activity log: {activity_log}"
-
-    print("📋  Running planner")
-    log = ctx.run_dir / "plan.log.md"
-    run_oc(ctx.runner, "qa-planner", prompt, log_file=log)
-
-    ok, reasons = validate_plan_detailed(ctx.plan)
-    if not ok:
-        print("⛔  Invalid plan generated by planner:")
-        for r in reasons:
-            print(f"    - {r}")
-        # Write failure context so the next strategic loop can pass it back to the planner.
-        failure_summary = "; ".join(reasons)
-        PlanFile(ctx.plan).append_activity(
-            f"Orchestrator: Plan validation failed — {failure_summary}",
-        )
-        raise PipelineStop(f"Planner produced an invalid plan: {failure_summary}")
-
-    snapshot_plan(ctx.plan, ctx.run_dir, "planned")
     print()
     return ctx
 
@@ -533,8 +338,22 @@ def strategic_iteration(ctx: PipelineContext) -> PipelineContext:
     print(f"  Strategic Loop {ctx.strategic_loop} of {ctx.max_strategic_loops}")
     print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 
+    # Read previous plan's activity log for parity
+    previous_activity = ""
+    if ctx.strategic_loop > 1:
+        try:
+            pf = PlanFile(ctx.plan)
+            state = pf.read_state()
+            previous_activity = state.activity or ""
+        except Exception:
+            previous_activity = ""
+
+    # Add previous activity as a comment at the top of the plan
+    if previous_activity:
+        PlanFile(ctx.plan).append_activity(f"[Recovering from strategic loop {ctx.strategic_loop - 1}]\n{previous_activity}")
+
     pipeline = (StepSequence(start_at=ctx.start_at)
-        .add("plan", "Plan", step_plan)
+        .add("plan", "Plan", lambda ctx: step_wrapper(ctx, PlanStep()))
         .add("review", "Review", step_review))
     ctx = pipeline.run(ctx)
 

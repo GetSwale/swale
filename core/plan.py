@@ -1,9 +1,14 @@
-from dataclasses import dataclass, field, replace
+# This file acts as the Core Domain Model and Utility Library for the pipeline's planning and state management. It defines the "source of truth" for how a pipeline progresses and how plan files should be handled.
+
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
+import shutil
 import re
+import os
 from datetime import datetime
 from typing import Protocol, Iterable, Callable
+from .runner import CommandRunner
 
 class Status(str, Enum):
     NOT_STARTED = 'NOT_STARTED'
@@ -44,9 +49,9 @@ class PipelineState:
     last_action: str = ''
     requires_human_review: bool = False
 
-@dataclass(frozen=True)
+@dataclass
 class PipelineContext:
-    runner: any  # CommandRunner
+    runner: CommandRunner
     php_file: Path
     rel_path: str
     rel_noext: str
@@ -70,7 +75,9 @@ class Step(Protocol):
     id: int
     name: str
     slug: str
+
     def should_run(self, ctx: PipelineContext) -> bool: ...
+
     def run(self, ctx: PipelineContext) -> StepResult: ...
 
 def gate(start_at: int | str | None, step_id: int, step_slug: str) -> bool:
@@ -80,12 +87,12 @@ def gate(start_at: int | str | None, step_id: int, step_slug: str) -> bool:
         return start_at <= step_id
     return False # Semantic gating will be handled by the sequence mapping
 
-@dataclass(frozen=True)
 class SimpleStep:
-    id: int
-    name: str
-    slug: str
-    fn: Callable[[PipelineContext], PipelineContext]
+    def __init__(self, id: int, name: str, slug: str, fn: Callable[[PipelineContext], PipelineContext]):
+        self.id = id
+        self.name = name
+        self.slug = slug
+        self.fn = fn
 
     def should_run(self, ctx: PipelineContext) -> bool:
         return gate(ctx.start_at, self.id, self.slug)
@@ -264,3 +271,5 @@ class PlanFile:
         if "## Pipeline State" not in text:
             return False
         return True
+
+

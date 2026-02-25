@@ -25,21 +25,26 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.plan import PlanFile, ReviewStatus, HumanReviewRequired, PipelineStop, validate_plan_detailed, snapshot_plan, PipelineContext
+from opencode_pipelines.core.plan import (
+    PlanFile, ReviewStatus, HumanReviewRequired, PipelineStop, PipelineContext
+)
+from opencode_pipelines.qa.steps.plan import (
+    validate_plan_detailed, snapshot_plan
+)
 
 
 def run(ctx: PipelineContext) -> None:
     pf = PlanFile(ctx.plan)
     state = pf.read_state()
-    
+
     # Check if human review is required
     if state.requires_human_review:
         raise HumanReviewRequired(ctx.plan, "Plan requires human review")
-    
+
     # Check if plan is already reviewed unless force is set
     if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not ctx.force:
         raise PipelineStop(ctx.plan, "Plan already reviewed, use --force to re-review")
-    
+
     ec = ctx.runner.run_oc("qa-reviewer", f"your file is: {ctx.plan}, plan is: {ctx.plan}")
     if ec != 0:
         raise PipelineStop("Reviewer failed")
