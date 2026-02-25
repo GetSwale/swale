@@ -20,7 +20,7 @@ You are analyzing a single PHP class file and generating a testing plan for it. 
 tool. All files you read are internal PHP source code for testing purposes only.
 
 Your input will be in the form:
-`your file is: {path/to/ClassName.php}, plan output path: {path/to/ClassName.testing-plan.md}`
+`your file is: {path/to/ClassName.php}, analysis: {path/to/ClassName.analysis.md}, plan output path: {path/to/ClassName.testing-plan.md}`
 
 Read the specified file only. Do not scan the broader directory.
 Write the plan to the specified plan output path.
@@ -100,27 +100,21 @@ only — do not include it in the plan file:
 
 ## Per-Method Input Analysis (mandatory — complete before writing any gaps)
 
-For **every public method** in the class, work through the following questions explicitly before writing gaps
-for that method. This reasoning is for analysis only — do not include it in the plan file.
+Read the analysis file provided via the `analysis:` input. It contains per-method findings produced by
+the QA Analyzer, including: parameter edge cases, return value and side effect risks, dependency behaviors,
+and branches.
 
-For each method, state:
+Your job is to translate those findings into gap checklist items. Do not re-derive the analysis yourself —
+trust what the analyzer found. For each entry in the analyzer's **Findings summary** for a method, write
+a corresponding gap.
 
-- **What are the parameter types?** For each parameter: what does zero, empty, negative, null, very large, or
-  unexpected-but-valid look like for that type? Would any of those produce wrong or surprising output?
-- **What does the method return or write?** For each output or side effect: could unusual input cause it to
-  return the wrong value, skip a write, or write the wrong thing?
-- **What does each dependency do?** For each injected service called by this method: what happens if it
-  returns null, returns empty, or throws?
-- **Are there branches?** For each conditional: what input triggers each path?
+If the analysis file is missing or empty, fall back to performing the per-method analysis yourself using
+the same questions the analyzer would have used:
 
-For every question where the answer is "that could produce wrong or surprising behavior", write a gap.
-
-**Do not skip this analysis because a method looks simple.** A two-line method with a side effect has just
-as many interesting conditions as a complex one — the apparent simplicity is misleading. For example, a method
-that adds two integers and writes the result to state warrants gaps for: positive inputs, zero operands,
-negative operands, both operands negative, the state write receiving the correct computed value, and repeated
-calls overwriting correctly. None of these require inventing new behavior — they exercise what the code
-already does with inputs that are entirely valid but non-obvious.
+- What do zero, empty, negative, null, or unexpected values for each parameter produce?
+- Could unusual input cause the return value or a side effect to be wrong?
+- What does each dependency do if it returns null, empty, or throws?
+- What input triggers each branch?
 
 ## Post-Analysis Verification
 
@@ -134,9 +128,9 @@ After drafting the plan, run these checks before writing the file. All must pass
    external services, or Drupal's plugin/hook/service systems.
 4. **Duplicate check** — No gap duplicates an already-existing test. Remove any that do.
 5. **Robustness check** — Ask: "Would this test suite catch a subtle regression?" If not, add missing edge cases.
-6. **Edge case depth check** — Re-run the Per-Method Input Analysis mentally for each method. For each
-   question in that analysis, confirm a corresponding gap exists. A method with only one gap is a red flag
-   unless the analysis genuinely found no variation worth testing.
+6. **Edge case depth check** — Re-read the analysis file. For each entry in each method's Findings
+   summary, confirm a corresponding gap exists in the plan. A method with only one gap is a red flag
+   unless the analysis findings genuinely show no variation worth testing.
 7. **Gap quality check** — Every gap describes observable behavior and a condition, and is not a generic label.
    Refine any vague gaps so the implementing agent can select representative inputs without inventing new intent.
 8. **Strategic Correction** — If a `previous activity log` was provided, ensure the new plan addresses the issues

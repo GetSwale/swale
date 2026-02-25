@@ -46,7 +46,7 @@ from opencode_pipelines.core.blueprint import (
     validate_plan_detailed, snapshot_plan, enforce_tests_only_diff, plan_is_complete,
     in_git_repo, _module_root_from_rel, _git_changed_files,
 )
-from opencode_pipelines.qa.steps import preflight, plan, review, implement, run_tests, validate
+from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate
 
 
 # Resolve PROJECT_ROOT:
@@ -108,7 +108,7 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
 
 # ── Iteration logic ──────────────────────────────────────────────────────────
 
-_STEPS = {mod.SLUG: mod for mod in [preflight, plan, review, implement, run_tests, validate]}
+_STEPS = {mod.SLUG: mod for mod in [preflight, analyze, plan, review, implement, run_tests, validate]}
 _STEP_SLUGS = list(_STEPS.keys())
 
 
@@ -135,6 +135,7 @@ def strategic_sequence(ctx: PipelineContext) -> StepSequence:
     seq = StepSequence(start_at=ctx.start_at)
 
     return (seq
+            .add(analyze.SLUG, "Analyze", lambda c: (analyze.run(c), c)[1])
             .add(plan.SLUG, "Plan", lambda c: (plan.run(c), c)[1])
             .add(review.SLUG, "Review", lambda c: (review.run(c), c)[1])
             .add_loop("tactical", "Tactical Loop", tactical_iteration, lambda c: not plan_is_complete(c.plan), "max_tactical_retries"))
@@ -224,6 +225,7 @@ def run_pipeline(
 
     plan_dir = DATA_ROOT / "test-plans"
     plan = plan_dir / f"{rel_noext}.testing-plan.md"
+    analysis_file = plan_dir / f"{rel_noext}.analysis.md"
 
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = DATA_ROOT / "runs" / rel_noext / ts
@@ -237,6 +239,7 @@ def run_pipeline(
         rel_path=rel_path,
         rel_noext=rel_noext,
         plan=plan,
+        analysis_file=analysis_file,
         run_dir=run_dir,
         max_strategic_loops=max_strategic_loops,
         max_tactical_retries=max_tactical_retries,

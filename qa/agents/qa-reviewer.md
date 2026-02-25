@@ -19,9 +19,9 @@ permission:
 You are reviewing a testing plan for a single PHP class file.
 
 Your input will be in the form:  
-`your file is: {path/to/ClassName.php}, plan is: {path/to/ClassName.testing-plan.md}`
+`your file is: {path/to/ClassName.php}, analysis: {path/to/ClassName.analysis.md}, plan is: {path/to/ClassName.testing-plan.md}`
 
-Read the specified source file and its corresponding plan only.  
+Read the specified source file, the analysis file, and the plan.  
 Update the plan file in place.
 
 ---
@@ -92,7 +92,13 @@ For the class in the plan, ask only these questions:
    If a gap is phrased too narrowly or generically, refine it so the implementing agent
    can apply defense-in-depth input selection without inventing new intent.
 
-7. **Does each non-trivial method have gaps beyond the happy path?**  
+7. **Do the gaps reflect the analysis findings?**
+   Read the analysis file. For each entry in each method's Findings summary, verify a corresponding gap
+   exists in the plan. If the analyzer identified a condition and the planner did not write a gap for it,
+   add the missing gap now. The analysis file is the authoritative source of what edge cases matter —
+   do not dismiss a finding unless the source code shows it is no longer applicable.
+
+8. **Does each non-trivial method have gaps beyond the happy path?**  
    A plan where every method has exactly one gap is almost certainly incomplete. For each method, ask:
     - If it handles a collection: is there a gap for an empty collection? A single-item collection?
     - If it handles a string: is there a gap for empty or whitespace-only input?

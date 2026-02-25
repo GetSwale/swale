@@ -64,6 +64,8 @@ class PipelineContext:
     start_at: str | int | None
     force: bool
 
+    analysis_file: Path | None = None
+
     strategic_loop: int = 0
     tactical_loop: int = 0
     total_loops: int = 0
@@ -520,5 +522,3 @@ def enforce_tests_only_diff(rel_path: str, plan: Path, runner: CommandRunner) ->
         return False
 
     return True
-
-

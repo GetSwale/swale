@@ -110,7 +110,8 @@ class PlanStep:
         if ctx.strategic_loop > 1:
             activity_log = PlanFile(ctx.plan).read_activity()
 
-        prompt = f"your file is: {ctx.php_file}, plan output path: {ctx.plan}"
+        analysis_arg = f", analysis: {ctx.analysis_file}" if ctx.analysis_file and ctx.analysis_file.exists() else ""
+        prompt = f"your file is: {ctx.php_file}{analysis_arg}, plan output path: {ctx.plan}"
         if activity_log:
             prompt += f", previous activity log: {activity_log}"
 
