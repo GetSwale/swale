@@ -52,25 +52,19 @@ Do not skip any public method. Do not merge multiple methods into one section.
 **Responsibility:** One sentence — what does this method do?
 
 **Parameters:**
-For each parameter, state its type and enumerate interesting values. For each interesting value, explicitly
-state whether it would produce wrong, surprising, or untested behavior. Be specific.
+For each parameter, work through the applicable conditions below. For each, state in one clause whether
+it would produce wrong, surprising, or untested behavior. If genuinely not interesting, say so briefly.
+Do not skip a type without stating why. Save detailed explanation for the Findings summary.
 
-Work through every applicable row of this checklist for each parameter type present:
-
-| Type | Interesting values to consider |
-|---|---|
-| `int` / `float` | zero, negative, both operands negative, very large (near PHP_INT_MAX) |
-| `string` | empty string `""`, whitespace-only `"   "`, very long string, unicode/non-ASCII, numeric string `"0"` |
-| `array` / iterable | empty `[]`, single item, duplicate items, unexpected key ordering |
-| nullable (`?T`) | `null` |
-| `bool` | both `true` and `false` if they trigger different code paths |
-| object / interface | what if a method called on it returns `null`? returns empty? throws? |
-
-For each type present in the method signature, state which of the above apply and whether the behavior
-would be interesting. If a value is genuinely not interesting (e.g. a bool that only toggles a log line
-with no effect on return value or side effects), say so explicitly rather than omitting it.
+- `int` or `float`: zero — negative — both operands negative — very large (near PHP_INT_MAX)
+- `string`: empty — whitespace-only — unicode/non-ASCII — very long — numeric string like "0"
+- `array` or iterable: empty — single item — duplicates — unexpected key ordering
+- nullable `?T`: null
+- `bool`: true and false, if they trigger different code paths
+- object or interface: returns null — returns empty — throws
 
 **Return value / side effects:**
+
 - What does the method return? Could any flagged inputs above cause it to return the wrong value?
 - Does the method write to state, cache, a database, a log, or emit an event?
 - For each side effect: what does it write, and could unusual input cause it to write the wrong thing,
@@ -78,6 +72,7 @@ with no effect on return value or side effects), say so explicitly rather than o
 
 **Dependencies:**
 For each injected service or collaborator this method calls:
+
 - Which method(s) does it call on the dependency?
 - What happens in this method if the dependency returns `null`?
 - What happens if the dependency returns an empty result?
@@ -92,12 +87,17 @@ A flat list of specific conditions worth testing, derived from the above.
 Name the condition precisely — not a category. These will be translated directly into gap checklist items
 by the QA Planner.
 
+Do NOT include findings based on concurrency, race conditions, or parallel execution. PHP handles requests
+single-threadedly — these scenarios do not apply and will produce untestable gaps.
+
 Good findings (specific):
+
 - `add()` with both operands negative — sum is negative, state write must still occur with correct value
 - `add()` with zero operands — sum is zero, state must record zero not null
 - `getLastSum()` called before any `add()` — state has no value, should return null
 
 Bad findings (too vague — do not write these):
+
 - test edge cases
 - test with invalid input
 - verify error handling
