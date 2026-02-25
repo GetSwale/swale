@@ -79,6 +79,17 @@ Do not touch `- [x]`, `- [s]`, or `- [f]` items.
 
 - Kernel test classes must specify the `#[PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses]` attribute (
   required).
+- ALWAYS mark #[PHPUnit\Framework\Attributes\CoversClass] on the test class itself, not on individual methods.
+- Metadata in doc-comments is deprecated and will no longer be supported in PHPUnit 12. Use attributes instead. For
+  instance
+    - Before
+        - @group scenario_user
+        - @group test_group_3
+        - @test
+    - After
+        - #[Group('scenario_user')]
+        - #[Group('test_group_3')]
+        - #[Test]
 - Explicitly `use Drupal\Tests\UnitTestCase` and `use Drupal\KernelTests\KernelTestBase`.
 - Method name pattern: `testMethodNameConditionExpectedOutcome`.
 - One assertion focus per method — do not combine multiple gaps into one method.
