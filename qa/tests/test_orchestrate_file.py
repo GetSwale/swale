@@ -145,6 +145,44 @@ def test_tactical_iteration_respects_start_at(tmp_dir, fake_runner):
         mock_validate.assert_called_once()
 
 
+def test_tactical_sequence_nesting(tmp_dir, fake_runner):
+    plan_path = make_plan(tmp_dir)
+    run_dir = tmp_dir / "run"
+    run_dir.mkdir()
+    ctx = m.PipelineContext(
+        runner=fake_runner,
+        php_file=tmp_dir / "Test.php",
+        rel_path=Path("Test.php"),
+        rel_noext="Test",
+        plan=plan_path,
+        run_dir=run_dir,
+        max_strategic_loops=3,
+        max_tactical_retries=3,
+        start_at=None,
+        force=False,
+    )
+
+    with patch("opencode_pipelines.qa.steps.plan.run") as mock_plan, \
+            patch("opencode_pipelines.qa.steps.review.run") as mock_review, \
+            patch("opencode_pipelines.qa.steps.implement.run") as mock_implement, \
+            patch("opencode_pipelines.qa.steps.run_tests.run") as mock_tests, \
+            patch("opencode_pipelines.qa.steps.validate.run") as mock_validate:
+        mock_tests.return_value = 0
+        # Mocking plan_is_complete to True to avoid tactical loop after the sequence
+        with patch("opencode_pipelines.qa.orchestrate_file.plan_is_complete", return_value=True):
+            m.strategic_iteration(ctx)
+
+        mock_plan.assert_called_once()
+        mock_review.assert_called_once()
+        # tactical_sequence is nested in strategic_sequence, but strategic_iteration
+        # currently calls it via tactical_iteration loop separately.
+        # Wait, I just changed strategic_iteration to use strategic_sequence().run(ctx).
+        # strategic_sequence() includes "tactical" slug which runs tactical_sequence().
+        mock_implement.assert_called_once()
+        mock_tests.assert_called_once()
+        mock_validate.assert_called_once()
+
+
 def test_step_review_stops_on_human_review(tmp_dir, fake_runner):
     plan = make_plan(tmp_dir)
     pf = PlanFile(plan)

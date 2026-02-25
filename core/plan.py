@@ -49,6 +49,7 @@ class PipelineState:
     loop_count: int = 0
     last_action: str = ''
     requires_human_review: bool = False
+    activity: str = ''
 
 @dataclass
 class PipelineContext:
@@ -105,19 +106,59 @@ class SimpleStep:
 
 class StepSequence:
     def __init__(self, start_at: str | None = None):
-        self.steps: list[SimpleStep] = []
+        self.steps: list[SimpleStep | 'StepSequence'] = []
         self.start_at = start_at
+        self.slug = "sequence"
 
-    def add(self, slug: str, name: str, fn: Callable[[PipelineContext], PipelineContext]) -> 'StepSequence':
-        step = SimpleStep(name=name, slug=slug, fn=fn)
+    def add(self, slug: str, name: str, fn: Callable[[PipelineContext], PipelineContext] | 'StepSequence') -> 'StepSequence':
+        if isinstance(fn, StepSequence):
+            # We don't really need a slug/name for the internal storage if it's a StepSequence,
+            # but for consistency we wrap it or just store it.
+            # Let's wrap it in a SimpleStep that runs it.
+            step_fn = lambda ctx: fn.run(ctx)
+            step = SimpleStep(name=name, slug=slug, fn=step_fn)
+        else:
+            step = SimpleStep(name=name, slug=slug, fn=fn)
+
+        self.steps.append(step)
+        return self
+
+    def add_loop(self, slug: str, name: str, fn: Callable[[PipelineContext], PipelineContext] | 'StepSequence', condition: Callable[[PipelineContext], bool], max_retries_attr: str) -> 'StepSequence':
+        """Adds a looping step that repeats as long as condition is true and retries < max_retries."""
+        def loop_fn(ctx: PipelineContext) -> PipelineContext:
+            max_retries = getattr(ctx, max_retries_attr, 0)
+
+            # Reset tactical_loop when entering a tactical loop from outside if we want,
+            # but orchestrator usually handles this.
+
+            while condition(ctx):
+                current_retry = getattr(ctx, "tactical_loop", 0) # Assuming tactical_loop for now
+                if current_retry >= max_retries:
+                     print(f"    ⚠️  Max retries ({max_retries}) reached for '{name}'.")
+                     break
+
+                if isinstance(fn, StepSequence):
+                    ctx = fn.run(ctx)
+                else:
+                    ctx = fn(ctx)
+            return ctx
+
+        step = SimpleStep(name=name, slug=slug, fn=loop_fn)
         self.steps.append(step)
         return self
 
     def run(self, ctx: PipelineContext) -> PipelineContext:
-        slugs = [s.slug for s in self.steps]
+        # Flatten slugs for gating
+        all_slugs = []
         for step in self.steps:
-            if gate(self.start_at, step.slug, slugs):
+            all_slugs.append(step.slug)
+
+        for step in self.steps:
+            if gate(self.start_at, step.slug, all_slugs):
+                print(f"DEBUG: Running step {step.slug}")
                 ctx = step.run(ctx).ctx
+            else:
+                print(f"DEBUG: Gating out step {step.slug} (start_at={self.start_at})")
         return ctx
 
 
@@ -173,13 +214,16 @@ class PlanFile:
         human_review_str = extract("Requires human review")
         requires_human_review = (human_review_str.upper() == "YES")
 
+        activity = self.read_activity()
+
         return PipelineState(
             plan_status=plan_status,
             implementation_status=implementation_status,
             validation_status=validation_status,
             loop_count=loop_count,
             last_action=last_action,
-            requires_human_review=requires_human_review
+            requires_human_review=requires_human_review,
+            activity=activity
         )
 
     def write_state(self, state: PipelineState) -> None:

@@ -126,49 +126,23 @@ def _resolve_start_step(start_at: int | str | None) -> str | None:
     return None
 
 
-def strategic_iteration(ctx: PipelineContext) -> PipelineContext:
-    ctx = replace(ctx, strategic_loop=ctx.strategic_loop + 1)
-    if ctx.strategic_loop > ctx.max_strategic_loops:
-        raise MaxLoopsExceeded(f"Max strategic loops ({ctx.max_strategic_loops}) reached")
-
-    print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    print(f"  Strategic Loop {ctx.strategic_loop} of {ctx.max_strategic_loops}")
-    print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-
-    # Read previous plan's activity log for parity
-    previous_activity = ""
-    if ctx.strategic_loop > 1:
-        try:
-            pf = PlanFile(ctx.plan)
-            state = pf.read_state()
-            previous_activity = state.activity or ""
-        except Exception:
-            previous_activity = ""
-
-    # Add previous activity as a comment at the top of the plan
-    if previous_activity:
-        PlanFile(ctx.plan).append_activity(f"[Recovering from strategic loop {ctx.strategic_loop - 1}]\n{previous_activity}")
-
-    ctx = (StepSequence(start_at=ctx.start_at)
-           .add(plan.SLUG, "Plan", lambda ctx: (plan.run(ctx), ctx)[1])
-           .add(review.SLUG, "Review", lambda ctx: (review.run(ctx), ctx)[1])
-           .run(ctx))
-
-    # Tactical sub-loop
-    ctx = replace(ctx, tactical_loop=0)
-    while not plan_is_complete(ctx.plan):
-        ctx = tactical_iteration(ctx)
-        if ctx.tactical_loop >= ctx.max_tactical_retries and not plan_is_complete(ctx.plan):
-            print(f"    ⚠️  Max tactical retries ({ctx.max_tactical_retries}) reached. Escalating to strategic loop.")
-            break
-        # Reset start_at after first tactical iteration to allow normal flow
-        if ctx.start_at is not None:
-            ctx = replace(ctx, start_at=None)
-
-    return ctx
+def tactical_sequence(ctx: PipelineContext) -> StepSequence:
+    return (StepSequence(start_at=ctx.start_at)
+            .add(implement.SLUG, "Implement", lambda c: (implement.run(c), c)[1])
+            .add(run_tests.SLUG, "Run Tests", lambda c: replace(c, test_exit_code=run_tests.run(c)))
+            .add(validate.SLUG, "Validate", lambda c: (validate.run(c), c)[1]))
 
 
-def tactical_iteration(ctx: PipelineContext) -> PipelineContext:
+def strategic_sequence(ctx: PipelineContext) -> StepSequence:
+    return (StepSequence(start_at=ctx.start_at)
+            .add(plan.SLUG, "Plan", lambda c: (plan.run(c), c)[1])
+            .add(review.SLUG, "Review", lambda c: (review.run(c), c)[1])
+            .add("tactical", "Tactical Loop", tactical_sequence(ctx)))
+
+
+def _update_tactical_state(ctx: PipelineContext) -> PipelineContext:
+    # If we are jumping straight to a later step, we might want to skip state update?
+    # Actually, the sequence gating handles it.
     ctx = replace(
         ctx,
         tactical_loop=ctx.tactical_loop + 1,
@@ -187,12 +161,51 @@ def tactical_iteration(ctx: PipelineContext) -> PipelineContext:
     print("  ────────────────────────────────────")
     print(f"    Tactical Loop {ctx.tactical_loop} of {ctx.max_tactical_retries} (Total Loops: {ctx.total_loops})")
     print("  ────────────────────────────────────")
+    return ctx
 
-    ctx = (StepSequence(start_at=ctx.start_at)
-           .add(implement.SLUG, "Implement", lambda ctx: (implement.run(ctx), ctx)[1])
-           .add(run_tests.SLUG, "Run Tests", lambda ctx: replace(ctx, test_exit_code=run_tests.run(ctx)))
-           .add(validate.SLUG, "Validate", lambda ctx: (validate.run(ctx), ctx)[1])
-           .run(ctx))
+
+def _update_strategic_state(ctx: PipelineContext) -> PipelineContext:
+    ctx = replace(ctx, strategic_loop=ctx.strategic_loop + 1)
+    if ctx.strategic_loop > ctx.max_strategic_loops:
+        raise MaxLoopsExceeded(f"Max strategic loops ({ctx.max_strategic_loops}) reached")
+
+    print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+    print(f"  Strategic Loop {ctx.strategic_loop} of {ctx.max_strategic_loops}")
+    print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+
+    # Read previous plan's activity log for parity
+    try:
+        pf = PlanFile(ctx.plan)
+        state = pf.read_state()
+        if state.activity:
+            PlanFile(ctx.plan).append_activity(f"[Recovering from strategic loop {ctx.strategic_loop - 1}]\n{state.activity}")
+    except Exception:
+        pass
+
+    return ctx
+
+
+def tactical_iteration(ctx: PipelineContext) -> PipelineContext:
+    ctx = _update_tactical_state(ctx)
+    return tactical_sequence(ctx).run(ctx)
+
+
+def strategic_sequence(ctx: PipelineContext) -> StepSequence:
+    return (StepSequence(start_at=ctx.start_at)
+            .add(plan.SLUG, "Plan", lambda c: (plan.run(c), c)[1])
+            .add(review.SLUG, "Review", lambda c: (review.run(c), c)[1])
+            .add_loop("tactical", "Tactical Loop", tactical_iteration, lambda c: not plan_is_complete(c.plan), "max_tactical_retries"))
+
+
+def strategic_iteration(ctx: PipelineContext) -> PipelineContext:
+    ctx = _update_strategic_state(ctx)
+
+    # Use the full strategic sequence
+    ctx = strategic_sequence(ctx).run(ctx)
+
+    # Reset start_at after first tactical iteration (if we ever use it again in this context)
+    if ctx.start_at is not None:
+        ctx = replace(ctx, start_at=None)
 
     return ctx
 
@@ -245,14 +258,15 @@ def run_pipeline(
     check_preexisting_diff(ctx.rel_path, ctx.runner)
 
     try:
-        # ── Step 0: Preflight ─────────────────────────────────────────────────────
+        # ── Preflight ─────────────────────────────────────────────────────────
         ctx = (StepSequence(start_at=ctx.start_at)
                .add(preflight.SLUG, "Preflight", lambda ctx: (preflight.run(ctx), ctx)[1])
                .run(ctx))
 
-        # ── Strategic loops ───────────────────────────────────────────────────────
+        # ── Pipeline Loops ────────────────────────────────────────────────────
         while not plan_is_complete(ctx.plan) or (ctx.start_at is not None and ctx.start_at in _STEP_SLUGS):
             ctx = strategic_iteration(ctx)
+
             # Reset start_at after first strategic iteration
             if ctx.start_at is not None:
                 ctx = replace(ctx, start_at=None)
