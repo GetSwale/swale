@@ -37,7 +37,10 @@ SLUG = "implement"
 
 def run(ctx: PipelineContext) -> None:
     """Execute implementation logic (standalone)."""
+    print("  ────────────────────────────────────")
     print("    Step 3: Implementing/Fixing")
+    print("  ────────────────────────────────────")
+
     prompt = f"your plan is: {ctx.plan}"
 
     # Parity fix: the steps file never passes error logs to the agent in fix mode.

@@ -36,7 +36,9 @@ SLUG = "validate"
 
 def run(ctx: PipelineContext) -> None:
     """Runs the validator agent on a single testing plan."""
+    print("──────────────────────────────────────")
     print("    Step 5: Validating")
+    print("──────────────────────────────────────")
 
     test_ec = ctx.test_exit_code
     if test_ec is None:

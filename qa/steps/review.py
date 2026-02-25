@@ -35,6 +35,10 @@ SLUG = "review"
 
 
 def run(ctx: PipelineContext) -> None:
+    """Execute review logic (standalone)."""
+    print("──────────────────────────────────────")
+    print("    Step 2: Reviewing")
+    print("──────────────────────────────────────")
     pf = PlanFile(ctx.plan)
     state = pf.read_state()
 
