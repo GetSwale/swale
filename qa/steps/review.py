@@ -26,9 +26,7 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.plan import (
-    PlanFile, ReviewStatus, HumanReviewRequired, PipelineStop, PipelineContext
-)
-from opencode_pipelines.qa.steps.plan import (
+    PlanFile, ReviewStatus, HumanReviewRequired, PipelineStop, PipelineContext,
     validate_plan_detailed, snapshot_plan
 )
 

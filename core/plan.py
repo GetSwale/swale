@@ -9,6 +9,7 @@ import os
 from datetime import datetime
 from typing import Protocol, Iterable, Callable
 from .runner import CommandRunner
+import sys
 
 class Status(str, Enum):
     NOT_STARTED = 'NOT_STARTED'
@@ -271,5 +272,180 @@ class PlanFile:
         if "## Pipeline State" not in text:
             return False
         return True
+
+
+def validate_plan_detailed(plan: Path) -> tuple[bool, list[str]]:
+    """
+    Validate a testing plan file for structural and semantic correctness.
+    Returns (is_valid, list_of_failure_reasons).
+
+    Checks performed:
+      - File existence and minimum length
+      - Required sections present
+      - Pipeline State fields populated
+      - At least one checklist item (not a blank template)
+      - Summary gap count present
+      - No planner refusal / conversational filler text
+      - Plan references its own source class name
+    """
+    failures = []
+
+    if not plan.exists():
+        return False, ["Plan file does not exist"]
+
+    text = plan.read_text(encoding="utf-8")
+    lines = text.splitlines()
+
+    # Minimum length
+    if len(lines) < 10:
+        failures.append(f"Plan too short: {len(lines)} lines (minimum 10)")
+
+    # Required sections
+    for section in ("## Pipeline State", "## Summary", "## Activity Log"):
+        if section not in text:
+            failures.append(f"Missing required section: '{section}'")
+
+    # Pipeline State fields are populated
+    for pattern in (
+        r"Plan status:\s*`\w+`",
+        r"Implementation status:\s*`\w+`",
+        r"Validation status:\s*`\w+`",
+        r"Loop count:\s*\d+",
+        r"Last action:\s*`?\w+`?",
+    ):
+        if not re.search(pattern, text):
+            failures.append(f"Pipeline State missing or malformed field matching: {pattern}")
+
+    # Must have at least one checklist item — catches blank templates
+    if not re.search(r"- \[[ xs]\]", text):
+        failures.append("No checklist items found — plan appears to be an unfilled template")
+
+    # Summary gap count must be present
+    summary_match = re.search(r"Total gaps identified:\s*(\d+)", text)
+    if not summary_match:
+        failures.append("Summary is missing 'Total gaps identified' count")
+    elif int(summary_match.group(1)) == 0:
+        has_existing_tests = (
+            re.search(r"- \[[x]\]", text, re.IGNORECASE) is not None
+            or re.search(r"### Existing Tests\s*\n(?!.*None identified)", text) is not None
+        )
+        if not has_existing_tests:
+            failures.append(
+                "Summary reports 0 gaps and no existing tests were identified — "
+                "verify the planner did not skip analysis"
+            )
+
+    # Detect planner refusals / conversational filler text written into the plan file
+    refusal_patterns = [
+        r"(?i)i cannot assist",
+        r"(?i)i(?:'m| am) sorry",
+        r"(?i)here is (?:the|your) plan",
+        r"(?i)would you like me to",
+        r"(?i)as an ai",
+    ]
+    for pattern in refusal_patterns:
+        if re.search(pattern, text):
+            failures.append(
+                f"Plan contains conversational or refusal text matching pattern: {pattern}"
+            )
+
+    # Plan must reference its own source class name
+    # If this is a snapshot (e.g., plan-snapshot-planned.md), the stem is not the class name.
+    # Snapshots are always stored in a directory named after the class (no extension).
+    class_stem = plan.stem.replace(".testing-plan", "")
+    is_snapshot = class_stem.startswith("plan-snapshot-")
+
+    if is_snapshot:
+        # For snapshots, we check the parent directory name as the class name
+        # snapshots are at <DATA_ROOT>/runs/<class_noext>/<timestamp>/plan-snapshot-<label>.md
+        # so plan.parent.parent.name should be the class name.
+        # But in some tests, it might be different.
+        class_name = plan.parent.parent.name
+        # If class_name is 'runs' or empty or looks like a temp dir, we might be in a different structure
+        is_temp_dir = "pytest" in class_name or "tmp" in class_name
+        if class_name and class_name != "runs" and not is_temp_dir and class_name not in text:
+             failures.append(
+                f"Snapshot does not appear to reference its source class '{class_name}' (from parent dir)"
+            )
+    elif class_stem and class_stem not in text:
+        failures.append(
+            f"Plan does not appear to reference its source class '{class_stem}'"
+        )
+
+    return len(failures) == 0, failures
+
+
+def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
+    if not plan.exists():
+        return
+    snapshot = run_dir / f"plan-snapshot-{label}.md"
+    shutil.copy2(plan, snapshot)
+
+
+# ── Git / Diff Helpers ────────────────────────────────────────────────────────
+
+def in_git_repo(runner: CommandRunner) -> bool:
+    """Return True if the project root is inside a git repository."""
+    if not shutil.which("git"):
+        return False
+    ec = runner.run(
+        ["git", "rev-parse", "--is-inside-work-tree"],
+        capture_output=True,
+    )
+    return ec == 0
+
+
+def _module_root_from_rel(rel_path: str) -> str:
+    """Extract web/modules/custom/<module> from a relative path, or fall back to dirname."""
+    m = re.match(r"(web/modules/custom/[^/]+)/.*", rel_path)
+    if m:
+        return m.group(1)
+    return str(Path(rel_path).parent)
+
+
+def _git_changed_files(scope: str, runner: CommandRunner) -> list[str]:
+    result = runner.run_captured(
+        ["git", "ls-files", "--modified", "--others", "--exclude-standard", scope]
+    )
+    return [f for f in result.stdout.splitlines() if f]
+
+
+def enforce_tests_only_diff(rel_path: str, plan: Path, runner: CommandRunner) -> bool:
+    """
+    Fail if non-test files were modified within the module root.
+    Returns True if clean, False if disallowed changes detected.
+    """
+    if not in_git_repo(runner):
+        print("ℹ️  Not a git repo (or git missing) — skipping diff gate.")
+        return True
+
+    module_root = _module_root_from_rel(rel_path)
+    changed = _git_changed_files(module_root, runner)
+
+    if not changed:
+        print(f"ℹ️  No unpermitted file changes detected in module root: {module_root}")
+        return True
+
+    bad = []
+    for f in changed:
+        if f.startswith(".opencode/data/qa/"):
+            continue
+        if f.startswith(".opencode/"):
+            continue
+        if f in (".gitignore", "composer.json", "composer.lock"):
+            continue
+        if "/tests/" in f or "/Tests/" in f or f.endswith("Test.php"):
+            continue
+        bad.append(f)
+
+    if bad:
+        print(f"⛔  Diff gate failed: non-test files were modified in {module_root}:")
+        for f in bad:
+            print(f"  - {f}")
+        log_msg = ", ".join(bad)
+        PlanFile(plan).append_activity(f"Orchestrator: Diff Gate failed (non-test files modified: {log_msg})")
+        return False
+
+    return True
 
 

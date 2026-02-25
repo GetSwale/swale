@@ -42,10 +42,9 @@ from opencode_pipelines.core.plan import (
     PipelineState, PlanFile, Status, ReviewStatus,
     PipelineContext, Step, StepResult, SimpleStep, StepSequence, run_steps,
     PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed,
+    validate_plan_detailed, snapshot_plan, enforce_tests_only_diff,
 )
-from opencode_pipelines.qa.steps.plan import (
-    PlanStep, validate_plan_detailed, plan_is_complete, snapshot_plan, restore_plan_from_snapshot
-)
+from opencode_pipelines.qa.steps import implement, plan as qaplan
 
 
 # Resolve PROJECT_ROOT:
@@ -69,71 +68,6 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 # ── Git / Diff Helpers ────────────────────────────────────────────────────────
-
-def in_git_repo(runner: CommandRunner) -> bool:
-    """Return True if the project root is inside a git repository."""
-    if not shutil.which("git"):
-        return False
-    ec = runner.run(
-        ["git", "rev-parse", "--is-inside-work-tree"],
-        capture_output=True,
-    )
-    return ec == 0
-
-
-def _module_root_from_rel(rel_path: str) -> str:
-    """Extract web/modules/custom/<module> from a relative path, or fall back to dirname."""
-    m = re.match(r"(web/modules/custom/[^/]+)/.*", rel_path)
-    if m:
-        return m.group(1)
-    return str(Path(rel_path).parent)
-
-
-def _git_changed_files(scope: str, runner: CommandRunner) -> list[str]:
-    result = runner.run_captured(
-        ["git", "ls-files", "--modified", "--others", "--exclude-standard", scope]
-    )
-    return [f for f in result.stdout.splitlines() if f]
-
-
-def enforce_tests_only_diff(rel_path: str, plan: Path, runner: CommandRunner) -> bool:
-    """
-    Fail if non-test files were modified within the module root.
-    Returns True if clean, False if disallowed changes detected.
-    """
-    if not in_git_repo(runner):
-        print("ℹ️  Not a git repo (or git missing) — skipping diff gate.")
-        return True
-
-    module_root = _module_root_from_rel(rel_path)
-    changed = _git_changed_files(module_root, runner)
-
-    if not changed:
-        print(f"ℹ️  No unpermitted file changes detected in module root: {module_root}")
-        return True
-
-    bad = []
-    for f in changed:
-        if f.startswith(".opencode/data/qa/"):
-            continue
-        if f.startswith(".opencode/"):
-            continue
-        if f in (".gitignore", "composer.json", "composer.lock"):
-            continue
-        if "/tests/" in f or "/Tests/" in f or f.endswith("Test.php"):
-            continue
-        bad.append(f)
-
-    if bad:
-        print(f"⛔  Diff gate failed: non-test files were modified in {module_root}:")
-        for f in bad:
-            print(f"  - {f}")
-        log_msg = ", ".join(bad)
-        PlanFile(plan).append_activity(f"Orchestrator: Diff Gate failed (non-test files modified: {log_msg})")
-        return False
-
-    return True
-
 
 def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
     """
@@ -255,39 +189,7 @@ def step_review(ctx: PipelineContext) -> PipelineContext:
 
 
 def step_implement(ctx: PipelineContext) -> PipelineContext:
-    print("    Step 3: Implementing/Fixing")
-    prompt = f"your plan is: {ctx.plan}"
-
-    if ctx.tactical_loop > 1:
-        test_logs = ""
-        for log_name in ("phpunit-unit.log", "phpunit-kernel.log"):
-            log_path = ctx.run_dir / log_name
-            if log_path.exists():
-                test_logs += log_path.read_text(encoding="utf-8")
-        prompt += f", fix mode: TRUE, error logs: {test_logs}"
-
-    log = ctx.run_dir / "implement.log.md"
-    run_oc(ctx.runner, "qa-implementer", prompt, log_file=log)
-
-    ok, reasons = validate_plan_detailed(ctx.plan)
-    if not ok:
-        print("    ⛔  Implementer corrupted the plan file:")
-        for r in reasons:
-            print(f"        - {r}")
-        raise PipelineStop("Implementer corrupted the plan file")
-
-    snapshot_plan(ctx.plan, ctx.run_dir, "implemented")
-
-    if not enforce_tests_only_diff(ctx.rel_path, ctx.plan, ctx.runner):
-        pf = PlanFile(ctx.plan)
-        state = pf.read_state()
-        # Note: state is frozen, but PlanFile.write_state handles it?
-        # Actually PipelineState is frozen=True now, so we must replace
-        state = replace(state, requires_human_review=True)
-        pf.write_state(state)
-        print("⛔  Non-test edits detected. Marked plan for human review.")
-        raise NonTestEditsDetected("Non-test edits detected in module root")
-
+    implement.run(ctx)
     return ctx
 
 

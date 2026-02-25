@@ -12,22 +12,82 @@ Skips plans where Implementation status is COMPLETE or Requires human review is 
 """
 
 import os
-import subprocess
 import sys
+import argparse
 from pathlib import Path
+from dataclasses import replace
 
+# Resolve OC_RUN
 SCRIPT_DIR = Path(__file__).resolve().parent
 _env_root = os.environ.get("QA_PROJECT_ROOT")
 PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
-
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.plan import PlanFile, Status
+from opencode_pipelines.core.plan import (
+    PipelineContext, PlanFile, Status, PipelineStop, NonTestEditsDetected,
+    validate_plan_detailed,
+    snapshot_plan,
+    enforce_tests_only_diff,
+)
+
+
+def run(ctx: PipelineContext) -> None:
+    """Execute implementation logic (standalone)."""
+    print("    Step 3: Implementing/Fixing")
+    prompt = f"your plan is: {ctx.plan}"
+
+    # Parity fix: the steps file never passes error logs to the agent in fix mode.
+    # The orchestrator does this when ctx.tactical_loop > 1.
+    if ctx.tactical_loop > 1:
+        test_logs = ""
+        for log_name in ("phpunit-unit.log", "phpunit-kernel.log"):
+            log_path = ctx.run_dir / log_name
+            if log_path.exists():
+                test_logs += log_path.read_text(encoding="utf-8")
+        prompt += f", fix mode: TRUE, error logs: {test_logs}"
+
+    # Log implementation run
+    log = ctx.run_dir / "implement.log.md"
+
+    # run_oc logic (translated_prompt + oc-run.sh call)
+    from opencode_pipelines.core.runner import translate_args
+    translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
+
+    # Run the agent
+    env = os.environ.copy()
+    env["OPENCODE_NO_TTY"] = "true"
+    ec = ctx.runner.run(
+        ["bash", str(OC_RUN), "run", "--agent", "qa-implementer", translated_prompt],
+        log_file=log,
+        env=env
+    )
+
+    if ec != 0:
+        raise PipelineStop(f"Implementer failed with exit code {ec}")
+
+    # Post-agent validation
+    ok, reasons = validate_plan_detailed(ctx.plan)
+    if not ok:
+        print("    ⛔  Implementer corrupted the plan file:")
+        for r in reasons:
+            print(f"        - {r}")
+        raise PipelineStop("Implementer corrupted the plan file")
+
+    # Success snapshot
+    snapshot_plan(ctx.plan, ctx.run_dir, "implemented")
+
+    # Diff gate enforcement
+    if not enforce_tests_only_diff(ctx.rel_path, ctx.plan, ctx.runner):
+        pf = PlanFile(ctx.plan)
+        state = pf.read_state()
+        state = replace(state, requires_human_review=True)
+        pf.write_state(state)
+        print("⛔  Non-test edits detected. Marked plan for human review.")
+        raise NonTestEditsDetected("Non-test edits detected in module root")
 
 
 def main(runner: CommandRunner | None = None) -> None:
-    import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")
     args = parser.parse_args()
@@ -49,7 +109,6 @@ def main(runner: CommandRunner | None = None) -> None:
 
     implemented = skipped = errors = 0
     exit_code = 0
-    needs_attention = []
 
     for plan in plans:
         pf = PlanFile(plan)
@@ -57,7 +116,6 @@ def main(runner: CommandRunner | None = None) -> None:
 
         if state.requires_human_review:
             print(f"⛔  Skipping (requires human review): {plan}")
-            needs_attention.append(f"{plan} (human review required)")
             skipped += 1
             continue
 
@@ -66,12 +124,36 @@ def main(runner: CommandRunner | None = None) -> None:
             skipped += 1
             continue
 
+        # Setup context for run()
+        # In batch context, tactical_loop defaults to 0 (no fix mode)
+        # We need to construct a reasonable context for the standalone run()
+        rel_path = str(plan).replace(".testing-plan.md", ".php")
+        rel_noext = str(plan).replace(".testing-plan.md", "")
+
+        ctx = PipelineContext(
+            runner=runner,
+            php_file=PROJECT_ROOT / rel_path,
+            rel_path=rel_path,
+            rel_noext=rel_noext,
+            plan=plan,
+            run_dir=plan.parent, # Assuming run_dir is the same as plan dir in batch mode
+            max_strategic_loops=1,
+            max_tactical_retries=3,
+            start_at=None,
+            force=False,
+            tactical_loop=0
+        )
+
         print(f"🔨  Implementing: {plan}")
-        ec = runner.run_oc("qa-implementer", f"your plan is: {plan}")
-        if ec == 0:
+        try:
+            run(ctx)
             implemented += 1
-        else:
-            print(f"    ⚠️  Implementer failed for {plan}")
+        except (PipelineStop, NonTestEditsDetected) as e:
+            print(f"    ⚠️  Implementation failed for {plan}: {e}")
+            errors += 1
+            exit_code = 1
+        except Exception as e:
+            print(f"    ❌  Unexpected error for {plan}: {e}")
             errors += 1
             exit_code = 1
 
@@ -82,9 +164,6 @@ def main(runner: CommandRunner | None = None) -> None:
     print(f"  Implemented: {implemented}")
     print(f"  Skipped:     {skipped}")
     print(f"  Errors:      {errors}")
-
-    if errors > 0:
-        print("\n⚠️  Files require attention. Check output above.")
 
     sys.exit(exit_code)
 
