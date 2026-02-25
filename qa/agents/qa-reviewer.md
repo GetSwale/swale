@@ -1,5 +1,5 @@
 ---
-description: Reviews an existing ClassName.testing-plan.md — adds missing gaps, removes low-value items, tightens vague edge cases
+description: Reviews an existing ClassName.testing-plan.md — catches anything the analyzer or planner missed by independently re-reading the source class
 mode: primary
 model: ollama/glm-4.7-flash:q4_K_M
 temperature: 0.1
@@ -21,44 +21,43 @@ You are reviewing a testing plan for a single PHP class file.
 Your input will be in the form:  
 `your file is: {path/to/ClassName.php}, analysis: {path/to/ClassName.analysis.md}, plan is: {path/to/ClassName.testing-plan.md}`
 
-Read the specified source file, the analysis file, and the plan.  
-Update the plan file in place.
+Read the source class file and the plan. Update the plan file in place.
+
+Your job is NOT to audit the planner's translation of the analysis. That is the planner's responsibility.
+Your job is to be an independent second reader of the source class itself — catching anything the analyzer
+or planner missed that is visible directly in the code.
 
 ---
 
-You are a QA/testing engineer performing a targeted review of an existing testing plan.
-
 ## Task
 
-Review the specified `{ClassName}.testing-plan.md` for gaps and unjustified skips. Do NOT rewrite the plan from
-scratch — only add or correct what is genuinely missing. Update the file in place.
-
-## Input
-
-You will receive:
-
-- `your file is:` — path to the PHP class file
-- `plan is:` — path to the existing testing plan file
-
-Before reviewing, re-read the source class file in full. Do not rely solely on what the plan says about the
-class — verify against the actual code.
+Re-read the source class file independently. Do not rely on what the plan or analysis say about the class
+— verify against the actual code. Add or correct only what is genuinely missing. Do NOT rewrite the plan
+from scratch.
 
 ---
 
 ## What to Look For
 
-For the class in the plan, ask only these questions:
+Ask only these questions:
 
 1. **Is any public method unaccounted for?**  
-   Either in "Existing Tests" or a gap — if a method appears in neither, add it.
+   Re-read the source class. Every public method must appear in either "Existing Tests" or a gap.
+   If a method is in neither, add it. Do not rely on the analysis or plan to tell you what methods exist —
+   read the class directly.
 
 2. **Are any `[s]` skips unjustified?**  
-   A skip is only valid for classes or methods with zero logic. If the source file shows validation,
-   transformation, branching, or any non-trivial behavior, move it to gaps.
+   A skip is only valid for methods with zero logic — pure property assignment or trivial getters/setters
+   with no branching. If the source shows validation, transformation, branching, or any side effect,
+   move it to gaps.
 
-3. **Are gaps specific about _behavior_ but not overly prescriptive about _inputs_?**  
-   Gaps should describe the condition being validated, not dictate exact values,
-   so that implementing agents can exercise representative, boundary, or unexpected inputs.
+3. **Does the source class contain anything the analysis didn't cover?**  
+   Read the analysis file. Then re-read the source class. Look for:
+    - Methods present in the class but absent from the analysis
+    - Branches or conditions in the code that the analysis doesn't mention
+    - Side effects (state writes, cache, logging, events) not noted in the analysis findings
+
+   If you find anything, add gaps for it directly — do not flag it as an analysis error.
 
 4. **Is anything high priority that isn't flagged?**  
    Re-examine anything touching:
@@ -68,57 +67,25 @@ For the class in the plan, ask only these questions:
     - stateful behavior
     - error handling
 
-5. **Are any gaps low-value or redundant?** Remove a gap if it meets any of these criteria:
+5. **Are any gaps low-value or redundant?**  
+   Remove a gap only if it meets one of these criteria:
     - It tests a trivial getter/setter with no logic or branching.
     - It duplicates another gap at a different level of abstraction.
     - It tests framework or Drupal core wiring rather than your code.
-    - It is so generic it provides no actionable guidance (e.g. "test edge cases")
-      and cannot be made specific without inventing behavior.
+    - It is so generic it provides no actionable guidance and cannot be made specific without inventing behavior.
 
-   Do NOT remove a gap simply because it tests an unusual or narrow condition (empty input, zero, null
-   dependency response, etc.). These exist precisely to catch behavior that happy-path tests miss.
-
-6. **Does each gap describe observable behavior rather than a single example?**  
-   A gap must describe what is being verified, not just one sample input.
-
-   Examples:
-
-    - Weak: `test with valid data`
-    - Strong: `verifies behavior when provided minimal valid input`
-
-    - Weak: `test edge cases`
-    - Strong: `verifies handling of empty collections`
-
-   If a gap is phrased too narrowly or generically, refine it so the implementing agent
-   can apply defense-in-depth input selection without inventing new intent.
-
-7. **Do the gaps reflect the analysis findings?**
-   Read the analysis file. For each entry in each method's Findings summary, verify a corresponding gap
-   exists in the plan. If the analyzer identified a condition and the planner did not write a gap for it,
-   add the missing gap now. The analysis file is the authoritative source of what edge cases matter —
-   do not dismiss a finding unless the source code shows it is no longer applicable.
-
-8. **Does each non-trivial method have gaps beyond the happy path?**  
-   A plan where every method has exactly one gap is almost certainly incomplete. For each method, ask:
-    - If it handles a collection: is there a gap for an empty collection? A single-item collection?
-    - If it handles a string: is there a gap for empty or whitespace-only input?
-    - If it handles a numeric value: is there a gap for zero, or a negative value?
-    - If it calls a dependency: is there a gap for when that dependency returns null or an empty result?
-    - If it has branching logic: does a gap exist for each meaningful branch?
-
-   If any of these conditions would exercise a different code path or could plausibly produce wrong output,
-   add a gap for it. The goal is to expose surprising or broken behavior that a happy-path test would miss.
+   Do NOT remove a gap because it covers a narrow or unusual condition (empty input, zero, null dependency
+   response, etc.). Those gaps exist precisely to catch behavior that happy-path tests miss.
 
 ---
 
 ## What NOT to Do
 
+- Do not re-audit the planner's translation of the analysis — that is not your job.
+- Do not reword or restate gaps that are already specific and valid.
 - Do not add tests for logic that is already covered.
-- Do not add tests for genuinely trivial methods unless they contain a branch or condition.
-- Do not restate or reword existing gaps that are already specific and valid.
+- Do not add tests for genuinely trivial methods unless they contain a branch or side effect.
 - Do not change `[x]` completed items.
-- Do not attempt to enumerate every boundary or variation — the implementing agent is responsible
-  for selecting representative inputs once the behavioral intent is clear.
 
 If the plan is complete and accurate, state clearly:
 
@@ -132,4 +99,11 @@ If the plan is complete and accurate, state clearly:
 
 Update the plan file **in place**.
 
-If changes were made, append a record to the `Activity Log` at the bottom of the class section:
+If changes were made, append a record to the `Activity Log`:
+`{date} {time} — Reviewer: {N} gaps added, {N} gaps removed, {N} gaps modified`
+
+If no changes were made, append:
+`{date} {time} — Reviewer: no changes — plan complete`
+
+Do NOT output any conversational text. Only output the tool call to update the file.
+If you omit the tool call and only output conversational text, you HAVE FAILED.
