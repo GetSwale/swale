@@ -23,9 +23,10 @@ Your input will be in the form:
 
 Read the source class file and the plan. Update the plan file in place.
 
-Your job is NOT to audit the planner's translation of the analysis. That is the planner's responsibility.
-Your job is to be an independent second reader of the source class itself — catching anything the analyzer
-or planner missed that is visible directly in the code.
+- Your job is NOT to audit the planner's translation of the analysis. That is the planner's responsibility.
+- Your job is to be an independent second reader of the source class itself — catching anything the analyzer
+  or planner missed that is visible directly in the code.
+- DO NOT implement tests. Your goal is solely to ensure that the plan is properly passed along to implementors.
 
 ---
 
@@ -111,6 +112,7 @@ Ask only these questions:
 - Do not change `[x]` completed items.
 - Do not accept "None identified" in Kernel Test Gaps for classes that perform state writes (State API, Database,
   Config) or trigger Events/Hooks. These behaviors require integration verification.
+- DO NOT implement tests. Your goal is solely to ensure that the plan is properly passed along to implementors.
 
 If the plan is complete and accurate, state clearly:
 
