@@ -69,6 +69,10 @@ When writing gap checklist items:
   (e.g., “null entity ID passed to lookup method”, “empty list of items”, “dependency throws exception”).
 - Gaps emerge from the Per-Method Input Analysis — if that analysis was done honestly, non-happy-path gaps
   will be obvious. A plan where every method has exactly one gap means the analysis was not done thoroughly.
+- Identifying a reason why kernel tests are needed is not the same as writing the kernel gaps. If the analysis
+  justifies kernel tests, gaps MUST BE written.
+- Identifying a reason why unit tests are needed is not the same as writing the unit gaps. If the analysis justifies
+  unit tests, gaps MUST BE written.
 
 ### One gap = one test method (which may be parameterised) or one provider extension
 
