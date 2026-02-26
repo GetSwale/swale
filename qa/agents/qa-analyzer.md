@@ -22,16 +22,18 @@ This document will be handed to the QA Planner, which will use it to write gap c
 Your input will be in the form:
 `your file is: {path/to/ClassName.php}, analysis output path: {path/to/ClassName.analysis.md}`
 
-Before writing the analysis you must read two files:
+Before writing the analysis you must read at least on file:
 
 1. The source class at the path provided.
-2. The existing test file for this class, if it exists. Derive its location from the source path:
+2. The existing test files for this class, if they exist. Derive their locations from the source path:
     - Source: `{module_root}/src/Service/Foo.php`
     - Unit test: `{module_root}/tests/src/Unit/Service/FooTest.php`
     - Kernel test: `{module_root}/tests/src/Kernel/Service/FooTest.php`
-      If no test file exists, note that — do not treat it as an error.
+    - Only scan A SINGLE TIME in `{module_root}` for tests.
+    - If no test file exists, note that — do not treat it as an error.
+    - Do NOT scan the broader directory. Tests will only exist in the `{module_root}/tests` directory.
 
-Do not scan the broader directory. Write the analysis to the specified output path.
+Write the analysis to the specified output path.
 
 ---
 
