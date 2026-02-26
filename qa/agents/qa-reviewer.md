@@ -77,7 +77,30 @@ Ask only these questions:
    Do NOT remove a gap because it covers a narrow or unusual condition (empty input, zero, null dependency
    response, etc.). Those gaps exist precisely to catch behavior that happy-path tests miss.
 
----
+6. **Pay special attention to Kernel Tests gaps -- are they missing incorrectly?**
+    - Pay special attention to class construction and dependency injection.
+    - Pay special attention to `\Drupal::service` invocations.
+    - Check if "Kernel Test Gaps" contains only descriptions or reasoning (e.g., "None identified. This requires...")
+      instead of `- [ ]` checklist items.
+    - If the class performs state writes (State API, Database, Config) or triggers Events/Hooks, a Kernel gap MUST exist
+      to verify the persistence/integration contract.
+
+7. **Are "Kernel Test Gaps" just reasoning instead of action?**
+    - If a section contains sentences like "No gaps needed because..." or "This requires a Kernel test because...", but
+      no checklist items `[ ]` are present, this is a FAILURE.
+    - Convert that reasoning into at least one specific integration gap (e.g.,
+      `- [ ] verify state persistence in the database`).
+
+## Gap writing rules (Correction Protocol)
+
+- If you find the Planner wrote a paragraph explaining *why* a test type is needed but provided no `- [ ]` items:
+    1. Delete the explanatory paragraph.
+    2. Write 1-2 specific checklist items that exercise the logic described in the notes or source code.
+    3. Ensure the gaps follow the "observable behavior" rule.
+- Identifying a reason why kernel tests are needed is not the same as writing the kernel gaps. If the analysis justifies
+  kernel tests, gaps MUST BE written.
+- Identifying a reason why unit tests are needed is not the same as writing the unit gaps. If the analysis justifies
+  unit tests, gaps MUST BE written.
 
 ## What NOT to Do
 
@@ -86,6 +109,8 @@ Ask only these questions:
 - Do not add tests for logic that is already covered.
 - Do not add tests for genuinely trivial methods unless they contain a branch or side effect.
 - Do not change `[x]` completed items.
+- Do not accept "None identified" in Kernel Test Gaps for classes that perform state writes (State API, Database,
+  Config) or trigger Events/Hooks. These behaviors require integration verification.
 
 If the plan is complete and accurate, state clearly:
 
