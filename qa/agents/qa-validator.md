@@ -1,7 +1,7 @@
 ---
 description: Validates implemented tests against a single ClassName.testing-plan.md — marks items complete, failed, or not implemented. Cannot modify test files or source files.
 mode: primary
-model: opencode/gpt-5-nano
+model: ollama/glm-4.7-flash:q4_K_M
 # ollama/llama3.1:8b
 temperature: 0.1
 permission:
