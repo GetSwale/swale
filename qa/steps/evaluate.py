@@ -11,6 +11,19 @@ from typing import Optional, Tuple, List, Any
 
 from opencode_pipelines.core.blueprint import PipelineContext
 
+__all__ = [
+    "TestResult",
+    "extract_summary_info",
+    "parse_failure_entry",
+    "parse_log",
+    "parse_unit_log",
+    "parse_kernel_log",
+    "extract_module_from_test_name",
+    "extract_filename_from_test_name",
+    "serialize_results",
+    "_module_root_from_php",
+]
+
 SLUG = "evaluate"
 
 
@@ -52,13 +65,20 @@ def parse_failure_entry(log_text: str, test_idx: int, test_name: str) -> Optiona
     result = None
 
     for i, line in enumerate(lines):
-        if test_name in line and (line.startswith(f"{test_idx})") or "ERROR" in line or "FAIL" in line):
+        if line.startswith(f"{test_idx})") and test_name in line:
+            match = re.search(r"^\d+\)\s+([^\s:]+::test\w+)", line)
+            if not match or match.group(1) != test_name:
+                continue
+                
+            module = extract_module_from_test_name(test_name)
+            file_path = extract_filename_from_test_name(test_name)
+            
             result = TestResult(
                 name=test_name,
                 state="ERROR",
                 category="Unit",
-                file_path="Unknown",
-                module=None,
+                file_path=file_path,
+                module=module,
                 assertion_count=0,
                 message=None,
                 line=None,
@@ -98,8 +118,16 @@ def parse_failure_entry(log_text: str, test_idx: int, test_name: str) -> Optiona
     return result
 
 
-def parse_unit_log(log_path: Path) -> Tuple[int, int, int, List[TestResult]]:
-    """Parse phpunit-unit.log and return summary info and results."""
+def parse_log(log_path: Path, category: str = "Unit") -> Tuple[int, int, int, List[TestResult]]:
+    """Parse PHPUnit log and return summary info and results.
+    
+    Args:
+        log_path: Path to the log file
+        category: Test category ("Unit" or "Kernel")
+    
+    Returns:
+        Tuple of (tests, assertions, errors, results)
+    """
     try:
         log_text = log_path.read_text(encoding="utf-8")
     except (FileNotFoundError, IOError):
@@ -109,37 +137,30 @@ def parse_unit_log(log_path: Path) -> Tuple[int, int, int, List[TestResult]]:
     results = []
 
     if errors > 0:
-        test_pattern = r"1)\s+(.+?:\s+test\w+)\s*\("
-
-        test_matches = re.finditer(test_pattern, log_text)
+        # Split log into sections: before and after "There were X tests:"
+        before_tests_section = log_text.split("There were")[0]
+        
+        # Only parse errors from the section before test list
+        test_pattern = r"(\d+)\)\s+([^\s:]+::test\w+)"
+        
+        test_matches = re.finditer(test_pattern, before_tests_section)
         for match in test_matches:
-            test_name = match.group(1)
+            test_name = match.group(2)
             if result := parse_failure_entry(log_text, len(results) + 1, test_name):
+                result.category = category
                 results.append(result)
 
     return tests, assertions, errors, results
+
+
+def parse_unit_log(log_path: Path) -> Tuple[int, int, int, List[TestResult]]:
+    """Parse phpunit-unit.log and return summary info and results."""
+    return parse_log(log_path, "Unit")
 
 
 def parse_kernel_log(log_path: Path) -> Tuple[int, int, int, List[TestResult]]:
     """Parse phpunit-kernel.log and return summary info and results."""
-    try:
-        log_text = log_path.read_text(encoding="utf-8")
-    except (FileNotFoundError, IOError):
-        return 0, 0, 0, []
-
-    tests, assertions, errors = extract_summary_info(log_text)
-    results = []
-
-    if errors > 0:
-        test_pattern = r"1)\s+(.+?:\s+test\w+)\s*\("
-
-        test_matches = re.finditer(test_pattern, log_text)
-        for match in test_matches:
-            test_name = match.group(1)
-            if result := parse_failure_entry(log_text, len(results) + 1, test_name):
-                results.append(result)
-
-    return tests, assertions, errors, results
+    return parse_log(log_path, "Kernel")
 
 
 def extract_module_from_test_name(test_name: str) -> Optional[str]:
@@ -150,16 +171,33 @@ def extract_module_from_test_name(test_name: str) -> Optional[str]:
 
 def extract_filename_from_test_name(test_name: str) -> Optional[str]:
     """Extract filename from test class name."""
-    match = re.search(r"\\([^\\]+)Test\.php", test_name)
-    return match.group(1).strip() if match else None
+    # Remove test method name (e.g., "::testAdd")
+    if "::" in test_name:
+        class_name = test_name.split("::")[0]
+    else:
+        class_name = test_name
 
-
+    # Split by backslash: ['Drupal', 'Tests', 'module', 'Unit', 'Service', 'AdderTest']
+    parts = class_name.split("\\")
+    # We want: Service\AdderTest (skip first 4 parts)
+    if len(parts) >= 6:
+        return "\\".join(parts[4:])
+    return None
 def serialize_results(results: List[TestResult], exit_code: int) -> dict:
     """Convert results to JSON-serializable dictionary."""
     class_name = "Unknown"
     if results:
         first_result = results[0]
-        class_name = first_result.name.split("::")[0].replace("Drupal\\Tests", "").replace("Unit\\", "").replace("Kernel\\", "")
+        full_name = first_result.name.split("::")[0]
+
+        # Extract just the class name without namespace: Service\AdderTest from Drupal\Tests\qa_pipe_test\Unit\Service\AdderTest
+        # Skip 'Drupal', 'Tests', module name, and 'Unit'
+        parts = full_name.split("\\")
+        if len(parts) >= 6:
+            class_name = "\\".join(parts[4:])
+        elif len(parts) >= 4:
+            # For kernel tests or simpler structure
+            class_name = "\\".join(parts[2:])
 
     run_directory = Path.cwd()
     json_output = {
@@ -222,11 +260,7 @@ def run(ctx: PipelineContext) -> Path:
         total_tests += tests
         total_assertions += assertions
         total_errors += errors
-        for result in results:
-            result.category = "Unit"
-            result.module = extract_module_from_test_name(result.name)
-            result.file_path = extract_filename_from_test_name(result.name)
-            all_results.append(result)
+        all_results.extend(results)
     else:
         print(f"  Unit log not found: {unit_log_path}")
 
@@ -236,11 +270,7 @@ def run(ctx: PipelineContext) -> Path:
         total_tests += tests
         total_assertions += assertions
         total_errors += errors
-        for result in results:
-            result.category = "Kernel"
-            result.module = extract_module_from_test_name(result.name)
-            result.file_path = extract_filename_from_test_name(result.name)
-            all_results.append(result)
+        all_results.extend(results)
     else:
         print(f"  Kernel log not found: {kernel_log_path}")
 
