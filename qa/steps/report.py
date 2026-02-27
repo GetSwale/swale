@@ -31,6 +31,7 @@ class GapResult:
     failure_note: Optional[str] = None
     phpunit_diff: Optional[str] = None
     loop_count: int = 0
+    test_result: Optional[dict] = None
 
 
 # ── Plan parsing ──────────────────────────────────────────────────────────────
@@ -288,6 +289,7 @@ def _format_failed_section(
     source_text: Optional[str],
     unit_log: Optional[str],
     kernel_log: Optional[str],
+    evaluate_data: Optional[dict] = None,
 ) -> str:
     failed = [g for g in gaps if g.state == "f"]
     if not failed:
@@ -295,12 +297,71 @@ def _format_failed_section(
 
     lines = ["## Failed", ""]
 
+    # Create a mapping of test names to results for quick lookup
+    test_results_map = {}
+    if evaluate_data and "results" in evaluate_data:
+        for result in evaluate_data["results"]:
+            # Use the full test name as the key for better matching
+            full_name = result.get("name", "")
+            test_results_map[full_name] = result
+
     for g in failed:
         lines.append(f"### ❌ {g.description}")
         lines.append(f"**Section:** {g.section}  ")
         if g.failure_note:
             lines.append(f"**Reason:** {g.failure_note}  ")
         lines.append("")
+
+        # Add detailed test result information if available
+        if evaluate_data:
+            # Try to match with exact test name from evaluate data
+            # First, try to find the test name that matches the gap description
+            matched_result = None
+            
+            # Look for a matching test result by checking if any test result name contains 
+            # the method name mentioned in the gap description
+            description_words = g.description.lower().split()
+            for word in description_words:
+                if word.startswith("test") and len(word) > 4:
+                    # Try to find a test result that contains this word in its name
+                    for full_test_name, result in test_results_map.items():
+                        if word in full_test_name.lower():
+                            matched_result = result
+                            break
+                if matched_result:
+                    break
+            
+            # If no match by word, try to match by module and class
+            if not matched_result:
+                # Extract class name from gap description if possible
+                class_name = None
+                if "add" in g.description.lower():
+                    class_name = "Adder"
+                elif "sub" in g.description.lower():
+                    class_name = "Subtractor"
+                # Add more heuristics as needed
+                
+                if class_name:
+                    for full_test_name, result in test_results_map.items():
+                        if class_name.lower() in full_test_name.lower():
+                            matched_result = result
+                            break
+
+            # If we found a matching result, display it
+            if matched_result:
+                lines.append(f"**Test Result:** {matched_result.get('state', 'UNKNOWN')}  ")
+                lines.append(f"**Category:** {matched_result.get('category', 'Unknown')}  ")
+                if matched_result.get('message'):
+                    lines.append(f"**Error Message:** {matched_result.get('message')}  ")
+                if matched_result.get('line'):
+                    lines.append(f"**Line:** {matched_result.get('line')}  ")
+                if matched_result.get('details'):
+                    lines.append("**Details:**")
+                    lines.append("```")
+                    details = matched_result.get('details', '')
+                    lines.append(details[:500] + "..." if len(details) > 500 else details)
+                    lines.append("```")
+                    lines.append("")
 
         # Pick the right test file
         test_text = unit_test_text if "Unit" in g.section else kernel_test_text
@@ -397,6 +458,7 @@ def run(ctx, pipeline_outcome: str = "complete") -> Path:
     Returns the path to the generated report.
     """
     from opencode_pipelines.core.blueprint import PlanFile
+    import json
 
     print("──────────────────────────────────────")
     print("    Generating Report")
@@ -416,6 +478,16 @@ def run(ctx, pipeline_outcome: str = "complete") -> Path:
     loop_count = _parse_loop_count(plan_text)
     source_rel = _parse_source_path(plan_text)
     activity = _parse_activity(plan_text)
+
+    # Read evaluate.json if it exists
+    evaluate_data = None
+    evaluate_path = run_dir / "evaluate.json"
+    if evaluate_path.exists():
+        try:
+            evaluate_data = json.loads(evaluate_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, IOError):
+            print("  ⚠️  Failed to read evaluate.json")
+            evaluate_data = None
 
     # Read source class
     source_text = None
@@ -464,7 +536,7 @@ def run(ctx, pipeline_outcome: str = "complete") -> Path:
     ]
 
     failed_section = _format_failed_section(
-        gaps, unit_test_text, kernel_test_text, source_text, unit_log, kernel_log
+        gaps, unit_test_text, kernel_test_text, source_text, unit_log, kernel_log, evaluate_data
     )
     if failed_section:
         sections += [failed_section, "", "---", ""]

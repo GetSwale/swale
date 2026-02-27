@@ -46,7 +46,7 @@ from opencode_pipelines.core.blueprint import (
     validate_plan_detailed, snapshot_plan, enforce_tests_only_diff, plan_is_complete,
     in_git_repo, _module_root_from_rel, _git_changed_files,
 )
-from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate
+from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate, evaluate
 from opencode_pipelines.qa.steps import report
 
 
@@ -126,9 +126,10 @@ def _resolve_start_step(start_at: int | str | None) -> str | None:
 
 
 def tactical_sequence(ctx: PipelineContext) -> StepSequence:
-    return (StepSequence(start_at=ctx.start_at)
+    return (StepSequence()
             .add(implement.SLUG, "Implement", lambda c: (implement.run(c), c)[1])
             .add(run_tests.SLUG, "Run Tests", lambda c: replace(c, test_exit_code=run_tests.run(c)))
+            .add(evaluate.SLUG, "Evaluate", lambda c: (evaluate.run(c), c)[1])
             .add(validate.SLUG, "Validate", lambda c: (validate.run(c), c)[1]))
 
 
