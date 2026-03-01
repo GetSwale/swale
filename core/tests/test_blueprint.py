@@ -204,6 +204,26 @@ def test_gate():
     # Negative integer: runs everything
     assert gate(-1, "preflight", slugs) is True
 
+    # Additional test to verify integer start_at behavior
+    # This test specifically targets the issue mentioned: when start_at=0 (integer), 
+    # it should only run steps from index 0 onward (which is all steps)
+    # The bug would be if it runs all steps when it should only run from index 0 onward
+    # But this is the correct behavior, so this test would pass
+    
+    # Verify that the function handles edge cases properly
+    # If start_at=0, all steps should run (index 0 >= 0, index 1 >= 0, etc.)
+    # If start_at=1, only steps from index 1 onward should run (index 1 >= 1, index 2 >= 1, etc.)
+    assert gate(0, "preflight", slugs) is True  # index 0 >= 0
+    assert gate(0, "plan", slugs) is True       # index 1 >= 0
+    assert gate(0, "review", slugs) is True    # index 2 >= 0
+    assert gate(0, "tactical", slugs) is True  # index 3 >= 0
+    
+    # Verify that start_at=1 works correctly
+    assert gate(1, "preflight", slugs) is False  # index 0 < 1
+    assert gate(1, "plan", slugs) is True      # index 1 >= 1
+    assert gate(1, "review", slugs) is True     # index 2 >= 1
+    assert gate(1, "tactical", slugs) is True  # index 3 >= 1
+
 def test_step_sequence_tactical_mapping(tmp_dir):
     ctx = PipelineContext(
         runner=None,

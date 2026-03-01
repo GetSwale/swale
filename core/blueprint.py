@@ -7,8 +7,11 @@ import shutil
 import re
 import os
 from datetime import datetime
-from typing import Protocol, Iterable, Callable
+from typing import Protocol, Iterable, Callable, Optional
 from .runner import CommandRunner
+from .step_base import BasePipelineStep
+from .pipeline_registry import PipelineRegistry
+from .interfaces import PipelineRegistryInterface, PipelineStepInterface
 import sys
 
 class Status(str, Enum):
@@ -84,12 +87,12 @@ class Step(Protocol):
     name: str
     slug: str
 
-    def should_run(self, ctx: PipelineContext) -> bool: ...
+    def should_run(self, ctx: 'PipelineContext') -> bool: ...
 
-    def run(self, ctx: PipelineContext) -> StepResult: ...
+    def run(self, ctx: 'PipelineContext') -> 'StepResult': ...
 
 
-def gate(start_at: str | int | None, step_slug: str, step_slugs: list[str]) -> bool:
+def gate(start_at: Optional[str], step_slug: str, step_slugs: list[str]) -> bool:
     """Returns True if the step should run given the starting point."""
     if start_at is None:
         return True
@@ -475,6 +478,37 @@ def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
         return
     snapshot = run_dir / f"plan-snapshot-{label}.md"
     shutil.copy2(plan, snapshot)
+
+
+class BasePipeline:
+    """Base class for all pipeline implementations that provides common functionality."""
+    
+    def __init__(self, registry: PipelineRegistryInterface = None, config: 'PipelineConfiguration' = None):
+        from .pipeline_configuration import PipelineConfiguration
+        self.registry = registry or PipelineRegistry()
+        self.config = config or PipelineConfiguration("generic", [], {}, {})
+        self.context = None
+    
+    def register_step(self, step: PipelineStepInterface) -> None:
+        """Register a step with the pipeline."""
+        self.registry.register_step(step)
+    
+    def run_pipeline(self, context: 'PipelineContext') -> None:
+        """Run the pipeline using registered steps."""
+        # This is a generic implementation that can be overridden by specific pipeline types
+        raise NotImplementedError("Subclasses must implement run_pipeline method")
+    
+    def get_step(self, slug: str) -> Optional[PipelineStepInterface]:
+        """Get a registered step by slug."""
+        return self.registry.get_step(slug)
+    
+    def get_all_steps(self) -> list[PipelineStepInterface]:
+        """Get all registered steps."""
+        return self.registry.get_all_steps()
+    
+    def set_config(self, config: 'PipelineConfiguration') -> None:
+        """Set the pipeline configuration."""
+        self.config = config
 
 
 # ── Git / Diff Helpers ────────────────────────────────────────────────────────

@@ -22,7 +22,16 @@ This file defines the "source of truth" for how a pipeline progresses. It includ
 - `PlanFile`: A utility for reading and writing structured markdown-based testing plans.
 - `Step` and `StepSequence`: Abstractions for defining and running discrete pipeline stages.
 
-### 3. CLI and Argument Parsing (`cli.py`)
+### 3. Pipeline Orchestration (`orchestrator.py`)
+
+Provides the generic pipeline orchestration logic that allows different pipeline implementations to register
+and run their steps dynamically.
+
+### 4. Pipeline Registry (`pipeline_registry.py`)
+
+A system for registering and managing pipeline steps from different implementations (e.g., QA, etc.)
+
+### 5. CLI and Argument Parsing (`cli.py`)
 
 Provides a unified interface for all OpenCode pipelines, ensuring consistent options for:
 
