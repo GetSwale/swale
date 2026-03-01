@@ -37,7 +37,7 @@ from typing import Any, Iterator
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args
+from opencode_pipelines.core.runner import CommandRunner, translate_args
 from opencode_pipelines.core.cli import parse_pipeline_args
 from opencode_pipelines.core.blueprint import (
     PipelineState, PlanFile, Status, ReviewStatus,
@@ -129,12 +129,13 @@ def run_pipeline(
     rel_path = str(php_file.relative_to(PROJECT_ROOT))
     rel_noext = rel_path.removesuffix(".php")
 
-    plan_dir = DATA_ROOT / "test-plans"
+    data_root = PROJECT_ROOT / ".opencode/data/qa"
+    plan_dir = data_root / "test-plans"
     plan = plan_dir / f"{rel_noext}.testing-plan.md"
     analysis_file = plan_dir / f"{rel_noext}.analysis.md"
 
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
-    run_dir = DATA_ROOT / "runs" / rel_noext / ts
+    run_dir = data_root / "runs" / rel_noext / ts
 
     plan.parent.mkdir(parents=True, exist_ok=True)
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -151,6 +152,8 @@ def run_pipeline(
         max_tactical_retries=max_tactical_retries,
         start_at=start_at,
         force=force,
+        data_root=data_root,
+        ignored_paths=[".opencode/data/qa/"],
     )
 
     print("════════════════════════════════════════")
@@ -168,7 +171,7 @@ def run_pipeline(
 
     # Create and run the QAPipeline
     pipeline = QAPipeline()
-    
+
     try:
         pipeline.run_pipeline(ctx)
     except MaxLoopsExceeded as e:
@@ -200,6 +203,8 @@ def run_pipeline(
 
 def main(runner: CommandRunner | None = None) -> None:
     args = parse_pipeline_args()
+    if args.pipeline is None:
+        args.pipeline = "qa"
 
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)

@@ -1,7 +1,8 @@
 # Core Pipeline Utilities
 
 The `core` module provides the foundational infrastructure and shared utilities used by all OpenCode orchestration
-pipelines. Unlike the `qa` module, it does not define its own specialized AI agents. Instead, it defines the common
+pipelines. Unlike the concrete pipeline modules, it does not define its own specialized AI agents. Instead, it defines
+the common
 abstractions and logic that allow other pipelines to interact with agents, manage state, and execute commands.
 
 ## Key Components

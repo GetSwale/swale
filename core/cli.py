@@ -6,13 +6,14 @@ from typing import Optional
 
 @dataclass
 class PipelineArgs:
-    """Typed command line arguments for the QA pipeline."""
+    """Typed command line arguments for a pipeline."""
     target: str  # Can be a file or directory
     max_loops: int = 4
     max_outer_loops: int = 3
     max_inner_loops: int = 3
     start_at: Optional[int | str] = None
     force: bool = False
+    pipeline: Optional[str] = None
 
 
 def parse_pipeline_args() -> PipelineArgs:
@@ -22,11 +23,17 @@ def parse_pipeline_args() -> PipelineArgs:
     swapped for Typer in the future.
     """
     parser = argparse.ArgumentParser(
-        description="Run QA pipeline for a PHP file or directory."
+        description="Run a pipeline for a target file or directory."
     )
-    # The first positional argument is 'target' for qa-run and 'file' for qa-run-file.
-    # We'll call it 'target' here for consistency.
-    parser.add_argument("target", help="PHP file or directory to process")
+    # The first positional argument is 'target'.
+    parser.add_argument("target", help="Target file or directory to process")
+
+    parser.add_argument(
+        "--pipeline",
+        type=str,
+        default=None,
+        help="Pipeline to run"
+    )
 
     parser.add_argument(
         "--max-loops",
@@ -77,5 +84,6 @@ def parse_pipeline_args() -> PipelineArgs:
         max_outer_loops=args.max_outer_loops,
         max_inner_loops=args.max_inner_loops,
         start_at=args.start_at,
-        force=args.force
+        force=args.force,
+        pipeline=args.pipeline
     )

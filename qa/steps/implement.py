@@ -101,7 +101,7 @@ def run(ctx: PipelineContext) -> None:
     print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
 
     # Diff gate enforcement
-    if not enforce_tests_only_diff(ctx.rel_path, ctx.plan, ctx.runner):
+    if not enforce_tests_only_diff(ctx):
         PlanFile(ctx.plan).record_action(
             agent_slug="implementer",
             log_message="Orchestrator: Non-test edits detected. Marked plan for human review.",

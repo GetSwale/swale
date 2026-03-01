@@ -39,7 +39,7 @@ def test_translates_multiple_occurrences(temp_project_root):
 
 
 def test_leaves_non_path_args_unchanged(temp_project_root):
-    args = ["run", "--agent", "qa-planner", "just a string"]
+    args = ["run", "--agent", "planner", "just a string"]
     result = m.translate_args(args, temp_project_root)
     assert result == args
 
@@ -103,7 +103,7 @@ def test_prints_no_server_when_not_running(mock_run):
 @patch("opencode_pipelines.core.runner.subprocess.run")
 def test_runs_standalone_when_no_server(mock_run, _, temp_project_root):
     mock_run.return_value = MagicMock(returncode=0)
-    code = m.cmd_run(["run", "--agent", "qa-planner", "prompt"], temp_project_root)
+    code = m.cmd_run(["run", "--agent", "planner", "prompt"], temp_project_root)
     assert code == 0
     cmd = mock_run.call_args[0][0]
     assert "docker" in cmd[0]
@@ -116,7 +116,7 @@ def test_runs_standalone_when_no_server(mock_run, _, temp_project_root):
 def test_execs_into_server_when_running(mock_run, mock_stdin, _, temp_project_root):
     mock_stdin.isatty.return_value = False
     mock_run.return_value = MagicMock(returncode=0)
-    code = m.cmd_run(["run", "--agent", "qa-planner", "prompt"], temp_project_root)
+    code = m.cmd_run(["run", "--agent", "planner", "prompt"], temp_project_root)
     assert code == 0
     cmd = mock_run.call_args[0][0]
     assert "exec" in cmd
@@ -128,7 +128,7 @@ def test_execs_into_server_when_running(mock_run, mock_stdin, _, temp_project_ro
 def test_translates_paths_in_run(mock_run, _, temp_project_root):
     mock_run.return_value = MagicMock(returncode=0)
     prompt = f"file: {temp_project_root}/Foo.php"
-    m.cmd_run(["run", "--agent", "qa-planner", prompt], temp_project_root)
+    m.cmd_run(["run", "--agent", "planner", prompt], temp_project_root)
     cmd = mock_run.call_args[0][0]
     # The prompt argument itself must be translated
     prompt_in_cmd = [a for a in cmd if "file:" in a]
@@ -141,7 +141,7 @@ def test_translates_paths_in_run(mock_run, _, temp_project_root):
 @patch("opencode_pipelines.core.runner.subprocess.run")
 def test_returns_nonzero_exit_code(mock_run, _, temp_project_root):
     mock_run.return_value = MagicMock(returncode=1)
-    code = m.cmd_run(["run", "--agent", "qa-planner", "prompt"], temp_project_root)
+    code = m.cmd_run(["run", "--agent", "planner", "prompt"], temp_project_root)
     assert code == 1
 
 

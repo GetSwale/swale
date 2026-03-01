@@ -62,9 +62,6 @@ def fake_runner():
 @pytest.fixture
 def mock_project_roots(tmp_dir, monkeypatch):
     monkeypatch.setattr(m, "PROJECT_ROOT", tmp_dir)
-    monkeypatch.setattr(m, "DATA_ROOT", tmp_dir / ".opencode/data/qa")
-    # monkeypatch.setattr(p, "DATA_ROOT", tmp_dir / ".opencode/data/qa") # p is core.blueprint, it doesn't have DATA_ROOT
-    monkeypatch.setattr(qaplan, "DATA_ROOT", tmp_dir / ".opencode/data/qa")
     # Also patch where it might be imported FROM
     import opencode_pipelines.core.runner as runner_mod
     monkeypatch.setattr(runner_mod, "DATA_ROOT", tmp_dir / ".opencode/data/qa")
@@ -72,12 +69,14 @@ def mock_project_roots(tmp_dir, monkeypatch):
 
 
 def test_run_pipeline_calls_report(tmp_dir, fake_runner, monkeypatch):
-    # Mock PROJECT_ROOT and DATA_ROOT
+    # Mock PROJECT_ROOT
     monkeypatch.setattr(m, "PROJECT_ROOT", tmp_dir)
-    monkeypatch.setattr(m, "DATA_ROOT", tmp_dir / "data")
-    (tmp_dir / "data" / "test-plans").mkdir(parents=True)
+    fake_runner.project_root = tmp_dir
+    data_root = tmp_dir / ".opencode/data/qa"
+    (data_root / "test-plans").mkdir(parents=True)
 
-    php_file = tmp_dir / "Foo.php"
+    php_file = tmp_dir / "web/modules/custom/my_module/src/Foo.php"
+    php_file.parent.mkdir(parents=True)
     php_file.write_text("<?php class Foo {}")
 
     # Mock steps to avoid real execution
@@ -89,7 +88,7 @@ def test_run_pipeline_calls_report(tmp_dir, fake_runner, monkeypatch):
          patch("opencode_pipelines.qa.steps.run_tests.run"), \
          patch("opencode_pipelines.qa.steps.validate.run"), \
          patch("opencode_pipelines.qa.steps.report.run") as mock_report, \
-         patch("opencode_pipelines.qa.orchestrate_file.plan_is_complete", side_effect=[False, True, True, True]), \
+         patch("opencode_pipelines.qa.pipeline.plan_is_complete", return_value=True), \
          patch("opencode_pipelines.qa.orchestrate_file.in_git_repo", return_value=False):
 
         m.run_pipeline(
@@ -123,7 +122,8 @@ def test_step_review_stops_on_human_review(tmp_dir, fake_runner):
         max_strategic_loops=3,
         max_tactical_retries=3,
         start_at=None,
-        force=False
+        force=False,
+        data_root=tmp_dir,
     )
 
     with pytest.raises(m.HumanReviewRequired):
@@ -150,7 +150,8 @@ def test_step_review_allows_human_review_if_start_at_review(tmp_dir, fake_runner
         max_strategic_loops=3,
         max_tactical_retries=3,
         start_at="review",
-        force=False
+        force=False,
+        data_root=tmp_dir,
     )
 
     # Should not raise HumanReviewRequired because start_at is "review"
@@ -479,7 +480,7 @@ def test_append_activity_noop_when_no_activity_log_section(tmp_dir):
 # ===========================================================================
 
 def _make_runs_dir(rel_noext: str, mock_project_roots) -> Path:
-    runs = m.DATA_ROOT / "runs" / rel_noext
+    runs = mock_project_roots / ".opencode/data/qa/runs" / rel_noext
     runs.mkdir(parents=True, exist_ok=True)
     return runs
 
@@ -556,7 +557,22 @@ def diff_test_setup(mock_project_roots, fake_runner):
     plan = plan_dir / "Foo.testing-plan.md"
     plan.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
     fake_runner.project_root = mock_project_roots
-    return plan, fake_runner
+
+    ctx = p.PipelineContext(
+        runner=fake_runner,
+        php_file=mock_project_roots / _rel(),
+        rel_path=_rel(),
+        rel_noext="Foo",
+        plan=plan,
+        run_dir=mock_project_roots / "run",
+        max_strategic_loops=1,
+        max_tactical_retries=1,
+        start_at=None,
+        force=False,
+        data_root=mock_project_roots / ".opencode/data/qa",
+        ignored_paths=[".opencode/pipelines/qa/data/"] # Adjusted to match the test data path
+    )
+    return ctx
 
 
 def _rel():
@@ -565,16 +581,16 @@ def _rel():
 
 @patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=False)
 def test_skips_check_outside_git(mock_in_git, diff_test_setup):
-    plan, runner = diff_test_setup
-    result = p.enforce_tests_only_diff(_rel(), plan, runner)
+    ctx = diff_test_setup
+    result = p.enforce_tests_only_diff(ctx)
     assert result is True
 
 
 @patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=True)
 @patch("opencode_pipelines.core.blueprint._git_changed_files", return_value=[])
 def test_passes_when_no_changes(mock_changes, mock_in_git, diff_test_setup):
-    plan, runner = diff_test_setup
-    result = p.enforce_tests_only_diff(_rel(), plan, runner)
+    ctx = diff_test_setup
+    result = p.enforce_tests_only_diff(ctx)
     assert result is True
 
 
@@ -582,8 +598,8 @@ def test_passes_when_no_changes(mock_changes, mock_in_git, diff_test_setup):
 @patch("opencode_pipelines.core.blueprint._git_changed_files",
        return_value=["web/modules/custom/my_module/tests/src/Unit/FooTest.php"])
 def test_passes_for_test_file_changes(mock_changes, mock_in_git, diff_test_setup):
-    plan, runner = diff_test_setup
-    result = p.enforce_tests_only_diff(_rel(), plan, runner)
+    ctx = diff_test_setup
+    result = p.enforce_tests_only_diff(ctx)
     assert result is True
 
 
@@ -591,8 +607,8 @@ def test_passes_for_test_file_changes(mock_changes, mock_in_git, diff_test_setup
 @patch("opencode_pipelines.core.blueprint._git_changed_files",
        return_value=["web/modules/custom/my_module/src/Foo.php"])
 def test_fails_for_non_test_source_changes(mock_changes, mock_in_git, diff_test_setup):
-    plan, runner = diff_test_setup
-    result = p.enforce_tests_only_diff(_rel(), plan, runner)
+    ctx = diff_test_setup
+    result = p.enforce_tests_only_diff(ctx)
     assert result is False
 
 
@@ -600,8 +616,8 @@ def test_fails_for_non_test_source_changes(mock_changes, mock_in_git, diff_test_
 @patch("opencode_pipelines.core.blueprint._git_changed_files",
        return_value=[".opencode/pipelines/qa/data/test-plans/Foo.testing-plan.md"])
 def test_ignores_opencode_data_files(mock_changes, mock_in_git, diff_test_setup):
-    plan, runner = diff_test_setup
-    result = p.enforce_tests_only_diff(_rel(), plan, runner)
+    ctx = diff_test_setup
+    result = p.enforce_tests_only_diff(ctx)
     assert result is True
 
 
@@ -610,20 +626,20 @@ def test_ignores_opencode_data_files(mock_changes, mock_in_git, diff_test_setup)
        return_value=["web/modules/custom/my_module/src/Foo.php",
                      "web/modules/custom/my_module/tests/src/Unit/FooTest.php"])
 def test_fails_when_mix_of_test_and_non_test(mock_changes, mock_in_git, diff_test_setup):
-    plan, runner = diff_test_setup
-    result = p.enforce_tests_only_diff(_rel(), plan, runner)
+    ctx = diff_test_setup
+    result = p.enforce_tests_only_diff(ctx)
     assert result is False
 
 
 @patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=True)
 @patch("opencode_pipelines.core.blueprint._git_changed_files", return_value=[])
 def test_diff_gate_failure_appends_activity_log(mock_changes, mock_in_git, diff_test_setup):
-    plan, runner = diff_test_setup
+    ctx = diff_test_setup
     # Trigger failure by patching changed files after the clean check
     with patch("opencode_pipelines.core.blueprint._git_changed_files",
                return_value=["web/modules/custom/my_module/src/Bad.php"]):
-        p.enforce_tests_only_diff(_rel(), plan, runner)
-    text = plan.read_text()
+        p.enforce_tests_only_diff(ctx)
+    text = ctx.plan.read_text()
     assert "Diff Gate failed" in text
 
 

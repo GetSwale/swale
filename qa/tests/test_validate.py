@@ -52,7 +52,8 @@ def test_run_prompt_construction(tmp_dir, fake_runner):
         max_tactical_retries=1,
         start_at=None,
         force=False,
-        test_exit_code=0
+        test_exit_code=0,
+        data_root=tmp_dir,
     )
 
     with patch("opencode_pipelines.core.blueprint.validate_plan_detailed", return_value=(True, [])):
@@ -88,7 +89,8 @@ def test_run_fallback_exit_code(tmp_dir, fake_runner):
         max_tactical_retries=1,
         start_at=None,
         force=False,
-        test_exit_code=None # Trigger fallback
+        test_exit_code=None, # Trigger fallback
+        data_root=tmp_dir,
     )
 
     with patch("opencode_pipelines.core.blueprint.validate_plan_detailed", return_value=(True, [])):
@@ -117,7 +119,8 @@ def test_run_agent_failure(tmp_dir, fake_runner):
         max_tactical_retries=1,
         start_at=None,
         force=False,
-        test_exit_code=0
+        test_exit_code=0,
+        data_root=tmp_dir,
     )
 
     # Mock failure of the agent
@@ -143,7 +146,8 @@ def test_run_plan_corruption(tmp_dir, fake_runner):
         max_tactical_retries=1,
         start_at=None,
         force=False,
-        test_exit_code=0
+        test_exit_code=0,
+        data_root=tmp_dir,
     )
 
     # Mock corruption

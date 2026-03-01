@@ -79,6 +79,8 @@ def run_file_pipeline(php_file: Path, args: PipelineArgs, runner: CommandRunner)
 
 def main(runner: CommandRunner | None = None) -> None:
     args = parse_pipeline_args()
+    if args.pipeline is None:
+        args.pipeline = "qa"
 
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, get_oc_run_path(PROJECT_ROOT))

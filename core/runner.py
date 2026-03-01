@@ -7,7 +7,7 @@ Translates absolute host paths to /workspace-relative paths so the container
 can find files correctly.
 
 Modes:
-  python3 -m opencode_pipelines.core.runner run --agent qa-planner "..."  # standalone or attach
+  python3 -m opencode_pipelines.core.runner run --agent my-agent "..."  # standalone or attach
   python3 -m opencode_pipelines.core.runner __serve__                      # start persistent server
   python3 -m opencode_pipelines.core.runner __stop__                       # stop persistent server
   python3 -m opencode_pipelines.core.runner __shell__ [args...]            # debug shell
@@ -63,9 +63,10 @@ if not HOST_PROJECT_ROOT and os.environ.get("IS_DDEV_PROJECT") == "true":
 if not HOST_PROJECT_ROOT:
     HOST_PROJECT_ROOT = str(PROJECT_ROOT)
 
-# Centralized Data Root for QA Pipeline
-# This ensures consistency across DDEV/Host boundaries.
-DATA_ROOT = PROJECT_ROOT / ".opencode/data/qa"
+# Centralized Data Root for Pipeline
+# DEPRECATED: DATA_ROOT should be accessed via PipelineContext
+# This is a fallback and should be removed.
+DATA_ROOT = PROJECT_ROOT / ".opencode/data"
 
 
 @dataclass
@@ -137,10 +138,14 @@ class CommandRunner:
         kwargs.setdefault('text', True)
         return subprocess.run(cmd, **kwargs)
 
-    def run_oc(self, agent: str, prompt: str, **kwargs: Any) -> int:
+    def run_oc(self, agent: str, prompt: str, pipeline_name: Optional[str] = None, **kwargs: Any) -> int:
         """Run an opencode agent with a prompt."""
         # We call the runner module itself to ensure consistency
-        return self.run([sys.executable, '-m', 'opencode_pipelines.core.runner', 'run', '--agent', agent, prompt], **kwargs)
+        cmd = [sys.executable, '-m', 'opencode_pipelines.core.runner', 'run', '--agent', agent]
+        if pipeline_name:
+            cmd.extend(['--pipeline', pipeline_name])
+        cmd.append(prompt)
+        return self.run(cmd, **kwargs)
 
     def run_ddev(self, cmd: list[str], log_file: Optional[Path] = None) -> int:
         """Run a ddev command, optionally teeing output to a log file."""
@@ -223,7 +228,7 @@ def get_agent_model(agent_name: str, project_root: Path) -> Optional[str]:
     return None
 
 
-def common_flags(project_root: Path) -> list[str]:
+def common_flags(project_root: Path, pipeline_name: Optional[str] = None) -> list[str]:
     # If we are inside DDEV, we need to find the HOST home directory.
     # We can try to infer it from PROJECT_ROOT if it contains '/home/'
     # but that's brittle. Better to check if we are in DDEV and use a specific env var
@@ -245,6 +250,11 @@ def common_flags(project_root: Path) -> list[str]:
     # But for docker volume mounts, we need the path as seen by the docker daemon (host path).
     host_root = Path(HOST_PROJECT_ROOT)
 
+    # If no pipeline specified, we can't mount its specific agents
+    agent_volume = []
+    if pipeline_name:
+        agent_volume = ["-v", f"{host_root}/.opencode/pipelines/src/opencode_pipelines/{pipeline_name}/agents:{CONTAINER_HOME}/.config/opencode/agents:rw"]
+
     uid_gid = f"{os.getuid()}:{os.getgid()}"
     return [
         "--init",
@@ -256,7 +266,7 @@ def common_flags(project_root: Path) -> list[str]:
         "-v", f"{host_root}:/workspace:rw",
         "-v", f"{home}/.local/share/opencode:{CONTAINER_HOME}/.local/share/opencode:rw",
         "-v", f"{home}/.cache/opencode:{CONTAINER_HOME}/.cache/opencode:rw",
-        "-v", f"{host_root}/.opencode/pipelines/src/opencode_pipelines/qa/agents:{CONTAINER_HOME}/.config/opencode/agents:rw",
+        *agent_volume,
         "-v", f"{home}/.config/opencode:{CONTAINER_HOME}/.config/opencode:rw",
         "-v", f"{home}/.local/state/opencode:{CONTAINER_HOME}/.local/state/opencode:rw",
     ]
@@ -308,7 +318,7 @@ def setup_agents(project_root: Path) -> None:
             pass
 
 
-def cmd_serve(project_root: Path) -> None:
+def cmd_serve(project_root: Path, pipeline_name: Optional[str] = None) -> None:
     # Ensure agents are installed before starting server
     setup_agents(project_root)
 
@@ -317,7 +327,7 @@ def cmd_serve(project_root: Path) -> None:
     subprocess.run(
         ["docker", "run", "-d", "--rm",
          "--name", CONTAINER_NAME,
-         *common_flags(project_root),
+         *common_flags(project_root, pipeline_name),
          "--entrypoint", "/usr/local/bin/opencode",
          IMAGE,
          "serve", "--port", SERVER_PORT, "--hostname", "0.0.0.0"],
@@ -346,10 +356,10 @@ def cmd_stop() -> None:
         print("No server running")
 
 
-def cmd_shell(extra_args: list[str], project_root: Path) -> None:
+def cmd_shell(extra_args: list[str], project_root: Path, pipeline_name: Optional[str] = None) -> None:
     subprocess.run(
         ["docker", "run", "--rm", "-it",
-         *common_flags(project_root),
+         *common_flags(project_root, pipeline_name),
          "--entrypoint", "/bin/sh",
          IMAGE,
          *extra_args],
@@ -375,6 +385,15 @@ def cmd_run(args: list[str], project_root: Path) -> int:
         if idx + 1 < len(args):
             agent_name = args[idx + 1]
 
+    # Extract pipeline name if provided
+    pipeline_name = None
+    if "--pipeline" in translated:
+        idx = translated.index("--pipeline")
+        pipeline_name = translated[idx + 1]
+        # Remove --pipeline from translated as it's for this runner, not opencode
+        translated.pop(idx)
+        translated.pop(idx)
+
     model = None
     if agent_name:
         model = get_agent_model(agent_name, project_root)
@@ -396,7 +415,7 @@ def cmd_run(args: list[str], project_root: Path) -> int:
         if is_tty:
             run_cmd += ["-it"]
         run_cmd += [
-            *common_flags(project_root),
+            *common_flags(project_root, pipeline_name),
             "--entrypoint", "/usr/local/bin/opencode",
             IMAGE,
             *translated
@@ -414,12 +433,6 @@ def main() -> None:
         sys.exit(1)
 
     mode = args[0]
-
-    # If the first argument is a path to a PHP file, default to running the QA pipeline
-    if mode.endswith(".php") and Path(mode).exists():
-        from opencode_pipelines.qa.orchestrate import main as qa_main
-        qa_main()
-        return
 
     if mode == "__serve__":
         cmd_serve(PROJECT_ROOT)

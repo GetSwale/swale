@@ -68,8 +68,14 @@ class PipelineContext:
     max_tactical_retries: int
     start_at: str | int | None
     force: bool
+    data_root: Path
 
     analysis_file: Path | None = None
+    ignored_paths: list[str] = None
+
+    def __post_init__(self):
+        if self.ignored_paths is None:
+            self.ignored_paths = []
 
     strategic_loop: int = 0
     tactical_loop: int = 0
@@ -169,13 +175,7 @@ class StepSequence:
         for step in self.steps:
             all_slugs.append(step.slug)
 
-        # If start_at is not in this sequence, but we have a tactical loop,
-        # we might need to decide if we should run the tactical loop.
-        # Hardcoded check for 'tactical' slug if any of its internal slugs are start_at.
-        tactical_slugs = ['implement', 'run_tests', 'validate']
         effective_start_at = self.start_at
-        if self.start_at in tactical_slugs and 'tactical' in all_slugs:
-            effective_start_at = 'tactical'
 
         for step in self.steps:
             if gate(effective_start_at, step.slug, all_slugs):
@@ -482,30 +482,30 @@ def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
 
 class BasePipeline:
     """Base class for all pipeline implementations that provides common functionality."""
-    
+
     def __init__(self, registry: PipelineRegistryInterface = None, config: 'PipelineConfiguration' = None):
         from .pipeline_configuration import PipelineConfiguration
         self.registry = registry or PipelineRegistry()
         self.config = config or PipelineConfiguration("generic", [], {}, {})
         self.context = None
-    
+
     def register_step(self, step: PipelineStepInterface) -> None:
         """Register a step with the pipeline."""
         self.registry.register_step(step)
-    
+
     def run_pipeline(self, context: 'PipelineContext') -> None:
         """Run the pipeline using registered steps."""
         # This is a generic implementation that can be overridden by specific pipeline types
         raise NotImplementedError("Subclasses must implement run_pipeline method")
-    
+
     def get_step(self, slug: str) -> Optional[PipelineStepInterface]:
         """Get a registered step by slug."""
         return self.registry.get_step(slug)
-    
+
     def get_all_steps(self) -> list[PipelineStepInterface]:
         """Get all registered steps."""
         return self.registry.get_all_steps()
-    
+
     def set_config(self, config: 'PipelineConfiguration') -> None:
         """Set the pipeline configuration."""
         self.config = config
@@ -539,17 +539,17 @@ def _git_changed_files(scope: str, runner: CommandRunner) -> list[str]:
     return [f for f in result.stdout.splitlines() if f]
 
 
-def enforce_tests_only_diff(rel_path: str, plan: Path, runner: CommandRunner) -> bool:
+def enforce_tests_only_diff(ctx: PipelineContext) -> bool:
     """
     Fail if non-test files were modified within the module root.
     Returns True if clean, False if disallowed changes detected.
     """
-    if not in_git_repo(runner):
+    if not in_git_repo(ctx.runner):
         print("ℹ️  Not a git repo (or git missing) — skipping diff gate.")
         return True
 
-    module_root = _module_root_from_rel(rel_path)
-    changed = _git_changed_files(module_root, runner)
+    module_root = _module_root_from_rel(ctx.rel_path)
+    changed = _git_changed_files(module_root, ctx.runner)
 
     if not changed:
         print(f"ℹ️  No unpermitted file changes detected in module root: {module_root}")
@@ -557,8 +557,15 @@ def enforce_tests_only_diff(rel_path: str, plan: Path, runner: CommandRunner) ->
 
     bad = []
     for f in changed:
-        if f.startswith(".opencode/data/qa/"):
+        # Ignore paths specifically ignored by this pipeline context
+        is_ignored = False
+        for ignored_path in ctx.ignored_paths:
+            if f.startswith(ignored_path):
+                is_ignored = True
+                break
+        if is_ignored:
             continue
+
         if f.startswith(".opencode/"):
             continue
         if f in (".gitignore", "composer.json", "composer.lock"):
@@ -572,7 +579,7 @@ def enforce_tests_only_diff(rel_path: str, plan: Path, runner: CommandRunner) ->
         for f in bad:
             print(f"  - {f}")
         log_msg = ", ".join(bad)
-        PlanFile(plan).append_activity(f"Orchestrator: Diff Gate failed (non-test files modified: {log_msg})")
+        PlanFile(ctx.plan).append_activity(f"Orchestrator: Diff Gate failed (non-test files modified: {log_msg})")
         return False
 
     return True
