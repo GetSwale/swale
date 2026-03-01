@@ -3,8 +3,8 @@ tests/qa/test_orchestrate_file.py
 
 Unit tests for qa_orchestrate_file.py.
 
-Covers all pure functions and subprocess-dependent helpers via mocking.
-No real filesystem I/O beyond tempfile, no real subprocess calls.
+Tests the main pipeline execution functionality, excluding helper functions
+that are now handled by the QAPipeline class.
 """
 
 import re
@@ -101,131 +101,6 @@ def test_run_pipeline_calls_report(tmp_dir, fake_runner, monkeypatch):
         )
 
         mock_report.assert_called_once()
-
-
-# ===========================================================================
-# Plan I/O (Typed State)
-# ===========================================================================
-
-def test_resolve_start_step():
-    assert m._resolve_start_step(None) is None
-    assert m._resolve_start_step(0) == "preflight"
-    assert m._resolve_start_step(1) == "analyze"
-    assert m._resolve_start_step(6) == "validate"
-    assert m._resolve_start_step(7) is None
-    assert m._resolve_start_step("plan") == "plan"
-    assert m._resolve_start_step("ghost") is None
-
-
-def test_steps_have_slugs():
-    assert m.preflight.SLUG == "preflight"
-    assert m.analyze.SLUG == "analyze"
-    assert m.plan.SLUG == "plan"
-    assert m.review.SLUG == "review"
-    assert m.implement.SLUG == "implement"
-    assert m.run_tests.SLUG == "run_tests"
-    assert m.validate.SLUG == "validate"
-    assert m.report.SLUG == "report"
-
-
-def test_strategic_iteration_respects_start_at(tmp_dir, fake_runner):
-    plan_path = make_plan(tmp_dir)
-    run_dir = tmp_dir / "run"
-    run_dir.mkdir()
-    ctx = m.PipelineContext(
-        runner=fake_runner,
-        php_file=tmp_dir / "Test.php",
-        rel_path=Path("Test.php"),
-        rel_noext="Test",
-        plan=plan_path,
-        analysis_file=tmp_dir / "Test.analysis.md",
-        run_dir=run_dir,
-        max_strategic_loops=3,
-        max_tactical_retries=3,
-        start_at="review",
-        force=False,
-    )
-
-    with patch("opencode_pipelines.qa.steps.plan.run") as mock_plan, \
-            patch("opencode_pipelines.qa.steps.review.run") as mock_review, \
-            patch("opencode_pipelines.qa.steps.implement.run") as mock_implement:
-        m.strategic_iteration(ctx)
-        mock_plan.assert_not_called()
-        mock_review.assert_called_once()
-
-
-def test_tactical_iteration_respects_start_at(tmp_dir, fake_runner):
-    plan_path = make_plan(tmp_dir)
-    run_dir = tmp_dir / "run"
-    run_dir.mkdir()
-    ctx = m.PipelineContext(
-        runner=fake_runner,
-        php_file=tmp_dir / "Test.php",
-        rel_path=Path("Test.php"),
-        rel_noext="Test",
-        plan=plan_path,
-        analysis_file=tmp_dir / "Test.analysis.md",
-        run_dir=run_dir,
-        max_strategic_loops=3,
-        max_tactical_retries=3,
-        start_at="run_tests",
-        force=False,
-    )
-
-    with patch("opencode_pipelines.qa.steps.implement.run") as mock_implement, \
-            patch("opencode_pipelines.qa.steps.run_tests.run") as mock_tests, \
-            patch("opencode_pipelines.qa.steps.validate.run") as mock_validate:
-        mock_tests.return_value = 0
-        m.tactical_iteration(ctx)
-        mock_implement.assert_not_called()
-        mock_tests.assert_called_once()
-        mock_validate.assert_called_once()
-
-
-def test_tactical_sequence_nesting(tmp_dir, fake_runner):
-    plan_path = make_plan(tmp_dir)
-    run_dir = tmp_dir / "run"
-    run_dir.mkdir()
-    ctx = m.PipelineContext(
-        runner=fake_runner,
-        php_file=tmp_dir / "Test.php",
-        rel_path=Path("Test.php"),
-        rel_noext="Test",
-        plan=plan_path,
-        analysis_file=tmp_dir / "Test.analysis.md",
-        run_dir=run_dir,
-        max_strategic_loops=3,
-        max_tactical_retries=3,
-        start_at=None,
-        force=False,
-    )
-
-    with patch("opencode_pipelines.qa.steps.analyze.run") as mock_analyze, \
-            patch("opencode_pipelines.qa.steps.plan.run") as mock_plan, \
-            patch("opencode_pipelines.qa.steps.review.run") as mock_review, \
-            patch("opencode_pipelines.qa.steps.implement.run") as mock_implement, \
-            patch("opencode_pipelines.qa.steps.run_tests.run") as mock_tests, \
-            patch("opencode_pipelines.qa.steps.validate.run") as mock_validate:
-        mock_tests.return_value = 0
-        # Mocking plan_is_complete to True to avoid tactical loop after the sequence
-        with patch("opencode_pipelines.qa.orchestrate_file.plan_is_complete", return_value=False):
-            # We need it to return False first, then True to avoid infinite loop
-            # but since we only have one iteration in add_loop for now if we don't mock the loop logic
-            # Actually, add_loop in blueprint.py runs at least once if condition is met.
-            # If we want it to run once, we can use side_effect.
-            with patch("opencode_pipelines.qa.orchestrate_file.plan_is_complete", side_effect=[False, True]):
-                m.strategic_iteration(ctx)
-
-        mock_analyze.assert_called_once()
-        mock_plan.assert_called_once()
-        mock_review.assert_called_once()
-        # tactical_sequence is nested in strategic_sequence, but strategic_iteration
-        # currently calls it via tactical_iteration loop separately.
-        # Wait, I just changed strategic_iteration to use strategic_sequence().run(ctx).
-        # strategic_sequence() includes "tactical" slug which runs tactical_sequence().
-        mock_implement.assert_called_once()
-        mock_tests.assert_called_once()
-        mock_validate.assert_called_once()
 
 
 def test_step_review_stops_on_human_review(tmp_dir, fake_runner):

@@ -48,6 +48,7 @@ from opencode_pipelines.core.blueprint import (
 )
 from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate, evaluate
 from opencode_pipelines.qa.steps import report
+from opencode_pipelines.qa.pipeline import QAPipeline
 
 
 # Resolve PROJECT_ROOT:
@@ -107,111 +108,6 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
         print("  Proceeding anyway as requested.\n")
 
 
-# ── Iteration logic ──────────────────────────────────────────────────────────
-
-_STEPS = {mod.SLUG: mod for mod in [preflight, analyze, plan, review, implement, run_tests, validate]}
-_STEP_SLUGS = list(_STEPS.keys())
-
-
-def _resolve_start_step(start_at: int | str | None) -> str | None:
-    if start_at is None:
-        return None
-    if isinstance(start_at, int):
-        if 0 <= start_at < len(_STEP_SLUGS):
-            return _STEP_SLUGS[start_at]
-        return None
-    if start_at in _STEP_SLUGS:
-        return start_at
-    return None
-
-
-def tactical_sequence(ctx: PipelineContext) -> StepSequence:
-    return (StepSequence()
-            .add(implement.SLUG, "Implement", lambda c: (implement.run(c), c)[1])
-            .add(run_tests.SLUG, "Run Tests", lambda c: replace(c, test_exit_code=run_tests.run(c)))
-            .add(evaluate.SLUG, "Evaluate", lambda c: (evaluate.run(c), c)[1])
-            .add(validate.SLUG, "Validate", lambda c: (validate.run(c), c)[1]))
-
-
-def strategic_sequence(ctx: PipelineContext) -> StepSequence:
-    seq = StepSequence(start_at=ctx.start_at)
-
-    return (seq
-            .add(analyze.SLUG, "Analyze", lambda c: (analyze.run(c), c)[1])
-            .add(plan.SLUG, "Plan", lambda c: (plan.run(c), c)[1])
-            .add(review.SLUG, "Review", lambda c: (review.run(c), c)[1])
-            .add_loop("tactical", "Tactical Loop", tactical_iteration, lambda c: not plan_is_complete(c.plan), "max_tactical_retries"))
-
-
-def _update_tactical_state(ctx: PipelineContext) -> PipelineContext:
-    # If we are jumping straight to a later step, we might want to skip state update?
-    # Actually, the sequence gating handles it.
-    ctx = replace(
-        ctx,
-        tactical_loop=ctx.tactical_loop + 1,
-        total_loops=ctx.total_loops + 1,
-    )
-
-    pf = PlanFile(ctx.plan)
-    state = pf.read_state()
-    state = replace(
-        state,
-        loop_count=ctx.total_loops,
-        last_action=f"orchestrator-script — {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
-    )
-    pf.write_state(state)
-
-    print("  ────────────────────────────────────")
-    print(f"    Tactical Loop {ctx.tactical_loop} of {ctx.max_tactical_retries} (Total Loops: {ctx.total_loops})")
-    print("  ────────────────────────────────────")
-    return ctx
-
-
-def _update_strategic_state(ctx: PipelineContext) -> PipelineContext:
-    ctx = replace(ctx, strategic_loop=ctx.strategic_loop + 1)
-    if ctx.strategic_loop > ctx.max_strategic_loops:
-        raise MaxLoopsExceeded(f"Max strategic loops ({ctx.max_strategic_loops}) reached")
-
-    print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    print(f"  Strategic Loop {ctx.strategic_loop} of {ctx.max_strategic_loops}")
-    print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-
-    # Read previous plan's activity log for parity
-    try:
-        pf = PlanFile(ctx.plan)
-        state = pf.read_state()
-        if state.activity:
-            PlanFile(ctx.plan).append_activity(f"[Recovering from strategic loop {ctx.strategic_loop - 1}]\n{state.activity}")
-    except Exception:
-        pass
-
-    return ctx
-
-
-def tactical_iteration(ctx: PipelineContext) -> PipelineContext:
-    ctx = _update_tactical_state(ctx)
-    ctx = tactical_sequence(ctx).run(ctx)
-
-    # Reset start_at after the first tactical iteration execution
-    if ctx.start_at is not None:
-        ctx = replace(ctx, start_at=None)
-
-    return ctx
-
-
-def strategic_iteration(ctx: PipelineContext) -> PipelineContext:
-    ctx = _update_strategic_state(ctx)
-
-    # Use the full strategic sequence
-    ctx = strategic_sequence(ctx).run(ctx)
-
-    # Reset start_at after first tactical iteration (if we ever use it again in this context)
-    if ctx.start_at is not None:
-        ctx = replace(ctx, start_at=None)
-
-    return ctx
-
-
 # ── Main Pipeline ─────────────────────────────────────────────────────────────
 
 def _generate_report(ctx: PipelineContext, outcome: str) -> None:
@@ -253,7 +149,7 @@ def run_pipeline(
         run_dir=run_dir,
         max_strategic_loops=max_strategic_loops,
         max_tactical_retries=max_tactical_retries,
-        start_at=_resolve_start_step(start_at),
+        start_at=start_at,
         force=force,
     )
 
@@ -270,23 +166,11 @@ def run_pipeline(
     # ── Pre-run checks ────────────────────────────────────────────────────────
     check_preexisting_diff(ctx.rel_path, ctx.runner)
 
+    # Create and run the QAPipeline
+    pipeline = QAPipeline()
+    
     try:
-        # ── Preflight ─────────────────────────────────────────────────────────
-        ctx = (StepSequence(start_at=ctx.start_at)
-               .add(preflight.SLUG, "Preflight", lambda ctx: (preflight.run(ctx), ctx)[1])
-               .run(ctx))
-
-        # ── Pipeline Loops ────────────────────────────────────────────────────
-        while not plan_is_complete(ctx.plan) or (ctx.start_at is not None and ctx.start_at in _STEP_SLUGS):
-            ctx = strategic_iteration(ctx)
-
-            # Reset start_at after first strategic iteration
-            if ctx.start_at is not None:
-                ctx = replace(ctx, start_at=None)
-
-            if plan_is_complete(ctx.plan):
-                break
-
+        pipeline.run_pipeline(ctx)
     except MaxLoopsExceeded as e:
         print(f"\n⏰  Max loops exceeded: {e}")
         _generate_report(ctx, "max_loops")
@@ -301,8 +185,6 @@ def run_pipeline(
         print(f"\n⛔  Pipeline stopped: {e}")
         _generate_report(ctx, "stopped")
         sys.exit(1)
-
-    _generate_report(ctx, "complete")
 
     print("════════════════════════════════════════")
     print("  ✅  Pipeline complete — passed")
