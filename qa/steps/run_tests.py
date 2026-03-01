@@ -138,7 +138,8 @@ def main(runner: CommandRunner | None = None) -> None:
         max_strategic_loops=1,
         max_tactical_retries=1,
         start_at=None,
-        force=False
+        force=False,
+        data_root=run_dir.parent
     )
 
     ec = run(ctx)

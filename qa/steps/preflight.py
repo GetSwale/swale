@@ -77,7 +77,8 @@ def main(runner: CommandRunner | None = None) -> None:
         max_strategic_loops=1,
         max_tactical_retries=3,
         start_at=None,
-        force=True
+        force=True,
+        data_root=Path(".")
     )
 
     try:

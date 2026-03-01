@@ -7,7 +7,7 @@ import shutil
 import re
 import os
 from datetime import datetime
-from typing import Protocol, Iterable, Callable, Optional
+from typing import Protocol, Iterable, Callable, Optional, Union
 from .runner import CommandRunner
 from .step_base import BasePipelineStep
 from .pipeline_registry import PipelineRegistry
@@ -89,13 +89,14 @@ class StepResult:
 
 
 class Step(Protocol):
-    id: int
     name: str
     slug: str
 
     def should_run(self, ctx: 'PipelineContext') -> bool: ...
 
     def run(self, ctx: 'PipelineContext') -> 'StepResult': ...
+
+    def contains_slug(self, slug: str) -> bool: ...
 
 
 def gate(start_at: Optional[str], step_slug: str, step_slugs: list[str]) -> bool:
@@ -112,18 +113,25 @@ def gate(start_at: Optional[str], step_slug: str, step_slugs: list[str]) -> bool
         except ValueError:
             return True
     if start_at not in step_slugs:
-        return True
+        # If the start_at is not in this sequence, it might be in a subsequent sequence
+        # or it might have already passed.
+        # But for this sequence, if it's not here, we shouldn't just run everything.
+        return False
     return step_slugs.index(step_slug) >= step_slugs.index(start_at)
 
 
 class SimpleStep:
-    def __init__(self, name: str, slug: str, fn: Callable[[PipelineContext], PipelineContext]):
+    def __init__(self, name: str, slug: str, fn: Callable[[PipelineContext], PipelineContext], child_slugs: Optional[list[str]] = None):
         self.name = name
         self.slug = slug
         self.fn = fn
+        self.child_slugs = child_slugs or []
 
     def run(self, ctx: PipelineContext) -> StepResult:
         return StepResult(self.fn(ctx))
+
+    def contains_slug(self, slug: str) -> bool:
+        return self.slug == slug or slug in self.child_slugs
 
 
 class StepSequence:
@@ -132,54 +140,118 @@ class StepSequence:
         self.start_at = start_at
         self.slug = "sequence"
 
-    def add(self, slug: str, name: str, fn: Callable[[PipelineContext], PipelineContext] | 'StepSequence') -> 'StepSequence':
+    def add(self, slug: str, name: str, fn: Union[Callable[[PipelineContext], PipelineContext], 'StepSequence'], child_slugs: Optional[list[str]] = None) -> 'StepSequence':
         if isinstance(fn, StepSequence):
-            # We don't really need a slug/name for the internal storage if it's a StepSequence,
-            # but for consistency we wrap it or just store it.
-            # Let's wrap it in a SimpleStep that runs it.
-            step_fn = lambda ctx: fn.run(ctx)
-            step = SimpleStep(name=name, slug=slug, fn=step_fn)
+            class SequenceStepWrapper:
+                def __init__(self, name: str, slug: str, seq: 'StepSequence', child_slugs: Optional[list[str]] = None):
+                    self.name = name
+                    self.slug = slug
+                    self.seq = seq
+                    self.child_slugs = child_slugs or []
+
+                def run(self, ctx: PipelineContext) -> StepResult:
+                    return StepResult(self.seq.run(ctx))
+
+                def contains_slug(self, slug: str) -> bool:
+                    if self.slug == slug or slug in self.child_slugs:
+                        return True
+                    return self.seq.contains_slug(slug)
+
+            self.steps.append(SequenceStepWrapper(name, slug, fn, child_slugs))
         else:
-            step = SimpleStep(name=name, slug=slug, fn=fn)
+            self.steps.append(SimpleStep(name=name, slug=slug, fn=fn, child_slugs=child_slugs))
 
-        self.steps.append(step)
         return self
 
-    def add_loop(self, slug: str, name: str, fn: Callable[[PipelineContext], PipelineContext] | 'StepSequence', condition: Callable[[PipelineContext], bool], max_retries_attr: str) -> 'StepSequence':
+    def add_loop(self, slug: str, name: str, fn: Union[Callable[[PipelineContext], PipelineContext], 'StepSequence'], condition: Callable[[PipelineContext], bool], max_retries_attr: str, child_slugs: Optional[list[str]] = None) -> 'StepSequence':
         """Adds a looping step that repeats as long as condition is true and retries < max_retries."""
-        def loop_fn(ctx: PipelineContext) -> PipelineContext:
-            max_retries = getattr(ctx, max_retries_attr, 0)
+        class LoopStepWrapper:
+            def __init__(self, name: str, slug: str, fn: Union[Callable[[PipelineContext], PipelineContext], 'StepSequence'], condition: Callable[[PipelineContext], bool], max_retries_attr: str, child_slugs: Optional[list[str]] = None):
+                self.name = name
+                self.slug = slug
+                self.fn = fn
+                self.condition = condition
+                self.max_retries_attr = max_retries_attr
+                self.child_slugs = child_slugs or []
 
-            # Reset tactical_loop when entering a tactical loop from outside if we want,
-            # but orchestrator usually handles this.
+            def run(self, ctx: PipelineContext) -> StepResult:
+                max_retries = getattr(ctx, self.max_retries_attr, 0)
+                # If we are starting AT this loop slug, or INSIDE it, we should run the loop.
+                # However, if start_at is cleared inside the loop, the next iteration will run normally.
 
-            while condition(ctx):
-                current_retry = getattr(ctx, "tactical_loop", 0) # Assuming tactical_loop for now
-                if current_retry >= max_retries:
-                     print(f"    ⚠️  Max retries ({max_retries}) reached for '{name}'.")
-                     break
+                while self.condition(ctx):
+                    current_retry = getattr(ctx, "tactical_loop", 0)
+                    if current_retry >= max_retries:
+                        print(f"    ⚠️  Max retries ({max_retries}) reached for '{self.name}'.")
+                        break
 
-                if isinstance(fn, StepSequence):
-                    ctx = fn.run(ctx)
-                else:
-                    ctx = fn(ctx)
-            return ctx
+                    if isinstance(self.fn, StepSequence):
+                        ctx = self.fn.run(ctx)
+                    else:
+                        ctx = self.fn(ctx)
 
-        step = SimpleStep(name=name, slug=slug, fn=loop_fn)
-        self.steps.append(step)
+                return StepResult(ctx)
+
+            def contains_slug(self, slug: str) -> bool:
+                if self.slug == slug or slug in self.child_slugs:
+                    return True
+                if isinstance(self.fn, StepSequence):
+                    return self.fn.contains_slug(slug)
+                return False
+
+        self.steps.append(LoopStepWrapper(name, slug, fn, condition, max_retries_attr, child_slugs))
         return self
+
+    def contains_slug(self, slug: str) -> bool:
+        for step in self.steps:
+             if step.contains_slug(slug):
+                 return True
+        return False
 
     def run(self, ctx: PipelineContext) -> PipelineContext:
-        # Flatten slugs for gating
-        all_slugs = []
-        for step in self.steps:
-            all_slugs.append(step.slug)
-
         effective_start_at = self.start_at
+        if effective_start_at is None and ctx.start_at is not None:
+             effective_start_at = ctx.start_at
+
+        has_started = (effective_start_at is None)
+
+        # Special case: if effective_start_at is an index
+        if isinstance(effective_start_at, int):
+             for i, step in enumerate(self.steps):
+                 if i >= effective_start_at:
+                     ctx = step.run(ctx).ctx
+             return ctx
 
         for step in self.steps:
-            if gate(effective_start_at, step.slug, all_slugs):
-                ctx = step.run(ctx).ctx
+            if not has_started:
+                if step.slug == effective_start_at:
+                    has_started = True
+                elif step.contains_slug(effective_start_at):
+                    # It's inside this step (which is probably a nested sequence or loop)
+                    ctx = step.run(ctx).ctx
+                    has_started = True
+                    # If start_at was for something INSIDE this step,
+                    # it was cleared inside step.run.
+                    # We MUST check if it was cleared before deciding what to do next.
+                    if ctx.start_at is None:
+                        # It was handled and cleared. We should continue with the REST of the steps in THIS sequence.
+                        continue
+                    else:
+                        # It was NOT cleared, which is strange if contains_slug was True.
+                        # But we'll follow the same logic.
+                        continue
+                else:
+                    # Skip this step
+                    continue
+
+            # If we reach here, we are either at or after the start_at step
+            ctx = step.run(ctx).ctx
+            # If we're at the exact start_at step, clear it from context so it doesn't
+            # trigger again in subsequent sequences (like in a loop).
+            if ctx.start_at is not None and ctx.start_at == effective_start_at:
+                from dataclasses import replace
+                ctx = replace(ctx, start_at=None)
+
         return ctx
 
 

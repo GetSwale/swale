@@ -68,19 +68,11 @@ class QAPipeline(BasePipeline):
     def _strategic_sequence(self, ctx: PipelineContext) -> StepSequence:
         """Create the strategic sequence for analyze -> plan -> review -> tactical loop."""
 
-        # Determine effective start_at for this sequence
-        tactical_slugs = ['implement', 'run_tests', 'validate', 'evaluate']
-        effective_start_at = ctx.start_at
-        if ctx.start_at in tactical_slugs:
-            effective_start_at = 'tactical'
-
-        seq = StepSequence(start_at=effective_start_at)
-
-        return (seq
+        return (StepSequence()
                 .add(analyze.SLUG, "Analyze", lambda c: (analyze.run(c), c)[1])
                 .add(plan.SLUG, "Plan", lambda c: (plan.run(c), c)[1])
                 .add(review.SLUG, "Review", lambda c: (review.run(c), c)[1])
-                .add_loop("tactical", "Tactical Loop", self._tactical_iteration, lambda c: not plan_is_complete(c.plan), "max_tactical_retries"))
+                .add_loop("tactical", "Tactical Loop", self._tactical_iteration, lambda c: not plan_is_complete(c.plan), "max_tactical_retries", child_slugs=[implement.SLUG, run_tests.SLUG, evaluate.SLUG, validate.SLUG]))
 
     def _update_tactical_state(self, ctx: PipelineContext) -> PipelineContext:
         """Update tactical loop state and counters."""
@@ -129,11 +121,6 @@ class QAPipeline(BasePipeline):
         """Execute one tactical iteration (implement -> run_tests -> validate)."""
         ctx = self._update_tactical_state(ctx)
         ctx = self._tactical_sequence(ctx).run(ctx)
-
-        # Reset start_at after the first tactical iteration execution
-        if ctx.start_at is not None:
-            ctx = replace(ctx, start_at=None)
-
         return ctx
 
     def _strategic_iteration(self, ctx: PipelineContext) -> PipelineContext:

@@ -28,7 +28,8 @@ def test_analyze_step_run(tmp_path):
         max_strategic_loops=1,
         max_tactical_retries=1,
         start_at=None,
-        force=False
+        force=False,
+        data_root=tmp_path / "data"
     )
 
     step = analyze.AnalyzeStep()
