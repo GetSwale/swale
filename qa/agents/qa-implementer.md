@@ -1,12 +1,13 @@
 ---
 description: Implements tests for all not-started gaps in a single ClassName.testing-plan.md
 mode: primary
-model: ollama/glm-4.7-flash:q4_K_M
+model: llamacpp/llamacpp
+#model: ollama/glm-4.7-flash:q4_K_M
 temperature: 0.1
 permission:
   edit:
     "*": deny
-    "**/*.testing-plan.md": allow
+    ".opencode/pipelines/qa/data/test-plans/*.testing-plan.md": allow
     "**/tests/**": allow
     "**/tests/src/**": allow
     "**/Tests/**": allow

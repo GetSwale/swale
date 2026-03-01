@@ -1,7 +1,8 @@
 ---
 description: Reviews an existing ClassName.testing-plan.md — catches anything the analyzer or planner missed by independently re-reading the source class
 mode: primary
-model: ollama/glm-4.7-flash:q4_K_M
+model: llamacpp/llamacpp
+#model: ollama/glm-4.7-flash:q4_K_M
 temperature: 0.1
 permission:
   edit:

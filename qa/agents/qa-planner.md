@@ -1,7 +1,8 @@
 ---
 description: Generates a ClassName.testing-plan.md for a single PHP class, identifying unit and kernel test coverage gaps
 mode: primary
-model: ollama/glm-4.7-flash:q4_K_M
+model: llamacpp/llamacpp
+#model: ollama/glm-4.7-flash:q4_K_M
 temperature: 0.1
 permission:
   edit:

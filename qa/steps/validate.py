@@ -50,7 +50,12 @@ def run(ctx: PipelineContext) -> None:
     # Parity fixes:
     # 1. Pass test exit code: {ctx.test_exit_code} in the agent prompt
     # 2. Pass test logs: {ctx.run_dir} in the agent prompt
-    prompt = f"your plan is: {ctx.plan}, test exit code: {test_ec}, test logs: {ctx.run_dir}"
+    # 3. Pass markdown file if it exists
+    markdown_path = ctx.run_dir / "evaluate.md"
+    if markdown_path.exists():
+        prompt = f"your plan is: {ctx.plan}, test exit code: {test_ec}, test logs: {ctx.run_dir}, evaluate.md: {markdown_path}"
+    else:
+        prompt = f"your plan is: {ctx.plan}, test exit code: {test_ec}, test logs: {ctx.run_dir}"
 
     # Translate all project root paths to /workspace for the agent
     from opencode_pipelines.core.runner import translate_args

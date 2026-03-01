@@ -212,6 +212,36 @@ def serialize_results(results: List[TestResult], exit_code: int) -> dict:
     return json_output
 
 
+def serialize_results_to_markdown(results: List[TestResult], exit_code: int) -> str:
+    """Convert results to markdown format for validator agent."""
+    markdown_lines = [
+        "# Test Results Summary",
+        "",
+        f"**Exit Code:** {exit_code}",
+        f"**Timestamp:** {datetime.now().isoformat()}",
+        "",
+        "## Test Results",
+        ""
+    ]
+    
+    if not results:
+        markdown_lines.append("No test results found.")
+        return "\n".join(markdown_lines)
+    
+    # Add a table for results
+    markdown_lines.extend([
+        "| Test Name | State | Category | Module | Assertions | Status |",
+        "|-----------|-------|----------|--------|------------|--------|"
+    ])
+    
+    for result in results:
+        markdown_lines.append(
+            f"| {result.name} | {result.state} | {result.category} | {result.module or 'N/A'} | {result.assertion_count} | {result.status} |"
+        )
+    
+    return "\n".join(markdown_lines)
+
+
 def run(ctx: PipelineContext) -> Path:
     """Parse PHPUnit logs and generate normalized JSON results.
 
@@ -280,7 +310,14 @@ def run(ctx: PipelineContext) -> Path:
     json_path = run_dir / "evaluate.json"
     json_path.write_text(json.dumps(json_output, indent=2), encoding="utf-8")
 
+    # Also generate markdown version for validator
+    from opencode_pipelines.core.utils.markdown_utils import serialize_results_to_markdown_bullets
+    markdown_output = serialize_results_to_markdown_bullets([asdict(result) for result in all_results], exit_code)
+    markdown_path = run_dir / "evaluate.md"
+    markdown_path.write_text(markdown_output, encoding="utf-8")
+
     print(f"  Output: {json_path}")
+    print(f"  Markdown: {markdown_path}")
 
     return json_path
 
