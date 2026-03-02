@@ -68,19 +68,19 @@ class PipelineContext:
     max_tactical_retries: int
     start_at: str | int | None
     force: bool
-    data_root: Path
+    data_root: Optional[Path] = None
 
-    analysis_file: Path | None = None
+    analysis_file: Optional[Path] = None
     ignored_paths: list[str] = None
 
     def __post_init__(self):
         if self.ignored_paths is None:
-            self.ignored_paths = []
+            object.__setattr__(self, 'ignored_paths', [])
 
     strategic_loop: int = 0
     tactical_loop: int = 0
     total_loops: int = 0
-    test_exit_code: int | None = None
+    test_exit_code: Optional[int] = None
 
 
 class StepResult:

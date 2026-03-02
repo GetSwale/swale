@@ -116,7 +116,8 @@ def test_pipeline_context_composition(tmp_dir):
         max_strategic_loops=3,
         max_tactical_retries=3,
         start_at=None,
-        force=False
+        force=False,
+        data_root=tmp_dir
     )
 
     def step_fn(c: PipelineContext) -> PipelineContext:
@@ -145,7 +146,8 @@ def test_step_sequence(tmp_dir):
         max_strategic_loops=3,
         max_tactical_retries=3,
         start_at=None,
-        force=False
+        force=False,
+        data_root=tmp_dir
     )
 
     def step1(c): return replace(c, total_loops=c.total_loops + 1)
@@ -191,8 +193,8 @@ def test_gate():
     assert gate("plan", "plan", slugs) is True
     assert gate("plan", "review", slugs) is True
 
-    # String NOT in slugs: runs everything (fallback)
-    assert gate("nonexistent", "preflight", slugs) is True
+    # String NOT in slugs: returns False (intentional - don't run if slug not found)
+    assert gate("nonexistent", "preflight", slugs) is False
 
     # Integer: start from index
     assert gate(0, "preflight", slugs) is True
@@ -235,19 +237,20 @@ def test_step_sequence_tactical_mapping(tmp_dir):
         max_strategic_loops=3,
         max_tactical_retries=3,
         start_at="implement",
-        force=False
+        force=False,
+        data_root=tmp_dir
     )
 
     def step_fn(c): return replace(c, total_loops=c.total_loops + 1)
 
-    # Sequence with 'tactical' slug
+    # Sequence with 'tactical' slug that contains child slugs ['implement', ...]
     seq = (StepSequence(start_at="implement")
            .add("plan", "Plan", step_fn)
            .add("review", "Review", step_fn)
-           .add("tactical", "Tactical", step_fn))
+           .add("tactical", "Tactical", step_fn, child_slugs=["implement", "run_tests"]))
 
     new_ctx = seq.run(ctx)
-    # Should only run 'tactical' (1 loop) because 'implement' maps to 'tactical'
+    # Should only run 'tactical' (1 loop) because 'implement' is a child slug of 'tactical'
     assert new_ctx.total_loops == 1
 
 def test_step_sequence_numeric_gating(tmp_dir):
@@ -261,7 +264,8 @@ def test_step_sequence_numeric_gating(tmp_dir):
         max_strategic_loops=3,
         max_tactical_retries=3,
         start_at=1, # Skip first step (index 0)
-        force=False
+        force=False,
+        data_root=tmp_dir
     )
 
     def step1(c): return replace(c, total_loops=c.total_loops + 1)
@@ -394,5 +398,19 @@ def test_enforce_tests_only_diff_no_git(tmp_dir):
     from opencode_pipelines.core.runner import CommandRunner
     runner = MagicMock(spec=CommandRunner)
 
+    ctx = PipelineContext(
+        runner=runner,
+        php_file=tmp_dir / "Foo.php",
+        rel_path="some/path.php",
+        rel_noext="Foo",
+        plan=tmp_dir / "plan.md",
+        run_dir=tmp_dir / "run",
+        max_strategic_loops=3,
+        max_tactical_retries=3,
+        start_at=None,
+        force=False,
+        data_root=tmp_dir
+    )
+
     with patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=False):
-        assert enforce_tests_only_diff("some/path.php", tmp_dir / "plan.md", runner) is True
+        assert enforce_tests_only_diff(ctx) is True

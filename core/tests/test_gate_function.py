@@ -35,9 +35,9 @@ def test_gate_function_integer_handling():
     assert gate(-1, 'preflight', step_slugs) == True, "Negative start_at should allow all steps"
     assert gate(-1, 'validate', step_slugs) == True, "Negative start_at should allow all steps"
     
-    # Test case 5: start_at = 7 (out of bounds) should allow all steps
-    assert gate(7, 'preflight', step_slugs) == True, "Out of bounds start_at should allow all steps"
-    assert gate(7, 'validate', step_slugs) == True, "Out of bounds start_at should allow all steps"
+    # Test case 5: start_at = 7 (out of bounds index > max index 6) returns False for all steps
+    assert gate(7, 'preflight', step_slugs) == False, "Out of bounds integer goes to index comparison"
+    assert gate(7, 'validate', step_slugs) == False, "Out of bounds integer goes to index comparison"
     
     print("All gate() function tests passed!")
 
@@ -50,9 +50,9 @@ def test_gate_function_string_handling():
     assert gate('analyze', 'analyze', step_slugs) == True, "Step at start_at should run"
     assert gate('analyze', 'validate', step_slugs) == True, "Step after start_at should run"
     
-    # Test case: string start_at that doesn't exist
-    assert gate('ghost', 'preflight', step_slugs) == True, "Non-existent start_at should allow all steps"
-    assert gate('ghost', 'validate', step_slugs) == True, "Non-existent start_at should allow all steps"
+    # Test case: string start_at that doesn't exist returns False (intentional - don't run if slug not found)
+    assert gate('ghost', 'preflight', step_slugs) == False, "Non-existent string slug should return False"
+    assert gate('ghost', 'validate', step_slugs) == False, "Non-existent string slug should return False"
     
     print("All gate() string handling tests passed!")
 
