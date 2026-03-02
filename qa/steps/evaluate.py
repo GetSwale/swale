@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Optional, Tuple, List, Any
 
 from opencode_pipelines.core.blueprint import PipelineContext
+from opencode_pipelines.core.step_base import BasePipelineStep
 
 __all__ = [
     "TestResult",
@@ -242,84 +243,95 @@ def serialize_results_to_markdown(results: List[TestResult], exit_code: int) -> 
     return "\n".join(markdown_lines)
 
 
-def run(ctx: PipelineContext) -> Path:
-    """Parse PHPUnit logs and generate normalized JSON results.
+class EvaluateStep(BasePipelineStep):
+    """Evaluate step that parses PHPUnit logs and generates normalized results."""
 
-    Args:
-        ctx: PipelineContext containing runner, php_file, run_dir, etc.
+    def __init__(self):
+        super().__init__(slug=SLUG, name="Evaluate")
 
-    Returns:
-        Path to generated evaluate.json file
-    """
-    print("────────────────────────────────────────")
-    print("     Evaluating Test Output")
-    print("────────────────────────────────────────")
+    def should_run(self, context: PipelineContext) -> bool:
+        """Determine if this step should run in the current context."""
+        # Evaluate should run when tests have been run
+        return True
 
-    run_dir = ctx.run_dir
-    runner = ctx.runner
-    php_file = Path(ctx.php_file)
-    project_root = Path(runner.project_root)
+    def run(self, context: PipelineContext) -> Path:
+        """Parse PHPUnit logs and generate normalized JSON results.
 
-    module_root = _module_root_from_php(php_file, project_root)
-    if not module_root:
-        print(f"Error: Could not infer module root from {php_file}")
-        raise ValueError(f"Could not infer module root from {php_file}")
+        Args:
+            context: PipelineContext containing runner, php_file, run_dir, etc.
 
-    run_dir.mkdir(parents=True, exist_ok=True)
+        Returns:
+            Path to generated evaluate.json file
+        """
+        print("────────────────────────────────────────")
+        print("     Evaluating Test Output")
+        print("────────────────────────────────────────")
 
-    unit_log_path = run_dir / "phpunit-unit.log"
-    kernel_log_path = run_dir / "phpunit-kernel.log"
-    exit_code_path = run_dir / "tests.exitcode"
+        run_dir = context.run_dir
+        runner = context.runner
+        php_file = Path(context.php_file)
+        project_root = Path(runner.project_root)
 
-    exit_code = -1
-    if exit_code_path.exists():
-        try:
-            exit_code = int(exit_code_path.read_text().strip())
-        except (ValueError, IOError):
-            print(f"Warning: Could not read exit_code from {exit_code_path}")
-            exit_code = -1
+        module_root = _module_root_from_php(php_file, project_root)
+        if not module_root:
+            print(f"Error: Could not infer module root from {php_file}")
+            raise ValueError(f"Could not infer module root from {php_file}")
 
-    total_tests = 0
-    total_assertions = 0
-    total_errors = 0
-    all_results: List[TestResult] = []
+        run_dir.mkdir(parents=True, exist_ok=True)
 
-    if unit_log_path.exists():
-        print(f"  Parsing Unit log: {unit_log_path}")
-        tests, assertions, errors, results = parse_unit_log(unit_log_path)
-        total_tests += tests
-        total_assertions += assertions
-        total_errors += errors
-        all_results.extend(results)
-    else:
-        print(f"  Unit log not found: {unit_log_path}")
+        unit_log_path = run_dir / "phpunit-unit.log"
+        kernel_log_path = run_dir / "phpunit-kernel.log"
+        exit_code_path = run_dir / "tests.exitcode"
 
-    if kernel_log_path.exists():
-        print(f"  Parsing Kernel log: {kernel_log_path}")
-        tests, assertions, errors, results = parse_kernel_log(kernel_log_path)
-        total_tests += tests
-        total_assertions += assertions
-        total_errors += errors
-        all_results.extend(results)
-    else:
-        print(f"  Kernel log not found: {kernel_log_path}")
+        exit_code = -1
+        if exit_code_path.exists():
+            try:
+                exit_code = int(exit_code_path.read_text().strip())
+            except (ValueError, IOError):
+                print(f"Warning: Could not read exit_code from {exit_code_path}")
+                exit_code = -1
 
-    print(f"  Tests: {total_tests}, Assertions: {total_assertions}, Errors: {total_errors}")
+        total_tests = 0
+        total_assertions = 0
+        total_errors = 0
+        all_results: List[TestResult] = []
 
-    json_output = serialize_results(all_results, exit_code)
-    json_path = run_dir / "evaluate.json"
-    json_path.write_text(json.dumps(json_output, indent=2), encoding="utf-8")
+        if unit_log_path.exists():
+            print(f"  Parsing Unit log: {unit_log_path}")
+            tests, assertions, errors, results = parse_unit_log(unit_log_path)
+            total_tests += tests
+            total_assertions += assertions
+            total_errors += errors
+            all_results.extend(results)
+        else:
+            print(f"  Unit log not found: {unit_log_path}")
 
-    # Also generate markdown version for validator
-    from opencode_pipelines.core.utils.markdown_utils import serialize_results_to_markdown_bullets
-    markdown_output = serialize_results_to_markdown_bullets([asdict(result) for result in all_results], exit_code)
-    markdown_path = run_dir / "evaluate.md"
-    markdown_path.write_text(markdown_output, encoding="utf-8")
+        if kernel_log_path.exists():
+            print(f"  Parsing Kernel log: {kernel_log_path}")
+            tests, assertions, errors, results = parse_kernel_log(kernel_log_path)
+            total_tests += tests
+            total_assertions += assertions
+            total_errors += errors
+            all_results.extend(results)
+        else:
+            print(f"  Kernel log not found: {kernel_log_path}")
 
-    print(f"  Output: {json_path}")
-    print(f"  Markdown: {markdown_path}")
+        print(f"  Tests: {total_tests}, Assertions: {total_assertions}, Errors: {total_errors}")
 
-    return json_path
+        json_output = serialize_results(all_results, exit_code)
+        json_path = run_dir / "evaluate.json"
+        json_path.write_text(json.dumps(json_output, indent=2), encoding="utf-8")
+
+        # Also generate markdown version for validator
+        from opencode_pipelines.core.utils.markdown_utils import serialize_results_to_markdown_bullets
+        markdown_output = serialize_results_to_markdown_bullets([asdict(result) for result in all_results], exit_code)
+        markdown_path = run_dir / "evaluate.md"
+        markdown_path.write_text(markdown_output, encoding="utf-8")
+
+        print(f"  Output: {json_path}")
+        print(f"  Markdown: {markdown_path}")
+
+        return json_path
 
 
 def _module_root_from_php(php_file: Path, project_root: Path) -> Optional[str]:
@@ -356,8 +368,11 @@ if __name__ == "__main__":
         max_strategic_loops=1,
         max_tactical_retries=1,
         start_at=None,
-        force=False
+        force=False,
+        data_root=Path(".")
     )
 
-    run(ctx)
+    # Instantiate and run the class
+    step = EvaluateStep()
+    step.run(ctx)
     sys.exit(0)

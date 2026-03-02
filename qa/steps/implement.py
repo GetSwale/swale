@@ -30,147 +30,96 @@ from opencode_pipelines.core.blueprint import (
     snapshot_plan,
     enforce_tests_only_diff,
 )
+from opencode_pipelines.core.step_base import BasePipelineStep
 
 
 SLUG = "implement"
 
 
-def run(ctx: PipelineContext) -> None:
-    """Execute implementation logic (standalone)."""
-    print("  ────────────────────────────────────")
-    print("    Step 3: Implementing/Fixing")
-    print("  ────────────────────────────────────")
+class ImplementStep(BasePipelineStep):
+    """Implementation step that implements tests based on plans."""
 
-    prompt = f"your plan is: {ctx.plan}"
+    def __init__(self):
+        super().__init__(slug=SLUG, name="Implement")
 
-    # Parity fix: the steps file never passes error logs to the agent in fix mode.
-    # The orchestrator does this when ctx.tactical_loop > 1.
-    if ctx.tactical_loop > 1:
-        test_logs = ""
-        for log_name in ("phpunit-unit.log", "phpunit-kernel.log"):
-            log_path = ctx.run_dir / log_name
-            if log_path.exists():
-                test_logs += log_path.read_text(encoding="utf-8")
-        prompt += f", fix mode: TRUE, error logs: {test_logs}"
+    def should_run(self, context: PipelineContext) -> bool:
+        """Determine if this step should run in the current context."""
+        return True
 
-    # Log implementation run
-    log = ctx.run_dir / "implement.log.md"
+    def run(self, context: PipelineContext) -> None:
+        """Execute implementation logic (standalone)."""
+        print("  ────────────────────────────────────")
+        print("    Step 3: Implementing/Fixing")
+        print("  ────────────────────────────────────")
 
-    # run_oc logic (translated_prompt + oc-run.sh call)
-    from opencode_pipelines.core.runner import translate_args
-    translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
+        prompt = f"your plan is: {context.plan}"
 
-    # Run the agent
-    env = os.environ.copy()
-    env["OPENCODE_NO_TTY"] = "true"
-    ec = ctx.runner.run(
-        ["bash", str(OC_RUN), "run", "--agent", "qa-implementer", translated_prompt],
-        log_file=log,
-        env=env
-    )
+        # Parity fix: the steps file never passes error logs to the agent in fix mode.
+        # The orchestrator does this when context.tactical_loop > 1.
+        if context.tactical_loop > 1:
+            test_logs = ""
+            for log_name in ("phpunit-unit.log", "phpunit-kernel.log"):
+                log_path = context.run_dir / log_name
+                if log_path.exists():
+                    test_logs += log_path.read_text(encoding="utf-8")
+            prompt += f", fix mode: TRUE, error logs: {test_logs}"
 
-    if ec != 0:
-        raise PipelineStop(f"Implementer failed with exit code {ec}")
+        # Log implementation run
+        log = context.run_dir / "implement.log.md"
 
-    # Post-agent validation
-    ok, reasons = validate_plan_detailed(ctx.plan)
-    if not ok:
-        print("    ⛔  Implementer corrupted the plan file:")
-        for r in reasons:
-            print(f"        - {r}")
-        raise PipelineStop("Implementer corrupted the plan file")
+        # run_oc logic (translated_prompt + oc-run.sh call)
+        from opencode_pipelines.core.runner import translate_args
+        translated_prompt = translate_args([prompt], context.runner.project_root)[0]
 
-    # Success snapshot
-    snapshot_plan(ctx.plan, ctx.run_dir, "implemented")
+        # Run the agent
+        env = os.environ.copy()
+        env["OPENCODE_NO_TTY"] = "true"
+        ec = context.runner.run(
+            ["bash", str(OC_RUN), "run", "--agent", "qa-implementer", translated_prompt],
+            log_file=log,
+            env=env
+        )
 
-    # Programmatically update the Pipeline State after the implementer finishes
-    # Determine implementation status based on whether all gaps are attempted
-    plan_content = ctx.plan.read_text(encoding="utf-8")
-    has_not_started = "- [ ]" in plan_content
+        if ec != 0:
+            raise PipelineStop(f"Implementer failed with exit code {ec}")
 
-    new_status = Status.COMPLETE
-    if has_not_started:
-        new_status = Status.IN_PROGRESS
+        # Post-agent validation
+        ok, reasons = validate_plan_detailed(context.plan)
+        if not ok:
+            print("    ⛔  Implementer corrupted the plan file:")
+            for r in reasons:
+                print(f"        - {r}")
+            raise PipelineStop("Implementer corrupted the plan file")
 
-    PlanFile(ctx.plan).record_action(
-        agent_slug="implementer",
-        log_message=f"Implementer: implementation status set to {new_status.value}",
-        implementation_status=new_status
-    )
+        # Success snapshot
+        snapshot_plan(context.plan, context.run_dir, "implemented")
 
-    print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
+        # Programmatically update the Pipeline State after the implementer finishes
+        # Determine implementation status based on whether all gaps are attempted
+        plan_content = context.plan.read_text(encoding="utf-8")
+        has_not_started = "- [ ]" in plan_content
 
-    # Diff gate enforcement
-    if not enforce_tests_only_diff(ctx):
-        PlanFile(ctx.plan).record_action(
+        new_status = Status.COMPLETE
+        if has_not_started:
+            new_status = Status.IN_PROGRESS
+
+        PlanFile(context.plan).record_action(
             agent_slug="implementer",
-            log_message="Orchestrator: Non-test edits detected. Marked plan for human review.",
-            requires_human_review=True
-        )
-        print("⛔  Non-test edits detected. Marked plan for human review.")
-        raise NonTestEditsDetected("Non-test edits detected in module root")
-
-
-def main(runner: CommandRunner | None = None) -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("directory")
-    args = parser.parse_args()
-
-    if runner is None:
-        runner = CommandRunner(PROJECT_ROOT, OC_RUN)
-
-    directory = Path(args.directory)
-    if not directory.is_dir():
-        print(f"Error: '{directory}' is not a directory")
-        sys.exit(1)
-
-    plans = sorted(directory.rglob("*.testing-plan.md"))
-    if not plans:
-        print(f"No testing plan files found in '{directory}'")
-        sys.exit(0)
-
-    print(f"Found {len(plans)} plan(s) in '{directory}'\n")
-
-    implemented = skipped = errors = 0
-    exit_code = 0
-
-    for plan in plans:
-        pf = PlanFile(plan)
-        state = pf.read_state()
-
-        if state.requires_human_review:
-            print(f"⛔  Skipping (requires human review): {plan}")
-            skipped += 1
-            continue
-
-        if state.implementation_status == Status.COMPLETE:
-            print(f"✅  Skipping (already complete): {plan}")
-            skipped += 1
-            continue
-
-        # Setup context for run()
-        # In batch context, tactical_loop defaults to 0 (no fix mode)
-        # We need to construct a reasonable context for the standalone run()
-        rel_path = str(plan).replace(".testing-plan.md", ".php")
-        rel_noext = str(plan).replace(".testing-plan.md", "")
-
-        ctx = PipelineContext(
-            runner=runner,
-            php_file=PROJECT_ROOT / rel_path,
-            rel_path=rel_path,
-            rel_noext=rel_noext,
-            plan=plan,
-            run_dir=plan.parent, # Assuming run_dir is the same as plan dir in batch mode
-            max_strategic_loops=1,
-            max_tactical_retries=3,
-            start_at=None,
-            force=False,
-            tactical_loop=0
+            log_message=f"Implementer: implementation status set to {new_status.value}",
+            implementation_status=new_status
         )
 
-        print(f"🔨  Implementing: {plan}")
-        try:
-            run(ctx)
+        print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
+
+        # Diff gate enforcement
+        if not enforce_tests_only_diff(context):
+            PlanFile(context.plan).record_action(
+                agent_slug="implementer",
+                log_message="Orchestrator: Non-test edits detected. Marked plan for human review.",
+                requires_human_review=True
+            )
+            print("⛔  Non-test edits detected. Marked plan for human review.")
+            raise NonTestEditsDetected("Non-test edits detected in module root")
             implemented += 1
         except (PipelineStop, NonTestEditsDetected) as e:
             print(f"    ⚠️  Implementation failed for {plan}: {e}")

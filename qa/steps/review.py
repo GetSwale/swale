@@ -29,43 +29,60 @@ from opencode_pipelines.core.blueprint import (
     PlanFile, ReviewStatus, HumanReviewRequired, PipelineStop, PipelineContext,
     validate_plan_detailed, snapshot_plan
 )
+from opencode_pipelines.core.step_base import BasePipelineStep
 
 
 SLUG = "review"
 
 
+class ReviewStep(BasePipelineStep):
+    """Review step that reviews testing plans."""
+
+    def __init__(self):
+        super().__init__(slug=SLUG, name="Review")
+
+    def should_run(self, context: PipelineContext) -> bool:
+        """Determine if this step should run in the current context."""
+        return True
+
+    def run(self, context: PipelineContext) -> None:
+        """Execute review logic (standalone)."""
+        print("──────────────────────────────────────")
+        print("    Step 2: Reviewing")
+        print("──────────────────────────────────────")
+        pf = PlanFile(context.plan)
+        state = pf.read_state()
+
+        # Check if human review is required
+        if state.requires_human_review and context.start_at != SLUG:
+            raise HumanReviewRequired(context.plan, "Plan requires human review")
+
+        # Check if plan is already reviewed unless force is set
+        if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not context.force and context.start_at != SLUG:
+            raise PipelineStop(context.plan, "Plan already reviewed, use --force to re-review")
+
+        ec = context.runner.run_oc("qa-reviewer", f"your file is: {context.plan}, plan is: {context.plan}")
+        if ec != 0:
+            raise PipelineStop("Reviewer failed")
+        is_valid, failures = validate_plan_detailed(context.plan)
+        if not is_valid:
+            raise PipelineStop(f"Plan validation failed: {failures}")
+        snapshot_plan(context.plan, context.run_dir, "reviewed")
+
+        # Programmatically update the Pipeline State after the reviewer finishes
+        PlanFile(context.plan).record_action(
+            agent_slug="reviewer",
+            log_message="Reviewer: review complete — plan marked REVIEW_COMPLETE",
+            plan_status=ReviewStatus.REVIEW_COMPLETE
+        )
+
+        print(f"    ✅  Orchestrator updated plan state for {context.plan.name}")
+
+
 def run(ctx: PipelineContext) -> None:
     """Execute review logic (standalone)."""
-    print("──────────────────────────────────────")
-    print("    Step 2: Reviewing")
-    print("──────────────────────────────────────")
-    pf = PlanFile(ctx.plan)
-    state = pf.read_state()
-
-    # Check if human review is required
-    if state.requires_human_review and ctx.start_at != SLUG:
-        raise HumanReviewRequired(ctx.plan, "Plan requires human review")
-
-    # Check if plan is already reviewed unless force is set
-    if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not ctx.force and ctx.start_at != SLUG:
-        raise PipelineStop(ctx.plan, "Plan already reviewed, use --force to re-review")
-
-    ec = ctx.runner.run_oc("qa-reviewer", f"your file is: {ctx.plan}, plan is: {ctx.plan}")
-    if ec != 0:
-        raise PipelineStop("Reviewer failed")
-    is_valid, failures = validate_plan_detailed(ctx.plan)
-    if not is_valid:
-        raise PipelineStop(f"Plan validation failed: {failures}")
-    snapshot_plan(ctx.plan, ctx.run_dir, "reviewed")
-
-    # Programmatically update the Pipeline State after the reviewer finishes
-    PlanFile(ctx.plan).record_action(
-        agent_slug="reviewer",
-        log_message="Reviewer: review complete — plan marked REVIEW_COMPLETE",
-        plan_status=ReviewStatus.REVIEW_COMPLETE
-    )
-
-    print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")
+    step = ReviewStep()
+    step.run(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -103,11 +120,13 @@ def main(runner: CommandRunner | None = None) -> None:
             max_strategic_loops=1,
             max_tactical_retries=3,
             start_at=None,
-            force=args.force
+            force=args.force,
+            data_root=PROJECT_ROOT
         )
 
         try:
-            run(ctx)
+            step = ReviewStep()
+            step.run(ctx)
             reviewed += 1
         except HumanReviewRequired:
             print(f"⛔  Skipping (requires human review): {ctx.plan}")

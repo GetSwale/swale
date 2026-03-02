@@ -17,97 +17,103 @@ import subprocess
 import sys
 from pathlib import Path
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-_env_root = os.environ.get("QA_PROJECT_ROOT")
-PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()
-OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
-
-
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.blueprint import (
     PipelineContext, PlanFile, Status, PipelineStop,
     validate_plan_detailed,
     snapshot_plan,
 )
+from opencode_pipelines.core.step_base import BasePipelineStep
 
 
 SLUG = "validate"
 
 
-def run(ctx: PipelineContext) -> None:
-    """Runs the validator agent on a single testing plan."""
-    print("──────────────────────────────────────")
-    print("    Step 5: Validating")
-    print("──────────────────────────────────────")
+class ValidateStep(BasePipelineStep):
+    """Validate step that validates implemented tests."""
 
-    test_ec = ctx.test_exit_code
-    if test_ec is None:
-        ec_file = ctx.run_dir / "tests.exitcode"
-        test_ec = int(ec_file.read_text().strip()) if ec_file.exists() else 1
+    def __init__(self):
+        super().__init__(slug=SLUG, name="Validate")
 
-    log = ctx.run_dir / "validate.log.md"
+    def should_run(self, context: PipelineContext) -> bool:
+        """Determine if this step should run in the current context."""
+        # Validate should run when plan is not complete
+        return True
 
-    # Parity fixes:
-    # 1. Pass test exit code: {ctx.test_exit_code} in the agent prompt
-    # 2. Pass test logs: {ctx.run_dir} in the agent prompt
-    # 3. Pass markdown file if it exists
-    markdown_path = ctx.run_dir / "evaluate.md"
-    if markdown_path.exists():
-        prompt = f"your plan is: {ctx.plan}, test exit code: {test_ec}, test logs: {ctx.run_dir}, evaluate.md: {markdown_path}"
-    else:
-        prompt = f"your plan is: {ctx.plan}, test exit code: {test_ec}, test logs: {ctx.run_dir}"
+    def run(self, context: PipelineContext) -> None:
+        """Runs the validator agent on a single testing plan."""
+        print("──────────────────────────────────────")
+        print("    Step 5: Validating")
+        print("──────────────────────────────────────")
 
-    # Translate all project root paths to /workspace for the agent
-    from opencode_pipelines.core.runner import translate_args
-    translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
+        test_ec = context.test_exit_code
+        if test_ec is None:
+            ec_file = context.run_dir / "tests.exitcode"
+            test_ec = int(ec_file.read_text().strip()) if ec_file.exists() else 1
 
-    # Disable TTY for agent runs within the pipeline to avoid \r artifacts
-    import os
-    env = os.environ.copy()
-    env["OPENCODE_NO_TTY"] = "true"
+        log = context.run_dir / "validate.log.md"
 
-    # We use run_captured with the direct command to bash oc-run.sh
-    # because CommandRunner.run_oc does not yet support log_file correctly
-    # with the Popen implementation in run_captured.
-    cmd = ["bash", str(ctx.runner.oc_run_path), "run", "--agent", "qa-validator", translated_prompt]
-    ec = ctx.runner.run_captured(cmd, log_file=log, env=env).returncode
+        # Parity fixes:
+        # 1. Pass test exit code: {context.test_exit_code} in the agent prompt
+        # 2. Pass test logs: {context.run_dir} in the agent prompt
+        # 3. Pass markdown file if it exists
+        markdown_path = context.run_dir / "evaluate.md"
+        if markdown_path.exists():
+            prompt = f"your plan is: {context.plan}, test exit code: {test_ec}, test logs: {context.run_dir}, evaluate.md: {markdown_path}"
+        else:
+            prompt = f"your plan is: {context.plan}, test exit code: {test_ec}, test logs: {context.run_dir}"
 
-    if ec != 0:
-        print(f"    ⚠️  Validator failed for {ctx.plan}")
-        raise PipelineStop(f"Validator failed with exit code {ec}")
+        # Translate all project root paths to /workspace for the agent
+        from opencode_pipelines.core.runner import translate_args
+        translated_prompt = translate_args([prompt], context.runner.project_root)[0]
 
-    # Post-agent programmatic update
-    # We update the state via the PlanFile class which is much more robust than apply_patch.
-    # The agent is still responsible for updating checkboxes via apply_patch (fine for individual lines),
-    # but the orchestrator takes over the critical Pipeline State block.
-    plan_content = ctx.plan.read_text(encoding="utf-8")
+        # Disable TTY for agent runs within the pipeline to avoid \r artifacts
+        import os
+        env = os.environ.copy()
+        env["OPENCODE_NO_TTY"] = "true"
 
-    # Determine new validation status based on checkboxes in the plan
-    has_failed = "- [f]" in plan_content
-    has_unimplemented = "- [ ]" in plan_content
+        # We use run_captured with the direct command to bash oc-run.sh
+        # because CommandRunner.run_oc does not yet support log_file correctly
+        # with the Popen implementation in run_captured.
+        cmd = ["bash", str(context.runner.oc_run_path), "run", "--agent", "qa-validator", translated_prompt]
+        ec = context.runner.run_captured(cmd, log_file=log, env=env).returncode
 
-    new_status = Status.ALL_PASSED
-    if has_failed:
-        new_status = Status.FAILURES_REMAIN
-    elif has_unimplemented:
-        new_status = Status.NOT_IMPLEMENTED_REMAIN
+        if ec != 0:
+            print(f"    ⚠️  Validator failed for {context.plan}")
+            raise PipelineStop(f"Validator failed with exit code {ec}")
 
-    PlanFile(ctx.plan).record_action(
-        agent_slug="validator",
-        log_message=f"Validator: validation status set to {new_status.value}",
-        validation_status=new_status
-    )
+        # Post-agent programmatic update
+        # We update the state via the PlanFile class which is much more robust than apply_patch.
+        # The agent is still responsible for updating checkboxes via apply_patch (fine for individual lines),
+        # but the orchestrator takes over the critical Pipeline State block.
+        plan_content = context.plan.read_text(encoding="utf-8")
 
-    print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
+        # Determine new validation status based on checkboxes in the plan
+        has_failed = "- [f]" in plan_content
+        has_unimplemented = "- [ ]" in plan_content
 
-    ok, reasons = validate_plan_detailed(ctx.plan)
-    if not ok:
-        print("    ⛔  Validator corrupted the plan file:")
-        for r in reasons:
-            print(f"        - {r}")
-        raise PipelineStop("Validator corrupted the plan file")
+        new_status = Status.ALL_PASSED
+        if has_failed:
+            new_status = Status.FAILURES_REMAIN
+        elif has_unimplemented:
+            new_status = Status.NOT_IMPLEMENTED_REMAIN
 
-    snapshot_plan(ctx.plan, ctx.run_dir, "validated")
+        PlanFile(context.plan).record_action(
+            agent_slug="validator",
+            log_message=f"Validator: validation status set to {new_status.value}",
+            validation_status=new_status
+        )
+
+        print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
+
+        ok, reasons = validate_plan_detailed(context.plan)
+        if not ok:
+            print("    ⛔  Validator corrupted the plan file:")
+            for r in reasons:
+                print(f"        - {r}")
+            raise PipelineStop("Validator corrupted the plan file")
+
+        snapshot_plan(context.plan, context.run_dir, "validated")
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -127,6 +133,14 @@ def main(runner: CommandRunner | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")
     args = parser.parse_args()
+
+    from opencode_pipelines.core.runner import CommandRunner
+    from opencode_pipelines.core.blueprint import PlanFile, Status
+    
+    SCRIPT_DIR = Path(__file__).resolve().parent
+    _env_root = os.environ.get("QA_PROJECT_ROOT")
+    PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()
+    OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
@@ -182,11 +196,14 @@ def main(runner: CommandRunner | None = None) -> None:
             max_strategic_loops=0,
             max_tactical_retries=0,
             start_at=None,
-            force=False
+            force=False,
+            data_root=Path(".")
         )
 
         try:
-            run(ctx)
+            # Instantiate and run the class
+            step = ValidateStep()
+            step.run(ctx)
             validated += 1
             state_after = pf.read_state()
             if state_after.validation_status != Status.ALL_PASSED:

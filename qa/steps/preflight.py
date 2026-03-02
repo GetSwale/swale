@@ -18,45 +18,57 @@ import sys
 from pathlib import Path
 from opencode_pipelines.core.blueprint import PipelineContext, PreflightFailed
 from opencode_pipelines.core.runner import CommandRunner
+from opencode_pipelines.core.step_base import BasePipelineStep
 
 
 SLUG = "preflight"
 
 
-def run(ctx: PipelineContext) -> None:
+class PreflightStep(BasePipelineStep):
+    """Preflight step that verifies prerequisites for the QA pipeline."""
 
-    # docker
-    if not shutil.which("docker"):
-        raise PreflightFailed("docker is not installed or not on PATH")
+    def __init__(self):
+        super().__init__(slug=SLUG, name="Preflight")
 
-    # ddev
-    if not shutil.which("ddev"):
-        raise PreflightFailed("ddev is not installed or not on PATH")
+    def should_run(self, context: PipelineContext) -> bool:
+        """Determine if this step should run in the current context."""
+        # Preflight should always run
+        return True
 
-    # ddev running?
-    # Use runner to execute ddev status
-    # If we are ALREADY inside a ddev container, ddev status might fail or be unavailable.
-    # We check for DDEV_PROJECT environment variable as a proxy for 'running inside ddev'.
-    if os.environ.get("IS_DDEV_PROJECT") == "true" or os.environ.get("DDEV_PROJECT"):
-        print(f"✅  Detected execution inside DDEV container.")
-        status = "running"
-    else:
-        result = ctx.runner.run_captured(
-            ["ddev", "status", "--json-output"]
-        )
-        try:
-            status = json.loads(result.stdout).get("raw", {}).get("status", "")
-        except (json.JSONDecodeError, AttributeError):
-            status = ""
+    def run(self, context: PipelineContext) -> None:
+        """Execute the preflight checks."""
+        # docker
+        if not shutil.which("docker"):
+            raise PreflightFailed("docker is not installed or not on PATH")
 
-    if status != "running":
-        raise PreflightFailed("ddev project is not running. Start it first (e.g. 'ddev start'), then rerun.")
+        # ddev
+        if not shutil.which("ddev"):
+            raise PreflightFailed("ddev is not installed or not on PATH")
 
-    # phpunit presence inside container
-    # Use runner to execute ddev exec
-    ec = ctx.runner.run_ddev(["exec", "test", "-x", "vendor/bin/phpunit"])
-    if ec != 0:
-        raise PreflightFailed("vendor/bin/phpunit not found or not executable inside ddev container")
+        # ddev running?
+        # Use runner to execute ddev status
+        # If we are ALREADY inside a ddev container, ddev status might fail or be unavailable.
+        # We check for DDEV_PROJECT environment variable as a proxy for 'running inside ddev'.
+        if os.environ.get("IS_DDEV_PROJECT") == "true" or os.environ.get("DDEV_PROJECT"):
+            print(f"✅  Detected execution inside DDEV container.")
+            status = "running"
+        else:
+            result = context.runner.run_captured(
+                ["ddev", "status", "--json-output"]
+            )
+            try:
+                status = json.loads(result.stdout).get("raw", {}).get("status", "")
+            except (json.JSONDecodeError, AttributeError):
+                status = ""
+
+        if status != "running":
+            raise PreflightFailed("ddev project is not running. Start it first (e.g. 'ddev start'), then rerun.")
+
+        # phpunit presence inside container
+        # Use runner to execute ddev exec
+        ec = context.runner.run_ddev(["exec", "test", "-x", "vendor/bin/phpunit"])
+        if ec != 0:
+            raise PreflightFailed("vendor/bin/phpunit not found or not executable inside ddev container")
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -82,8 +94,9 @@ def main(runner: CommandRunner | None = None) -> None:
     )
 
     try:
-        # Call run()
-        run(ctx)
+        # Instantiate and run the class
+        step = PreflightStep()
+        step.run(ctx)
     except PreflightFailed as e:
         print(f"Preflight failed: {e}", file=sys.stderr)
         sys.exit(1)

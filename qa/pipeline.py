@@ -9,6 +9,7 @@ from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
 from opencode_pipelines.core.orchestrator import PipelineOrchestrator
 from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate, evaluate
 from opencode_pipelines.qa.steps import report
+from opencode_pipelines.qa.steps.preflight import PreflightStep
 
 
 class QAPipeline(BasePipeline):
@@ -22,15 +23,15 @@ class QAPipeline(BasePipeline):
 
     def _initialize_default_steps(self):
         """Initialize default QA steps."""
-        # Register default QA steps with wrapper to satisfy interface requirements
-        self.register_step(self._wrap_step(preflight, "preflight"))
-        self.register_step(self._wrap_step(analyze, "analyze"))
-        self.register_step(self._wrap_step(plan, "plan"))
-        self.register_step(self._wrap_step(review, "review"))
-        self.register_step(self._wrap_step(implement, "implement"))
-        self.register_step(self._wrap_step(run_tests, "run_tests"))
-        self.register_step(self._wrap_step(validate, "validate"))
-        self.register_step(self._wrap_step(evaluate, "evaluate"))
+        # Register default QA steps as class instances
+        self.register_step(PreflightStep())
+        self.register_step(analyze.AnalyzeStep())
+        self.register_step(plan.PlanStep())
+        self.register_step(review.ReviewStep())
+        self.register_step(implement.ImplementStep())
+        self.register_step(run_tests.RunTestsStep())
+        self.register_step(validate.ValidateStep())
+        self.register_step(evaluate.EvaluateStep())
 
     def _wrap_step(self, module, slug):
         """Wrap a step module to satisfy the PipelineStepInterface."""

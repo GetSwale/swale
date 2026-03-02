@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from typing import Any
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args, PROJECT_ROOT
+from opencode_pipelines.core.step_base import BasePipelineStep
 
 # Resolve OC_RUN
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -73,16 +74,18 @@ SLUG = "plan"
 
 def run(ctx: PipelineContext) -> None:
     """Execute plan generation logic (standalone)."""
-    PlanStep().run(ctx)
+    step = PlanStep()
+    step.run(ctx)
 
 
-@dataclass
-class PlanStep:
-    id: int = 1
-    name: str = "Planning"
-    slug: str = "plan"
+class PlanStep(BasePipelineStep):
+    """Plan generation step that creates testing plans."""
 
-    def should_run(self, ctx: PipelineContext) -> bool:
+    def __init__(self):
+        super().__init__(slug=SLUG, name="Planning")
+
+    def should_run(self, context: PipelineContext) -> bool:
+        """Determine if this step should run in the current context."""
         return True
 
     def run(self, ctx: PipelineContext) -> None:

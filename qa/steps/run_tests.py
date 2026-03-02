@@ -39,67 +39,84 @@ if TYPE_CHECKING:
     from opencode_pipelines.core.runner import CommandRunner
 
 from opencode_pipelines.core.blueprint import PipelineContext
+from opencode_pipelines.core.step_base import BasePipelineStep
 
 SLUG = "run_tests"
 
 
+class RunTestsStep(BasePipelineStep):
+    """Run tests step that executes PHPUnit tests."""
+
+    def __init__(self):
+        super().__init__(slug=SLUG, name="Run Tests")
+
+    def should_run(self, context: PipelineContext) -> bool:
+        """Determine if this step should run in the current context."""
+        return True
+
+    def run(self, context: PipelineContext) -> int:
+        php_file = context.php_file
+        run_dir = context.run_dir
+        runner = context.runner
+
+        print("──────────────────────────────────────")
+        print("  ...Running tests")
+        print("──────────────────────────────────────")
+        module_root = _module_root_from_rel(str(php_file))
+        if not module_root:
+            print(f"Error: Could not infer module root from {php_file}")
+            return 1
+
+        # Ensure we use the full path for existence checks.
+        # runner.project_root might be a string or Path.
+        root_path = Path(runner.project_root)
+        unit_dir = root_path / module_root / "tests/src/Unit"
+        kernel_dir = root_path / module_root / "tests/src/Kernel"
+
+        run_dir.mkdir(parents=True, exist_ok=True)
+
+        total_ec = 0
+
+        if unit_dir.exists():
+            print(f"Running Unit tests in {unit_dir}...")
+            log_file = run_dir / "phpunit-unit.log"
+            # phpunit should run relative to project root in ddev
+            # unit_dir here is absolute (if in test) or relative to project root (if production)
+            # We should ensure it's relative to project root for the ddev command
+            rel_unit_dir = os.path.relpath(unit_dir, root_path)
+            ec = runner.run_ddev(["exec", "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", "--display-all-issues", rel_unit_dir], log_file=log_file)
+            if ec != 0:
+                total_ec = 1
+        else:
+            print(f"No Unit tests found at {unit_dir}")
+
+        if kernel_dir.exists():
+            print(f"Running Kernel tests in {kernel_dir}...")
+            log_file = run_dir / "phpunit-kernel.log"
+            rel_kernel_dir = os.path.relpath(kernel_dir, root_path)
+
+            # Build the command. Note that runner.run_ddev handles 'exec' and env propagation.
+            # We use 'env' command inside the container to set variables for phpunit.
+            cmd = [
+                "exec",
+                "env",
+                "SIMPLETEST_DB=mysql://db:db@db/db",
+                "SIMPLETEST_BASE_URL=http://web",
+                "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", "--display-all-issues", rel_kernel_dir
+            ]
+            ec = runner.run_ddev(cmd, log_file=log_file)
+            if ec != 0:
+                total_ec = 1
+
+        (run_dir / "tests.exitcode").write_text(str(total_ec))
+        context.test_exit_code = total_ec
+        return total_ec
+
+
 def run(ctx: PipelineContext) -> int:
-    php_file = ctx.php_file
-    run_dir = ctx.run_dir
-    runner = ctx.runner
-
-    print("──────────────────────────────────────")
-    print("  ...Running tests")
-    print("──────────────────────────────────────")
-    module_root = _module_root_from_rel(str(php_file))
-    if not module_root:
-        print(f"Error: Could not infer module root from {php_file}")
-        return 1
-
-    # Ensure we use the full path for existence checks.
-    # runner.project_root might be a string or Path.
-    root_path = Path(runner.project_root)
-    unit_dir = root_path / module_root / "tests/src/Unit"
-    kernel_dir = root_path / module_root / "tests/src/Kernel"
-
-    run_dir.mkdir(parents=True, exist_ok=True)
-
-    total_ec = 0
-
-    if unit_dir.exists():
-        print(f"Running Unit tests in {unit_dir}...")
-        log_file = run_dir / "phpunit-unit.log"
-        # phpunit should run relative to project root in ddev
-        # unit_dir here is absolute (if in test) or relative to project root (if production)
-        # We should ensure it's relative to project root for the ddev command
-        rel_unit_dir = os.path.relpath(unit_dir, root_path)
-        ec = runner.run_ddev(["exec", "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", "--display-all-issues", rel_unit_dir], log_file=log_file)
-        if ec != 0:
-            total_ec = 1
-    else:
-        print(f"No Unit tests found at {unit_dir}")
-
-    if kernel_dir.exists():
-        print(f"Running Kernel tests in {kernel_dir}...")
-        log_file = run_dir / "phpunit-kernel.log"
-        rel_kernel_dir = os.path.relpath(kernel_dir, root_path)
-
-        # Build the command. Note that runner.run_ddev handles 'exec' and env propagation.
-        # We use 'env' command inside the container to set variables for phpunit.
-        cmd = [
-            "exec",
-            "env",
-            "SIMPLETEST_DB=mysql://db:db@db/db",
-            "SIMPLETEST_BASE_URL=http://web",
-            "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", "--display-all-issues", rel_kernel_dir
-        ]
-        ec = runner.run_ddev(cmd, log_file=log_file)
-        if ec != 0:
-            total_ec = 1
-
-    (run_dir / "tests.exitcode").write_text(str(total_ec))
-    ctx.test_exit_code = total_ec
-    return total_ec
+    """Execute run tests logic (standalone)."""
+    step = RunTestsStep()
+    return step.run(ctx)
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
