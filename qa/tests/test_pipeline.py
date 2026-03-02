@@ -219,10 +219,13 @@ def test_qa_pipeline_tactical_loop_gating(tmp_path):
          patch.object(pipeline, '_strategic_sequence', side_effect=mock_strategic_sequence):
 
         # Total calls to plan_is_complete:
-        # line 151 (while): Loop 1 (F), Loop 2 (F), After (T)
-        # Inside while loop (line 155): Loop 1 (F), Loop 2 (F)
-        # Tactical loop condition: many times (we'll just use side_effect)
-        with patch("opencode_pipelines.qa.pipeline.plan_is_complete", side_effect=[False, False, False, False, False, False, True, True]):
+        # 1. run_pipeline while loop: Loop 1 (False)
+        # 2. _strategic_sequence Loop condition:
+        #    - Iteration 1 (False)
+        #    - Iteration 2 (True) -> exit tactical loop
+        # 3. run_pipeline after _strategic_iteration: Loop 1 (False)
+        # 4. run_pipeline while loop: Loop 2 (True) -> exit strategic loop
+        with patch("opencode_pipelines.qa.pipeline.plan_is_complete", side_effect=[False, False, True, False, True]):
              pipeline.run_pipeline(ctx)
 
     # Loop 1: skips implement, runs run_tests, evaluate, validate
