@@ -7,9 +7,7 @@ from opencode_pipelines.core.blueprint import BasePipeline, PipelineContext, Ste
 from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
 from opencode_pipelines.core.orchestrator import PipelineOrchestrator
-from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate, evaluate
-from opencode_pipelines.qa.steps import report
-from opencode_pipelines.qa.steps.preflight import PreflightStep
+from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate, evaluate, report
 
 
 class QAPipeline(BasePipeline):
@@ -24,7 +22,7 @@ class QAPipeline(BasePipeline):
     def _initialize_default_steps(self):
         """Initialize default QA steps."""
         # Register default QA steps as class instances
-        self.register_step(PreflightStep())
+        self.register_step(preflight.PreflightStep())
         self.register_step(analyze.AnalyzeStep())
         self.register_step(plan.PlanStep())
         self.register_step(review.ReviewStep())
