@@ -14,8 +14,10 @@ class PipelineState:
     requires_human_review: bool = False
     activity: str = ''
 
+# Note: PipelineStepInterface is now superseded by BaseStep in blueprint.py
+# This protocol is kept for backward compatibility with external code
 class PipelineStepInterface(Protocol):
-    """Interface for pipeline steps that can be registered and executed."""
+    """Legacy interface for pipeline steps (deprecated, use BaseStep instead)."""
     
     @property
     def slug(self) -> str:

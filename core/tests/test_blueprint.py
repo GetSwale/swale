@@ -132,8 +132,8 @@ def test_pipeline_context_composition(tmp_dir):
 
     # Test StepSequence
     seq = StepSequence().add("test1", "Step 1", step_fn).add("test2", "Step 2", step_fn)
-    new_ctx = seq.run(ctx)
-    assert new_ctx.total_loops == 2
+    result = seq.run(ctx)
+    assert result.ctx.total_loops == 2
 
 def test_step_sequence(tmp_dir):
     ctx = PipelineContext(
@@ -158,14 +158,14 @@ def test_step_sequence(tmp_dir):
            .add("s1", "Step 1", step1)
            .add("s2", "Step 2", step2))
 
-    new_ctx = seq.run(ctx)
-    assert new_ctx.total_loops == 11
+    result = seq.run(ctx)
+    assert result.ctx.total_loops == 11
 
     # Test semantic gating (start at s2)
     seq2 = StepSequence(start_at="s2")
     seq2.add("s1", "Step 1", step1).add("s2", "Step 2", step2)
-    new_ctx2 = seq2.run(ctx)
-    assert new_ctx2.total_loops == 10
+    result2 = seq2.run(ctx)
+    assert result2.ctx.total_loops == 10
 
     # Test numeric gating - start_at=1 should mean skip first step (index 0)
     # However, blueprint.py gate function uses step_slugs.index(step_slug) >= step_slugs.index(start_at)
@@ -178,8 +178,8 @@ def test_step_sequence(tmp_dir):
     # For now, I'll update the test to use a slug that exists.
     seq3 = StepSequence(start_at="s2")
     seq3.add("s1", "Step 1", step1).add("s2", "Step 2", step2)
-    new_ctx3 = seq3.run(ctx)
-    assert new_ctx3.total_loops == 10
+    result3 = seq3.run(ctx)
+    assert result3.ctx.total_loops == 10
 
 def test_gate():
     slugs = ["preflight", "plan", "review", "tactical"]
@@ -249,9 +249,9 @@ def test_step_sequence_tactical_mapping(tmp_dir):
            .add("review", "Review", step_fn)
            .add("tactical", "Tactical", step_fn, child_slugs=["implement", "run_tests"]))
 
-    new_ctx = seq.run(ctx)
+    result = seq.run(ctx)
     # Should only run 'tactical' (1 loop) because 'implement' is a child slug of 'tactical'
-    assert new_ctx.total_loops == 1
+    assert result.ctx.total_loops == 1
 
 def test_step_sequence_numeric_gating(tmp_dir):
     ctx = PipelineContext(
@@ -275,9 +275,9 @@ def test_step_sequence_numeric_gating(tmp_dir):
            .add("s1", "Step 1", step1)
            .add("s2", "Step 2", step2))
 
-    new_ctx = seq.run(ctx)
+    result = seq.run(ctx)
     # If start_at is 1, s1 (index 0) should be skipped, s2 (index 1) should run.
-    assert new_ctx.total_loops == 10
+    assert result.ctx.total_loops == 10
 
 def test_append_activity(plan_file):
     plan_file.append_activity("Test message")

@@ -127,17 +127,16 @@ class QAPipeline(BasePipeline):
     def _tactical_iteration(self, ctx: PipelineContext) -> PipelineContext:
         """Execute one tactical iteration (implement -> run_tests -> validate)."""
         ctx = self._update_tactical_state(ctx)
-        ctx = self._tactical_sequence(ctx).run(ctx)
-        return ctx
+        result = self._tactical_sequence(ctx).run(ctx)
+        return result.ctx
 
     def _strategic_iteration(self, ctx: PipelineContext) -> PipelineContext:
         """Execute one strategic iteration (analyze -> plan -> review -> tactical loop)."""
         ctx = self._update_strategic_state(ctx)
 
         # Use the full strategic sequence
-        ctx = self._strategic_sequence(ctx).run(ctx)
-
-        return ctx
+        result = self._strategic_sequence(ctx).run(ctx)
+        return result.ctx
 
     def run_pipeline(self, context: PipelineContext) -> None:
         """Run the QA pipeline with nested loop structure."""
@@ -148,7 +147,8 @@ class QAPipeline(BasePipeline):
         preflight_step = self.registry.get_step("preflight")
         preflight_seq = StepSequence(start_at=context.start_at)
         preflight_seq = preflight_seq.add("preflight", "Preflight", lambda ctx: (preflight_step.run(ctx), ctx)[1])
-        context = preflight_seq.run(context)
+        result = preflight_seq.run(context)
+        context = result.ctx
 
         # Then run the main pipeline loop with nested structure
         # The loop continues until plan is complete

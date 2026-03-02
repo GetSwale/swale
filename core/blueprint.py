@@ -1,6 +1,7 @@
 # This file acts as the Core Domain Model and Utility Library for the pipeline's planning and state management. It defines the "source of truth" for how a pipeline progresses and how plan files should be handled.
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, replace, field
+from abc import ABC, abstractmethod
 from enum import Enum
 from pathlib import Path
 import shutil
@@ -71,7 +72,7 @@ class PipelineContext:
     data_root: Optional[Path] = None
 
     analysis_file: Optional[Path] = None
-    ignored_paths: list[str] = None
+    ignored_paths: Optional[list[str]] = None
     
     # Optional log file overrides for testing/debugging
     unit_log_override: Optional[Path] = None
@@ -88,19 +89,67 @@ class PipelineContext:
 
 
 class StepResult:
+    """Wrapper for step execution results containing the updated context."""
+    
+    __slots__ = ('ctx',)
+    
     def __init__(self, ctx: PipelineContext):
-        self.ctx = ctx
+        self.ctx: PipelineContext = ctx
 
 
-class Step(Protocol):
+class BaseStep(ABC):
+    """Abstract base class for all pipeline step types.
+    
+    This formalizes what a 'step' is in the pipeline system, providing a unified
+    inheritance hierarchy that replaces the current mix of protocols and inline wrappers.
+    """
+    
+    __slots__ = ('name', 'slug')
+    
     name: str
     slug: str
-
-    def should_run(self, ctx: 'PipelineContext') -> bool: ...
-
-    def run(self, ctx: 'PipelineContext') -> 'StepResult': ...
-
-    def contains_slug(self, slug: str) -> bool: ...
+    
+    def __init__(self, name: str, slug: str):
+        self.name = name
+        self.slug = slug
+    
+    @abstractmethod
+    def run(self, ctx: PipelineContext) -> StepResult:
+        """Execute the step logic and return a StepResult containing the updated context.
+        
+        Args:
+            ctx: The current pipeline context
+            
+        Returns:
+            StepResult: Wrapper containing the updated context after execution
+        """
+        pass
+    
+    @abstractmethod
+    def contains_slug(self, slug: str) -> bool:
+        """Recursively check if this step or any nested steps contain the given slug.
+        
+        Args:
+            slug: The slug to search for
+            
+        Returns:
+            True if the slug is found in this step or any nested steps
+        """
+        pass
+    
+    def should_run(self, ctx: PipelineContext) -> bool:
+        """Determine if this step should run in the current context.
+        
+        This is an optional override for step-level gating logic. Defaults to True.
+        Override in subclasses to add custom conditions.
+        
+        Args:
+            ctx: The current pipeline context
+            
+        Returns:
+            True if the step should execute, False otherwise
+        """
+        return True
 
 
 def gate(start_at: Optional[str], step_slug: str, step_slugs: list[str]) -> bool:
@@ -124,86 +173,129 @@ def gate(start_at: Optional[str], step_slug: str, step_slugs: list[str]) -> bool
     return step_slugs.index(step_slug) >= step_slugs.index(start_at)
 
 
-class SimpleStep:
+@dataclass(frozen=False)
+class SimpleStep(BaseStep):
+    """A leaf node that wraps a single callable function.
+    
+    This is the simplest form of step - a single action with no children.
+    """
+    
+    fn: Callable[[PipelineContext], PipelineContext]
+    child_slugs: list[str] = field(default_factory=list)
+    
     def __init__(self, name: str, slug: str, fn: Callable[[PipelineContext], PipelineContext], child_slugs: Optional[list[str]] = None):
-        self.name = name
-        self.slug = slug
+        super().__init__(name=name, slug=slug)
         self.fn = fn
         self.child_slugs = child_slugs or []
-
+    
     def run(self, ctx: PipelineContext) -> StepResult:
-        return StepResult(self.fn(ctx))
-
+        """Execute the wrapped function and return result.
+        
+        DEPRECATED: This method will be removed in a future refactor when all
+        callers are migrated to use PipelineExecutor.execute().
+        Keep for backward compatibility with __main__ test runners.
+        """
+        new_ctx = self.fn(ctx)
+        return StepResult(new_ctx)
+    
     def contains_slug(self, slug: str) -> bool:
+        """Check if this step or its child slugs match."""
         return self.slug == slug or slug in self.child_slugs
+    
+    def should_run(self, ctx: PipelineContext) -> bool:
+        """Override for custom gating logic at the simple step level.
+        
+        Can be overridden by subclasses to add step-specific conditions.
+        Defaults to True.
+        """
+        return True
 
 
-class StepSequence:
-    def __init__(self, start_at: str | None = None):
-        self.steps: list[SimpleStep | 'StepSequence'] = []
+class CompositeStep(BaseStep):
+    """Abstract base class for steps that contain other steps.
+    
+    Implements the composite pattern, allowing sequences and loops to be
+    treated uniformly with simple steps.
+    """
+    
+    def __init__(self, name: str = "CompositeStep", slug: str = "composite"):
+        super().__init__(name=name, slug=slug)
+        self.steps: list[BaseStep] = []
+    
+    # Note: Concrete implementations define their own add() signatures
+    # This is intentionally left unimplemented as an abstract marker
+    
+    def contains_slug(self, slug: str) -> bool:
+        """Recursively check all child steps for the slug."""
+        return any(step.contains_slug(slug) for step in self.steps)
+
+
+# Backward compatibility wrapper classes for StepSequence.add() method
+class _SequenceStepWrapper(BaseStep):
+    """Wrapper for nested sequences (backward compatible with old API)."""
+    
+    def __init__(self, name: str, slug: str, seq: 'StepSequence', child_slugs: Optional[list[str]] = None):
+        super().__init__(name=name, slug=slug)
+        self.seq = seq
+        self.child_slugs = child_slugs or []
+    
+    def run(self, ctx: PipelineContext) -> StepResult:
+        """Execute the wrapped sequence."""
+        return self.seq.run(ctx)
+    
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this wrapper's slug or child slugs match, or search in nested sequence."""
+        if self.slug == slug or slug in self.child_slugs:
+            return True
+        return self.seq.contains_slug(slug)
+
+
+def _create_sequence_wrapper(name: str, slug: str, seq: 'StepSequence', child_slugs: Optional[list[str]] = None) -> BaseStep:
+    """Create a wrapped sequence for backward compatibility."""
+    return _SequenceStepWrapper(name=name, slug=slug, seq=seq, child_slugs=child_slugs)
+
+
+class StepSequence(CompositeStep):
+    """A sequence of steps to be run in order. Pure data container (no execution logic)."""
+    
+    def __init__(self, start_at: Optional[str | int] = None):
+        super().__init__(name="StepSequence", slug="sequence")
         self.start_at = start_at
-        self.slug = "sequence"
-
+        self.steps: list[BaseStep] = []
+    
+    # Backward compatibility: old add() signature for existing code
     def add(self, slug: str, name: str, fn: Union[Callable[[PipelineContext], PipelineContext], 'StepSequence'], child_slugs: Optional[list[str]] = None) -> 'StepSequence':
+        """Add a step to the sequence (backward compatible with old API).
+        
+        Args:
+            slug: The slug identifier for this step
+            name: Human-readable name
+            fn: Either a callable or nested StepSequence
+            child_slugs: Optional list of child slugs for gating
+            
+        Returns:
+            self for method chaining
+        """
         if isinstance(fn, StepSequence):
-            class SequenceStepWrapper:
-                def __init__(self, name: str, slug: str, seq: 'StepSequence', child_slugs: Optional[list[str]] = None):
-                    self.name = name
-                    self.slug = slug
-                    self.seq = seq
-                    self.child_slugs = child_slugs or []
-
-                def run(self, ctx: PipelineContext) -> StepResult:
-                    return StepResult(self.seq.run(ctx))
-
-                def contains_slug(self, slug: str) -> bool:
-                    if self.slug == slug or slug in self.child_slugs:
-                        return True
-                    return self.seq.contains_slug(slug)
-
-            self.steps.append(SequenceStepWrapper(name, slug, fn, child_slugs))
+            # Wrap nested sequence with metadata
+            wrapped = _create_sequence_wrapper(name, slug, fn, child_slugs)
+            self.steps.append(wrapped)
         else:
-            self.steps.append(SimpleStep(name=name, slug=slug, fn=fn, child_slugs=child_slugs))
-
+            step = SimpleStep(name=name, slug=slug, fn=fn, child_slugs=child_slugs or [])
+            self.steps.append(step)
+        
         return self
-
-    def add_loop(self, slug: str, name: str, fn: Union[Callable[[PipelineContext], PipelineContext], 'StepSequence'], condition: Callable[[PipelineContext], bool], max_retries_attr: str, child_slugs: Optional[list[str]] = None) -> 'StepSequence':
-        """Adds a looping step that repeats as long as condition is true and retries < max_retries."""
-        class LoopStepWrapper:
-            def __init__(self, name: str, slug: str, fn: Union[Callable[[PipelineContext], PipelineContext], 'StepSequence'], condition: Callable[[PipelineContext], bool], max_retries_attr: str, child_slugs: Optional[list[str]] = None):
-                self.name = name
-                self.slug = slug
-                self.fn = fn
-                self.condition = condition
-                self.max_retries_attr = max_retries_attr
-                self.child_slugs = child_slugs or []
-
-            def run(self, ctx: PipelineContext) -> StepResult:
-                max_retries = getattr(ctx, self.max_retries_attr, 0)
-                # If we are starting AT this loop slug, or INSIDE it, we should run the loop.
-                # However, if start_at is cleared inside the loop, the next iteration will run normally.
-
-                while self.condition(ctx):
-                    current_retry = getattr(ctx, "tactical_loop", 0)
-                    if current_retry >= max_retries:
-                        print(f"    ⚠️  Max retries ({max_retries}) reached for '{self.name}'.")
-                        break
-
-                    if isinstance(self.fn, StepSequence):
-                        ctx = self.fn.run(ctx)
-                    else:
-                        ctx = self.fn(ctx)
-
-                return StepResult(ctx)
-
-            def contains_slug(self, slug: str) -> bool:
-                if self.slug == slug or slug in self.child_slugs:
-                    return True
-                if isinstance(self.fn, StepSequence):
-                    return self.fn.contains_slug(slug)
-                return False
-
-        self.steps.append(LoopStepWrapper(name, slug, fn, condition, max_retries_attr, child_slugs))
+    
+    # New clean API for programmatic construction
+    def add_step(self, name: str, slug: str, fn: Callable[[PipelineContext], PipelineContext]) -> 'StepSequence':
+        """Convenience method to add a SimpleStep."""
+        step = SimpleStep(name=name, slug=slug, fn=fn)
+        self.steps.append(step)
+        return self
+    
+    def add_sequence(self, sequence: 'StepSequence') -> 'StepSequence':
+        """Convenience method to nest another sequence."""
+        self.steps.append(sequence)
         return self
 
     def contains_slug(self, slug: str) -> bool:
@@ -212,7 +304,13 @@ class StepSequence:
                  return True
         return False
 
-    def run(self, ctx: PipelineContext) -> PipelineContext:
+    def run(self, ctx: PipelineContext) -> StepResult:
+        """Execute the sequence of steps with gating logic.
+        
+        DEPRECATED: This method will be removed in a future refactor when all
+        callers are migrated to use PipelineExecutor.execute().
+        Keep for backward compatibility with __main__ test runners.
+        """
         effective_start_at = self.start_at
         if effective_start_at is None and ctx.start_at is not None:
              effective_start_at = ctx.start_at
@@ -221,42 +319,36 @@ class StepSequence:
 
         # Special case: if effective_start_at is an index
         if isinstance(effective_start_at, int):
-             for i, step in enumerate(self.steps):
-                 if i >= effective_start_at:
-                     ctx = step.run(ctx).ctx
-             return ctx
+            for i, step in enumerate(self.steps):
+                if i >= effective_start_at:
+                    result = step.run(ctx)
+                    ctx = result.ctx
+            return StepResult(ctx)
 
         for step in self.steps:
+            # Skip steps until we reach start_at
             if not has_started:
-                if step.slug == effective_start_at:
+                if effective_start_at is not None and step.slug == effective_start_at:
                     has_started = True
-                elif step.contains_slug(effective_start_at):
+                elif effective_start_at is not None and step.contains_slug(effective_start_at):
                     # It's inside this step (which is probably a nested sequence or loop)
-                    ctx = step.run(ctx).ctx
+                    result = step.run(ctx)
+                    ctx = result.ctx
                     has_started = True
-                    # If start_at was for something INSIDE this step,
-                    # it was cleared inside step.run.
-                    # We MUST check if it was cleared before deciding what to do next.
-                    if ctx.start_at is None:
-                        # It was handled and cleared. We should continue with the REST of the steps in THIS sequence.
-                        continue
-                    else:
-                        # It was NOT cleared, which is strange if contains_slug was True.
-                        # But we'll follow the same logic.
-                        continue
+                    continue
                 else:
                     # Skip this step
                     continue
 
             # If we reach here, we are either at or after the start_at step
-            ctx = step.run(ctx).ctx
+            result = step.run(ctx)
+            ctx = result.ctx
             # If we're at the exact start_at step, clear it from context so it doesn't
             # trigger again in subsequent sequences (like in a loop).
-            if ctx.start_at is not None and ctx.start_at == effective_start_at:
-                from dataclasses import replace
+            if ctx.start_at is not None and effective_start_at is not None and ctx.start_at == effective_start_at:
                 ctx = replace(ctx, start_at=None)
 
-        return ctx
+        return StepResult(ctx)
 
 
 class PlanFile:
