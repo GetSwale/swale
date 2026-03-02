@@ -137,6 +137,10 @@ def run_pipeline(
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = data_root / "runs" / rel_noext / ts
 
+    # Optional: override log files for testing/debugging
+    unit_log_override = os.environ.get("QA_UNIT_LOG_OVERRIDE")
+    kernel_log_override = os.environ.get("QA_KERNEL_LOG_OVERRIDE")
+
     plan.parent.mkdir(parents=True, exist_ok=True)
     run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -155,6 +159,12 @@ def run_pipeline(
         data_root=data_root,
         ignored_paths=[".opencode/data/qa/"],
     )
+
+    # Store log overrides in context if provided
+    if unit_log_override:
+        ctx = replace(ctx, unit_log_override=Path(unit_log_override))
+    if kernel_log_override:
+        ctx = replace(ctx, kernel_log_override=Path(kernel_log_override))
 
     print("════════════════════════════════════════")
     print("  QA Pipeline")

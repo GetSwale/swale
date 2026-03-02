@@ -15,6 +15,7 @@ LIBRARY UPGRADE NOTE: Replace with pytest once available:
   pytest tests/ -v --cov=src/opencode_pipelines
 """
 
+import json as json_module
 import os
 import sys
 import subprocess
@@ -78,33 +79,117 @@ class RunTestsStep(BasePipelineStep):
         if unit_dir.exists():
             print(f"Running Unit tests in {unit_dir}...")
             log_file = run_dir / "phpunit-unit.log"
-            # phpunit should run relative to project root in ddev
-            # unit_dir here is absolute (if in test) or relative to project root (if production)
-            # We should ensure it's relative to project root for the ddev command
+            json_file = run_dir / "phpunit-results.json"
             rel_unit_dir = os.path.relpath(unit_dir, root_path)
-            ec = runner.run_ddev(["exec", "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", "--display-all-issues", rel_unit_dir], log_file=log_file)
+            
+            # Run PHPUnit and capture JSON from stdout (extension writes to both file and stdout)
+            result = runner.run_ddev(
+                ["exec", "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_unit_dir],
+                log_file=log_file
+            )
+            ec = result
+            # Re-run to capture output since run_ddev with log_file returns exit code only
+            captured = runner.run_captured(
+                ["exec", "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_unit_dir]
+            )
+            stdout = captured.stdout
+            
+            # Write text log
+            with open(log_file, 'w', encoding='utf-8') as f:
+                f.write(stdout)
+            
             if ec != 0:
                 total_ec = 1
+            
+            # Extract JSON from stdout (extension outputs JSON at the end)
+            try:
+                # Find JSON output in stdout - extension writes it as a separate block
+                json_match = None
+                for line in reversed(stdout.split('\n')):
+                    if line.strip().startswith('{'):
+                        try:
+                            json_data = json_module.loads(line)
+                            if 'counts' in json_data or 'summary' in json_data:
+                                json_match = json_data
+                                break
+                        except (json_module.JSONDecodeError, ValueError):
+                            continue
+                
+                if json_match:
+                    json_file.write_text(json_module.dumps(json_match, indent=2))
+                    print(f"  ✓ JSON results written to {json_file}")
+                else:
+                    # Fallback: try reading from config file output (relative to module root)
+                    fallback_json_path = unit_dir / "phpunit-results.json"
+                    if fallback_json_path.exists():
+                        json_data = json_module.loads(fallback_json_path.read_text())
+                        json_file.write_text(json_module.dumps(json_data, indent=2))
+                        print(f"  ✓ JSON results written to {json_file}")
+                    else:
+                        json_file.write_text('{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[]}')
+            except Exception as e:
+                print(f"Warning: Could not parse PHPUnit JSON output: {e}")
+                json_file.write_text('{"error":"Could not parse test results"}')
         else:
             print(f"No Unit tests found at {unit_dir}")
 
         if kernel_dir.exists():
             print(f"Running Kernel tests in {kernel_dir}...")
             log_file = run_dir / "phpunit-kernel.log"
+            # Use separate JSON file for kernel tests to avoid overwriting unit test results
+            json_file = run_dir / "phpunit-kernel-results.json"
             rel_kernel_dir = os.path.relpath(kernel_dir, root_path)
 
-            # Build the command. Note that runner.run_ddev handles 'exec' and env propagation.
-            # We use 'env' command inside the container to set variables for phpunit.
+            # Build the command. Use run_captured to get output and run_ddev for logging.
             cmd = [
                 "exec",
                 "env",
                 "SIMPLETEST_DB=mysql://db:db@db/db",
                 "SIMPLETEST_BASE_URL=http://web",
-                "vendor/bin/phpunit", "-c", "web/core/phpunit.xml.dist", "--display-all-issues", rel_kernel_dir
+                "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_kernel_dir
             ]
+            
+            # Run with logging
             ec = runner.run_ddev(cmd, log_file=log_file)
+            # Capture output for JSON parsing
+            captured = runner.run_captured(cmd)
+            stdout = captured.stdout
+            
+            # Write text log
+            with open(log_file, 'w', encoding='utf-8') as f:
+                f.write(stdout)
+            
             if ec != 0:
                 total_ec = 1
+            
+            # Extract JSON from stdout (extension writes to both file and stdout)
+            try:
+                json_match = None
+                for line in reversed(stdout.split('\n')):
+                    if line.strip().startswith('{'):
+                        try:
+                            json_data = json_module.loads(line)
+                            if 'counts' in json_data or 'summary' in json_data:
+                                json_match = json_data
+                                break
+                        except (json_module.JSONDecodeError, ValueError):
+                            continue
+                
+                if json_match:
+                    json_file.write_text(json_module.dumps(json_match, indent=2))
+                    print(f"  ✓ Kernel JSON results written to {json_file}")
+                else:
+                    # Fallback: try reading from config file output (relative to kernel dir)
+                    fallback_json_path = kernel_dir / "phpunit-results.json"
+                    if fallback_json_path.exists():
+                        json_data = json_module.loads(fallback_json_path.read_text())
+                        json_file.write_text(json_module.dumps(json_data, indent=2))
+                        print(f"  ✓ Kernel JSON results written to {json_file}")
+                    else:
+                        json_file.write_text('{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[]}')
+            except Exception as e:
+                print(f"Warning: Could not parse PHPUnit JSON output: {e}")
+                json_file.write_text('{"error":"Could not parse test results"}')
 
         (run_dir / "tests.exitcode").write_text(str(total_ec))
         context.test_exit_code = total_ec

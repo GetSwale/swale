@@ -72,6 +72,10 @@ class PipelineContext:
 
     analysis_file: Optional[Path] = None
     ignored_paths: list[str] = None
+    
+    # Optional log file overrides for testing/debugging
+    unit_log_override: Optional[Path] = None
+    kernel_log_override: Optional[Path] = None
 
     def __post_init__(self):
         if self.ignored_paths is None:

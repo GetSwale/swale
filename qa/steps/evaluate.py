@@ -1,30 +1,25 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import re
 import json
 import sys
 from dataclasses import dataclass, asdict
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, Tuple, List, Any
+from typing import Optional, List, Any
 
 from opencode_pipelines.core.blueprint import PipelineContext
 from opencode_pipelines.core.step_base import BasePipelineStep
 
 __all__ = [
     "TestResult",
-    "extract_summary_info",
-    "parse_failure_entry",
-    "parse_log",
+    "parse_json_result",
     "parse_unit_log",
     "parse_kernel_log",
     "extract_module_from_test_name",
     "extract_filename_from_test_name",
     "serialize_results",
-    "_module_root_from_php",
 ]
-
 
 
 @dataclass
@@ -42,129 +37,133 @@ class TestResult:
     status: str
 
 
-def extract_summary_info(log_text: str) -> Tuple[int, int, int]:
-    """Extract test count, assertion count, and error count from PHPUnit log."""
-    summary_pattern = r"Tests:\s*(\d+).*?Assertions:\s*(\d+).*?(?:Errors:|Failures:)\s*(\d+)"
-
-    match = re.search(summary_pattern, log_text, re.IGNORECASE | re.DOTALL)
-    if match:
-        try:
-            tests = int(match.group(1))
-            assertions = int(match.group(2))
-            errors = int(match.group(3))
-            return tests, assertions, errors
-        except (ValueError, IndexError):
-            raise ValueError(f"Failed to parse summary from log")
-
-    raise ValueError("Unable to find PHPUnit summary section in log")
-
-
-def parse_failure_entry(log_text: str, test_idx: int, test_name: str) -> Optional[TestResult]:
-    """Parse a single test failure or error entry from PHPUnit log."""
-    lines = log_text.splitlines()
-    result = None
-
-    for i, line in enumerate(lines):
-        if line.startswith(f"{test_idx})") and test_name in line:
-            match = re.search(r"^\d+\)\s+([^\s:]+::test\w+)", line)
-            if not match or match.group(1) != test_name:
-                continue
-
-            module = extract_module_from_test_name(test_name)
-            file_path = extract_filename_from_test_name(test_name)
-
-            result = TestResult(
-                name=test_name,
-                state="ERROR",
-                category="Unit",
-                file_path=file_path,
-                module=module,
-                assertion_count=0,
-                message=None,
-                line=None,
-                details=None,
-                status="OK"
-            )
-
-            # Extract error message (usually the line before the stack trace)
-            if i + 1 < len(lines):
-                error_line = lines[i + 1].strip()
-                if error_line and not error_line.startswith("at ") and not error_line.startswith("at ("):
-                    result.message = error_line
-
-            # Extract line number from next lines
-            for j in range(i + 2, min(i + 10, len(lines))):
-                if lines[j].startswith("/var/www/html"):
-                    try:
-                        line_match = re.search(r"line\s+(\d+)", lines[j])
-                        if line_match:
-                            result.line = int(line_match.group(1))
-                            break
-                    except (ValueError, IndexError):
-                        continue
-
-            # Extract stack trace details
-            details_lines = []
-            for j in range(i + 1, min(i + 20, len(lines))):
-                trace_line = lines[j].strip()
-                if trace_line.startswith("at "):
-                    details_lines.append(trace_line)
-                elif details_lines:
-                    details_lines.append(trace_line)
-            result.details = "\n".join(details_lines) if details_lines else None
-
-            break
-
-    return result
-
-
-def parse_log(log_path: Path, category: str = "Unit") -> Tuple[int, int, int, List[TestResult]]:
-    """Parse PHPUnit log and return summary info and results.
-
+def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int, int, List[TestResult]]:
+    """Parse PHPUnit JSON result data into our TestResult format.
+    
+    Supports the dywm JsonResultPrinterExtension format (counts + separate status arrays)
+    and legacy formats with 'line' key or 'test_class'/'test_method'.
+    
     Args:
-        log_path: Path to the log file
+        json_data: Parsed JSON from phpunit-json-result-printer or custom extension
         category: Test category ("Unit" or "Kernel")
-
+    
     Returns:
-        Tuple of (tests, assertions, errors, results)
+        Tuple of (tests, assertions, total_failures, results)
     """
+    # Support legacy summary format
+    if "summary" in json_data:
+        counts = json_data.get("summary", {})
+    else:
+        counts = json_data.get("counts", {})
+    
+    tests = counts.get("tests", 0)
+    assertions = counts.get("assertions", 0)
+    total_failures = (
+        counts.get("failed", 0) + 
+        counts.get("errored", 0) +
+        counts.get("skipped", 0) +
+        counts.get("incomplete", 0) +
+        counts.get("risky", 0)
+    )
+    
+    # Collect all tests from separate status arrays (new format) or legacy 'tests' array
+    all_tests = []
+    for status_key in ["failed", "errors", "skipped", "incomplete", "risky"]:
+        all_tests.extend(json_data.get(status_key, []))
+    
+    # Also check legacy 'tests' key
+    if "tests" in json_data:
+        all_tests.extend(json_data["tests"])
+    
+    results = []
+    
+    for test in all_tests:
+        class_name = test.get("class_name") or test.get("test_class", "")
+        method_name = test.get("method_name") or test.get("test_method", "")
+        
+        # Build full test name (matching Drupal's format)
+        if "::" in class_name:
+            class_part = class_name.split("::")[0]
+        else:
+            class_part = class_name
+        
+        full_name = f"{class_part}::{method_name}" if method_name else class_name
+        
+        # Extract line number (supports both 'line_number' and legacy 'line')
+        line = None
+        line_value = test.get("line_number") or test.get("line")
+        if line_value is not None:
+            try:
+                line = int(line_value)
+            except (ValueError, TypeError):
+                pass
+        
+        # Determine state based on which array the test came from
+        state = "ERROR"  # Default for failed/errors
+        if any(test in json_data.get("skipped", []) for _ in [1]):
+            state = "SKIPPED"
+        elif any(test in json_data.get("incomplete", []) for _ in [1]):
+            state = "INCOMPLETE"
+        elif any(test in json_data.get("risky", []) for _ in [1]):
+            state = "RISKY"
+        
+        # Build message from test data (supports multiple field names)
+        message = ""
+        if "failure_reason" in test and test["failure_reason"]:
+            message = test["failure_reason"]
+        elif "message" in test and test["message"]:
+            message = test["message"]
+        
+        # Handle comparison failures if present (supports both key formats)
+        comparison_failures = test.get("comparison_failures", []) or []
+        for cf in comparison_failures:
+            expected = cf.get("expected_value") or cf.get("expected", "")
+            actual = cf.get("actual_value") or cf.get("actual", "")
+            diff = cf.get("diff", "")
+            message += f"\nExpected: {expected}\nActual: {actual}\nDiff:\n{diff}"
+        
+        # Build details from exception info
+        details_lines = []
+        if "exception_class" in test:
+            details_lines.append(f"{test['exception_class']}: {message}")
+        
+        results.append(TestResult(
+            name=full_name,
+            state=state,
+            category=category,
+            file_path=None,  # Will be filled by extract_filename_from_test_name
+            module=extract_module_from_test_name(full_name),
+            assertion_count=0,
+            message=message if message else None,
+            line=line,
+            details="\n".join(details_lines) if details_lines else None,
+            status="FAILED" if state in ("ERROR", "SKIPPED", "INCOMPLETE") else "OK"
+        ))
+    
+    return tests, assertions, total_failures, results
+
+
+def parse_unit_log(log_path: Path) -> tuple[int, int, int, List[TestResult]]:
+    """Parse phpunit-results.json for unit tests."""
     try:
-        log_text = log_path.read_text(encoding="utf-8")
-    except (FileNotFoundError, IOError):
+        json_data = json.loads(log_path.read_text(encoding="utf-8"))
+        return parse_json_result(json_data, "Unit")
+    except (FileNotFoundError, json.JSONDecodeError):
         return 0, 0, 0, []
 
-    tests, assertions, errors = extract_summary_info(log_text)
-    results = []
 
-    if errors > 0:
-        # Split log into sections: before and after "There were X tests:"
-        before_tests_section = log_text.split("There were")[0]
-
-        # Only parse errors from the section before test list
-        test_pattern = r"(\d+)\)\s+([^\s:]+::test\w+)"
-
-        test_matches = re.finditer(test_pattern, before_tests_section)
-        for match in test_matches:
-            test_name = match.group(2)
-            if result := parse_failure_entry(log_text, len(results) + 1, test_name):
-                result.category = category
-                results.append(result)
-
-    return tests, assertions, errors, results
-
-
-def parse_unit_log(log_path: Path) -> Tuple[int, int, int, List[TestResult]]:
-    """Parse phpunit-unit.log and return summary info and results."""
-    return parse_log(log_path, "Unit")
-
-
-def parse_kernel_log(log_path: Path) -> Tuple[int, int, int, List[TestResult]]:
-    """Parse phpunit-kernel.log and return summary info and results."""
-    return parse_log(log_path, "Kernel")
+def parse_kernel_log(log_path: Path) -> tuple[int, int, int, List[TestResult]]:
+    """Parse phpunit-results.json for kernel tests."""
+    try:
+        json_data = json.loads(log_path.read_text(encoding="utf-8"))
+        return parse_json_result(json_data, "Kernel")
+    except (FileNotFoundError, json.JSONDecodeError):
+        return 0, 0, 0, []
 
 
 def extract_module_from_test_name(test_name: str) -> Optional[str]:
     """Extract module name from test class name."""
+    import re
     match = re.search(r"Tests\\([^\\]+)\\", test_name)
     return match.group(1).strip() if match else None
 
@@ -172,6 +171,7 @@ def extract_module_from_test_name(test_name: str) -> Optional[str]:
 def extract_filename_from_test_name(test_name: str) -> Optional[str]:
     """Extract filename from test class name."""
     # Remove test method name (e.g., "::testAdd")
+    import re
     if "::" in test_name:
         class_name = test_name.split("::")[0]
     else:
@@ -183,6 +183,8 @@ def extract_filename_from_test_name(test_name: str) -> Optional[str]:
     if len(parts) >= 6:
         return "\\".join(parts[4:])
     return None
+
+
 def serialize_results(results: List[TestResult], exit_code: int) -> dict:
     """Convert results to JSON-serializable dictionary."""
     class_name = "Unknown"
@@ -190,8 +192,7 @@ def serialize_results(results: List[TestResult], exit_code: int) -> dict:
         first_result = results[0]
         full_name = first_result.name.split("::")[0]
 
-        # Extract just the class name without namespace: Service\AdderTest from Drupal\Tests\qa_pipe_test\Unit\Service\AdderTest
-        # Skip 'Drupal', 'Tests', module name, and 'Unit'
+        # Extract just the class name without namespace
         parts = full_name.split("\\")
         if len(parts) >= 6:
             class_name = "\\".join(parts[4:])
@@ -212,36 +213,6 @@ def serialize_results(results: List[TestResult], exit_code: int) -> dict:
     return json_output
 
 
-def serialize_results_to_markdown(results: List[TestResult], exit_code: int) -> str:
-    """Convert results to markdown format for validator agent."""
-    markdown_lines = [
-        "# Test Results Summary",
-        "",
-        f"**Exit Code:** {exit_code}",
-        f"**Timestamp:** {datetime.now().isoformat()}",
-        "",
-        "## Test Results",
-        ""
-    ]
-
-    if not results:
-        markdown_lines.append("No test results found.")
-        return "\n".join(markdown_lines)
-
-    # Add a table for results
-    markdown_lines.extend([
-        "| Test Name | State | Category | Module | Assertions | Status |",
-        "|-----------|-------|----------|--------|------------|--------|"
-    ])
-
-    for result in results:
-        markdown_lines.append(
-            f"| {result.name} | {result.state} | {result.category} | {result.module or 'N/A'} | {result.assertion_count} | {result.status} |"
-        )
-
-    return "\n".join(markdown_lines)
-
-
 class EvaluateStep(BasePipelineStep):
     """Step to evaluate the current state and identify improvements."""
 
@@ -250,11 +221,10 @@ class EvaluateStep(BasePipelineStep):
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
-        # Evaluate should run when tests have been run
         return True
 
     def run(self, context: PipelineContext) -> Path:
-        """Parse PHPUnit logs and generate normalized JSON results.
+        """Parse PHPUnit JSON results and generate normalized output.
 
         Args:
             context: PipelineContext containing runner, php_file, run_dir, etc.
@@ -278,10 +248,10 @@ class EvaluateStep(BasePipelineStep):
 
         run_dir.mkdir(parents=True, exist_ok=True)
 
-        unit_log_path = run_dir / "phpunit-unit.log"
-        kernel_log_path = run_dir / "phpunit-kernel.log"
+        # Look for JSON result file (new format) or fall back to text logs (legacy)
+        json_log_path = context.unit_log_override if context.unit_log_override else (run_dir / "phpunit-results.json")
+        
         exit_code_path = run_dir / "tests.exitcode"
-
         exit_code = -1
         if exit_code_path.exists():
             try:
@@ -295,25 +265,30 @@ class EvaluateStep(BasePipelineStep):
         total_errors = 0
         all_results: List[TestResult] = []
 
-        if unit_log_path.exists():
-            print(f"  Parsing Unit log: {unit_log_path}")
-            tests, assertions, errors, results = parse_unit_log(unit_log_path)
-            total_tests += tests
-            total_assertions += assertions
-            total_errors += errors
-            all_results.extend(results)
-        else:
-            print(f"  Unit log not found: {unit_log_path}")
+        # Parse JSON results from phpunit-json-result-printer extension (new format)
+        if json_log_path.exists():
+            print(f"  Parsing Unit JSON log: {json_log_path}")
+            try:
+                tests, assertions, errors, results = parse_unit_log(json_log_path)
+                total_tests += tests
+                total_assertions += assertions
+                total_errors += errors
+                all_results.extend(results)
+            except Exception as e:
+                print(f"  Warning: Failed to parse unit JSON log: {e}")
 
-        if kernel_log_path.exists():
-            print(f"  Parsing Kernel log: {kernel_log_path}")
-            tests, assertions, errors, results = parse_kernel_log(kernel_log_path)
-            total_tests += tests
-            total_assertions += assertions
-            total_errors += errors
-            all_results.extend(results)
-        else:
-            print(f"  Kernel log not found: {kernel_log_path}")
+        # For kernel tests, look for separate JSON output file
+        kernel_json_path = run_dir / "phpunit-kernel-results.json"
+        if kernel_json_path.exists():
+            print(f"  Parsing Kernel JSON log: {kernel_json_path}")
+            try:
+                tests, assertions, errors, results = parse_kernel_log(kernel_json_path)
+                total_tests += tests
+                total_assertions += assertions
+                total_errors += errors
+                all_results.extend(results)
+            except Exception as e:
+                print(f"  Warning: Failed to parse kernel JSON log: {e}")
 
         print(f"  Tests: {total_tests}, Assertions: {total_assertions}, Errors: {total_errors}")
 
@@ -327,6 +302,22 @@ class EvaluateStep(BasePipelineStep):
         markdown_path = run_dir / "evaluate.md"
         markdown_path.write_text(markdown_output, encoding="utf-8")
 
+        # Generate separate Unit markdown if unit tests exist
+        unit_results = [r for r in all_results if r.category == "Unit"]
+        if unit_results:
+            unit_markdown = serialize_results_to_markdown_bullets(
+                [asdict(r) for r in unit_results], exit_code
+            )
+            (run_dir / "evaluate-unit.md").write_text(unit_markdown, encoding="utf-8")
+
+        # Generate separate Kernel markdown if kernel tests exist  
+        kernel_results = [r for r in all_results if r.category == "Kernel"]
+        if kernel_results:
+            kernel_markdown = serialize_results_to_markdown_bullets(
+                [asdict(r) for r in kernel_results], exit_code
+            )
+            (run_dir / "evaluate-kernel.md").write_text(kernel_markdown, encoding="utf-8")
+
         print(f"  Output: {json_path}")
         print(f"  Markdown: {markdown_path}")
 
@@ -335,6 +326,7 @@ class EvaluateStep(BasePipelineStep):
 
 def _module_root_from_php(php_file: Path, project_root: Path) -> Optional[str]:
     """Extract module root from PHP file path."""
+    import re
     if php_file.is_absolute():
         rel_path = str(php_file.relative_to(project_root))
     else:
