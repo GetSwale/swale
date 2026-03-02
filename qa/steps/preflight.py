@@ -71,6 +71,12 @@ class PreflightStep(BasePipelineStep):
             raise PreflightFailed("vendor/bin/phpunit not found or not executable inside ddev container")
 
 
+def run(context: PipelineContext) -> None:
+    """Execute preflight checks (standalone helper)."""
+    step = PreflightStep()
+    step.run(context)
+
+
 def main(runner: CommandRunner | None = None) -> None:
     if runner is None:
         # Fallback for standalone execution if needed, but discouraged

@@ -18,6 +18,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.blueprint import PipelineContext
+
 SLUG = "report"
 
 # ── Data classes ──────────────────────────────────────────────────────────────
@@ -317,8 +320,8 @@ def _format_failed_section(
             # Try to match with exact test name from evaluate data
             # First, try to find the test name that matches the gap description
             matched_result = None
-            
-            # Look for a matching test result by checking if any test result name contains 
+
+            # Look for a matching test result by checking if any test result name contains
             # the method name mentioned in the gap description
             description_words = g.description.lower().split()
             for word in description_words:
@@ -330,7 +333,7 @@ def _format_failed_section(
                             break
                 if matched_result:
                     break
-            
+
             # If no match by word, try to match by module and class
             if not matched_result:
                 # Extract class name from gap description if possible
@@ -340,7 +343,7 @@ def _format_failed_section(
                 elif "sub" in g.description.lower():
                     class_name = "Subtractor"
                 # Add more heuristics as needed
-                
+
                 if class_name:
                     for full_test_name, result in test_results_map.items():
                         if class_name.lower() in full_test_name.lower():
@@ -448,127 +451,186 @@ def _format_activity_section(activity: str) -> str:
     return f"## Activity Log\n\n{activity}"
 
 
+class ReportStep(BasePipelineStep):
+    """Report step that reviews testing plans."""
+
+    def __init__(self):
+        super().__init__(slug=SLUG, name="Review")
+
+    def should_run(self, context: PipelineContext) -> bool:
+        """Determine if this step should run in the current context."""
+        return True
+
+    def run(self, context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
+        """
+        Generate report.md in ctx.run_dir.
+
+        pipeline_outcome: one of 'complete', 'failed', 'max_loops', 'human_review', 'stopped'
+        Returns the path to the generated report.
+        """
+        from opencode_pipelines.core.blueprint import PlanFile
+        import json
+
+        print("──────────────────────────────────────")
+        print("    Generating Report")
+        print("──────────────────────────────────────")
+
+        plan_path: Path = context.plan
+        run_dir: Path = context.run_dir
+        project_root: Path = Path(context.runner.project_root)
+
+        # Read plan
+        if not plan_path.exists():
+            print("  ⚠️  Plan file not found — skipping report.")
+            return run_dir / "report.md"
+
+        plan_text = plan_path.read_text(encoding="utf-8")
+        gaps = _parse_gaps(plan_text)
+        loop_count = _parse_loop_count(plan_text)
+        source_rel = _parse_source_path(plan_text)
+        activity = _parse_activity(plan_text)
+
+        # Read evaluate.json if it exists
+        evaluate_data = None
+        evaluate_path = run_dir / "evaluate.json"
+        if evaluate_path.exists():
+            try:
+                evaluate_data = json.loads(evaluate_path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, IOError):
+                print("  ⚠️  Failed to read evaluate.json")
+                evaluate_data = None
+
+        # Read source class
+        source_text = None
+        if source_rel:
+            source_path = project_root / source_rel
+            if source_path.exists():
+                source_text = source_path.read_text(encoding="utf-8")
+
+        # Read test files
+        unit_test_text = None
+        kernel_test_text = None
+        if source_rel:
+            unit_path, kernel_path = _derive_test_paths(source_rel, project_root)
+            if unit_path:
+                unit_test_text = unit_path.read_text(encoding="utf-8")
+            if kernel_path:
+                kernel_test_text = kernel_path.read_text(encoding="utf-8")
+
+        # Read PHPUnit logs
+        unit_log = None
+        kernel_log = None
+        unit_log_path = run_dir / "phpunit-unit.log"
+        kernel_log_path = run_dir / "phpunit-kernel.log"
+        if unit_log_path.exists():
+            unit_log = unit_log_path.read_text(encoding="utf-8")
+        if kernel_log_path.exists():
+            kernel_log = kernel_log_path.read_text(encoding="utf-8")
+
+        # Derive class name for report title
+        class_name = Path(source_rel).stem if source_rel else "Unknown"
+
+        # Build report sections
+        sections = [
+            f"# QA Report — {class_name}",
+            f"",
+            f"**Source:** `{source_rel or 'unknown'}`  ",
+            f"**Plan:** `{plan_path}`  ",
+            f"**Run:** `{run_dir}`  ",
+            f"",
+            "---",
+            "",
+            _format_summary(gaps, pipeline_outcome, loop_count),
+            "",
+            "---",
+            "",
+        ]
+
+        failed_section = _format_failed_section(
+            gaps, unit_test_text, kernel_test_text, source_text, unit_log, kernel_log, evaluate_data
+        )
+        if failed_section:
+            sections += [failed_section, "", "---", ""]
+
+        pending_section = _format_pending_section(gaps)
+        if pending_section:
+            sections += [pending_section, "", "---", ""]
+
+        passed_section = _format_passed_section(gaps)
+        if passed_section:
+            sections += [passed_section, "", "---", ""]
+
+        skipped_section = _format_skipped_section(gaps, plan_text)
+        if skipped_section:
+            sections += [skipped_section, "", "---", ""]
+
+        activity_section = _format_activity_section(activity)
+        if activity_section:
+            sections += [activity_section, ""]
+
+        report_text = "\n".join(sections)
+        report_path = run_dir / "report.md"
+        report_path.write_text(report_text, encoding="utf-8")
+
+        # Count for summary print
+        passed = sum(1 for g in gaps if g.state == "x")
+        failed_count = sum(1 for g in gaps if g.state == "f")
+        pending = sum(1 for g in gaps if g.state == " ")
+
+        print(f"  ✅ Passed:  {passed}")
+        print(f"  ❌ Failed:  {failed_count}")
+        print(f"  ⏳ Pending: {pending}")
+        print(f"  Report:    {report_path}")
+
+        return report_path
+
 # ── Main entry point ──────────────────────────────────────────────────────────
 
 def run(ctx, pipeline_outcome: str = "complete") -> Path:
-    """
-    Generate report.md in ctx.run_dir.
+    """Execute report logic (standalone)."""
+    step = ReportStep()
+    return step.run(ctx, pipeline_outcome)
 
-    pipeline_outcome: one of 'complete', 'failed', 'max_loops', 'human_review', 'stopped'
-    Returns the path to the generated report.
-    """
-    from opencode_pipelines.core.blueprint import PlanFile
-    import json
 
-    print("──────────────────────────────────────")
-    print("    Generating Report")
-    print("──────────────────────────────────────")
-
-    plan_path: Path = ctx.plan
-    run_dir: Path = ctx.run_dir
-    project_root: Path = Path(ctx.runner.project_root)
-
-    # Read plan
-    if not plan_path.exists():
-        print("  ⚠️  Plan file not found — skipping report.")
-        return run_dir / "report.md"
-
-    plan_text = plan_path.read_text(encoding="utf-8")
-    gaps = _parse_gaps(plan_text)
-    loop_count = _parse_loop_count(plan_text)
-    source_rel = _parse_source_path(plan_text)
-    activity = _parse_activity(plan_text)
-
-    # Read evaluate.json if it exists
-    evaluate_data = None
-    evaluate_path = run_dir / "evaluate.json"
-    if evaluate_path.exists():
-        try:
-            evaluate_data = json.loads(evaluate_path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, IOError):
-            print("  ⚠️  Failed to read evaluate.json")
-            evaluate_data = None
-
-    # Read source class
-    source_text = None
-    if source_rel:
-        source_path = project_root / source_rel
-        if source_path.exists():
-            source_text = source_path.read_text(encoding="utf-8")
-
-    # Read test files
-    unit_test_text = None
-    kernel_test_text = None
-    if source_rel:
-        unit_path, kernel_path = _derive_test_paths(source_rel, project_root)
-        if unit_path:
-            unit_test_text = unit_path.read_text(encoding="utf-8")
-        if kernel_path:
-            kernel_test_text = kernel_path.read_text(encoding="utf-8")
-
-    # Read PHPUnit logs
-    unit_log = None
-    kernel_log = None
-    unit_log_path = run_dir / "phpunit-unit.log"
-    kernel_log_path = run_dir / "phpunit-kernel.log"
-    if unit_log_path.exists():
-        unit_log = unit_log_path.read_text(encoding="utf-8")
-    if kernel_log_path.exists():
-        kernel_log = kernel_log_path.read_text(encoding="utf-8")
-
-    # Derive class name for report title
-    class_name = Path(source_rel).stem if source_rel else "Unknown"
-
-    # Build report sections
-    sections = [
-        f"# QA Report — {class_name}",
-        f"",
-        f"**Source:** `{source_rel or 'unknown'}`  ",
-        f"**Plan:** `{plan_path}`  ",
-        f"**Run:** `{run_dir}`  ",
-        f"",
-        "---",
-        "",
-        _format_summary(gaps, pipeline_outcome, loop_count),
-        "",
-        "---",
-        "",
-    ]
-
-    failed_section = _format_failed_section(
-        gaps, unit_test_text, kernel_test_text, source_text, unit_log, kernel_log, evaluate_data
+def main() -> None:
+    """Main entry point for direct execution."""
+    import argparse
+    from opencode_pipelines.core.runner import CommandRunner, PROJECT_ROOT
+    from opencode_pipelines.core.blueprint import PipelineContext
+    
+    # Resolve OC_RUN
+    SCRIPT_DIR = Path(__file__).resolve().parent
+    OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
+    
+    parser = argparse.ArgumentParser(description="Generate QA report from plan and test results")
+    parser.add_argument("plan_file", help="Path to the plan file")
+    parser.add_argument("--outcome", default="complete", help="Pipeline outcome (default: complete)")
+    parser.add_argument("--run-dir", required=True, help="Run directory containing test results")
+    
+    args = parser.parse_args()
+    
+    # Create a minimal context for direct execution
+    runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+    plan_path = Path(args.plan_file).resolve()
+    run_dir = Path(args.run_dir).resolve()
+    
+    # Create a basic PipelineContext
+    ctx = PipelineContext(
+        plan=plan_path,
+        run_dir=run_dir,
+        php_file=Path("unknown.php"),  # Not used in report generation
+        runner=runner,
+        analysis_file=Path("unknown.analysis.md"),  # Not used in report generation
+        start_at=None,
+        strategic_loop=1,
+        tactical_loop=1,
+        force=False
     )
-    if failed_section:
-        sections += [failed_section, "", "---", ""]
+    
+    # Run the report generation
+    report_path = run(ctx, args.outcome)
+    print(f"Report generated at: {report_path}")
 
-    pending_section = _format_pending_section(gaps)
-    if pending_section:
-        sections += [pending_section, "", "---", ""]
 
-    passed_section = _format_passed_section(gaps)
-    if passed_section:
-        sections += [passed_section, "", "---", ""]
-
-    skipped_section = _format_skipped_section(gaps, plan_text)
-    if skipped_section:
-        sections += [skipped_section, "", "---", ""]
-
-    activity_section = _format_activity_section(activity)
-    if activity_section:
-        sections += [activity_section, ""]
-
-    report_text = "\n".join(sections)
-    report_path = run_dir / "report.md"
-    report_path.write_text(report_text, encoding="utf-8")
-
-    # Count for summary print
-    passed = sum(1 for g in gaps if g.state == "x")
-    failed_count = sum(1 for g in gaps if g.state == "f")
-    pending = sum(1 for g in gaps if g.state == " ")
-
-    print(f"  ✅ Passed:  {passed}")
-    print(f"  ❌ Failed:  {failed_count}")
-    print(f"  ⏳ Pending: {pending}")
-    print(f"  Report:    {report_path}")
-
-    return report_path
+if __name__ == "__main__":
+    main()

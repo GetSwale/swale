@@ -23,6 +23,51 @@ def run(ctx: PipelineContext) -> None:
     step.run(ctx)
 
 
+def main(runner: CommandRunner | None = None) -> None:
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("php_file")
+    args = parser.parse_args()
+
+    if runner is None:
+        from opencode_pipelines.core.runner import PROJECT_ROOT
+        # Resolve OC_RUN
+        OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
+        runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+
+    php_file = Path(args.php_file).resolve()
+    if not php_file.exists():
+        print(f"Error: file {php_file} does not exist")
+        sys.exit(1)
+
+    try:
+        rel = php_file.relative_to(runner.project_root)
+        rel_str = str(rel)
+    except ValueError:
+        rel_str = str(php_file).lstrip("/")
+
+    rel_noext = rel_str.removesuffix(".php")
+    analysis_file = DATA_ROOT / "analysis" / f"{rel_noext}.analysis.md"
+    analysis_file.parent.mkdir(parents=True, exist_ok=True)
+
+    ctx = PipelineContext(
+        runner=runner,
+        php_file=php_file,
+        rel_path=rel_str,
+        rel_noext=rel_noext,
+        plan=Path(""),  # Not used in analysis
+        run_dir=DATA_ROOT / "runs" / rel_noext,
+        max_strategic_loops=1,
+        max_tactical_retries=1,
+        start_at=None,
+        force=False,
+        data_root=DATA_ROOT
+    )
+
+    step = AnalyzeStep()
+    step.run(ctx)
+
+
 class AnalyzeStep(BasePipelineStep):
     """Analysis step that analyzes PHP classes."""
 
@@ -54,3 +99,7 @@ class AnalyzeStep(BasePipelineStep):
 
         print(f"✅  Analysis written: {ctx.analysis_file.relative_to(ctx.runner.project_root)}")
         print()
+
+
+if __name__ == "__main__":
+    main()

@@ -116,6 +116,12 @@ class ValidateStep(BasePipelineStep):
         snapshot_plan(context.plan, context.run_dir, "validated")
 
 
+def run(ctx: PipelineContext) -> None:
+    """Execute validation logic (standalone)."""
+    step = ValidateStep()
+    step.run(ctx)
+
+
 def main(runner: CommandRunner | None = None) -> None:
     """
     Main entry point for CLI usage.
@@ -136,7 +142,7 @@ def main(runner: CommandRunner | None = None) -> None:
 
     from opencode_pipelines.core.runner import CommandRunner
     from opencode_pipelines.core.blueprint import PlanFile, Status
-    
+
     SCRIPT_DIR = Path(__file__).resolve().parent
     _env_root = os.environ.get("QA_PROJECT_ROOT")
     PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()

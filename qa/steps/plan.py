@@ -13,6 +13,7 @@ from pathlib import Path
 import shutil
 from dataclasses import dataclass
 
+from datetime import datetime
 from typing import Any
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args, PROJECT_ROOT
 from opencode_pipelines.core.step_base import BasePipelineStep
@@ -205,6 +206,12 @@ def find_php_files(directory: Path) -> list[Path]:
     return results
 
 
+def run(ctx: PipelineContext) -> None:
+    """Execute planning logic (standalone helper)."""
+    step = PlanStep()
+    step.run(ctx)
+
+
 def main(runner: CommandRunner | None = None) -> None:
     import argparse
     parser = argparse.ArgumentParser()
@@ -217,16 +224,55 @@ def main(runner: CommandRunner | None = None) -> None:
     target = (runner.project_root / args.target).resolve()
 
     if target.is_file():
-        emit_plan_for_file(target, runner)
-        return
+        php_files = [target]
+    elif target.is_dir():
+        php_files = find_php_files(target)
+    else:
+        print(f"Error: '{target}' is not a file or directory", file=sys.stderr)
+        sys.exit(1)
 
-    if target.is_dir():
-        for f in find_php_files(target):
-            emit_plan_for_file(f, runner)
-        return
+    if not php_files:
+        print(f"No PHP files found for target '{target}'")
+        sys.exit(0)
 
-    print(f"Error: '{target}' is not a file or directory", file=sys.stderr)
-    sys.exit(1)
+    for php_file in php_files:
+        try:
+            rel = php_file.relative_to(runner.project_root)
+            rel_str = str(rel)
+        except ValueError:
+            rel_str = str(php_file).lstrip("/")
+
+        rel_noext = rel_str.removesuffix(".php")
+        plan_dir = DATA_ROOT / "test-plans"
+        plan_path = plan_dir / f"{rel_noext}.testing-plan.md"
+        plan_path.parent.mkdir(parents=True, exist_ok=True)
+
+        if plan_path.exists():
+            print(f"✅  Plan exists: {rel_noext}.testing-plan.md")
+            continue
+
+        print(f"📋  Planning: {rel_str}")
+
+        ctx = PipelineContext(
+            runner=runner,
+            php_file=php_file,
+            rel_path=rel_str,
+            rel_noext=rel_noext,
+            plan=plan_path,
+            run_dir=DATA_ROOT / "runs" / rel_noext / datetime.now().strftime("%Y%m%d_%H%M%S"),
+            max_strategic_loops=1,
+            max_tactical_retries=1,
+            start_at=None,
+            force=False,
+            data_root=DATA_ROOT
+        )
+        ctx.run_dir.mkdir(parents=True, exist_ok=True)
+
+        try:
+            step = PlanStep()
+            step.run(ctx)
+        except Exception as e:
+            print(f"    ❌  Error planning {rel_str}: {e}")
 
 
 if __name__ == "__main__":

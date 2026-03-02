@@ -120,6 +120,70 @@ class ImplementStep(BasePipelineStep):
             )
             print("⛔  Non-test edits detected. Marked plan for human review.")
             raise NonTestEditsDetected("Non-test edits detected in module root")
+
+
+def run(ctx: PipelineContext) -> None:
+    """Execute implementation logic (standalone)."""
+    step = ImplementStep()
+    step.run(ctx)
+
+
+def main(runner: CommandRunner | None = None) -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("directory")
+    args = parser.parse_args()
+
+    if runner is None:
+        runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+
+    directory = Path(args.directory)
+    if not directory.is_dir():
+        print(f"Error: '{directory}' is not a directory")
+        sys.exit(1)
+
+    plans = sorted(directory.rglob("*.testing-plan.md"))
+    if not plans:
+        print(f"No testing plan files found in '{directory}'")
+        sys.exit(0)
+
+    print(f"Found {len(plans)} plan(s) in '{directory}'\n")
+
+    implemented = skipped = errors = 0
+    exit_code = 0
+
+    for plan in plans:
+        pf = PlanFile(plan)
+        state = pf.read_state()
+
+        if state.requires_human_review:
+            print(f"⛔  Skipping (requires human review): {plan}")
+            skipped += 1
+            continue
+
+        if state.implementation_status == Status.COMPLETE:
+            print(f"✅  Skipping (already complete): {plan}")
+            skipped += 1
+            continue
+
+        print(f"🔨  Implementing: {plan}")
+
+        ctx = PipelineContext(
+            runner=runner,
+            php_file=Path(""),
+            rel_path="",
+            rel_noext="",
+            plan=plan,
+            run_dir=plan.parent,
+            max_strategic_loops=0,
+            max_tactical_retries=0,
+            start_at=None,
+            force=False,
+            data_root=Path(".")
+        )
+
+        try:
+            step = ImplementStep()
+            step.run(ctx)
             implemented += 1
         except (PipelineStop, NonTestEditsDetected) as e:
             print(f"    ⚠️  Implementation failed for {plan}: {e}")
