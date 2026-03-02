@@ -188,6 +188,14 @@ class SimpleStep(BaseStep):
         self.fn = fn
         self.child_slugs = child_slugs or []
     
+    def _execute(self, ctx: PipelineContext) -> PipelineContext:
+        """Internal execution method called by executor.
+        
+        This is the primary execution entry point for SimpleStep when used with
+        PipelineExecutor. Returns raw context (not wrapped).
+        """
+        return self.fn(ctx)
+    
     def run(self, ctx: PipelineContext) -> StepResult:
         """Execute the wrapped function and return result.
         

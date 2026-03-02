@@ -126,29 +126,40 @@ class QAPipeline(BasePipeline):
 
     def _tactical_iteration(self, ctx: PipelineContext) -> PipelineContext:
         """Execute one tactical iteration (implement -> run_tests -> validate)."""
+        from opencode_pipelines.core.executor import PipelineExecutor
+        
         ctx = self._update_tactical_state(ctx)
-        result = self._tactical_sequence(ctx).run(ctx)
-        return result.ctx
+        
+        executor = PipelineExecutor()
+        result = executor.execute(self._tactical_sequence(ctx), ctx)
+        return result
 
     def _strategic_iteration(self, ctx: PipelineContext) -> PipelineContext:
         """Execute one strategic iteration (analyze -> plan -> review -> tactical loop)."""
+        from opencode_pipelines.core.executor import PipelineExecutor
+        
         ctx = self._update_strategic_state(ctx)
 
-        # Use the full strategic sequence
-        result = self._strategic_sequence(ctx).run(ctx)
-        return result.ctx
+        # Use the full strategic sequence with executor
+        executor = PipelineExecutor()
+        result = executor.execute(self._strategic_sequence(ctx), ctx)
+        return result
 
     def run_pipeline(self, context: PipelineContext) -> None:
         """Run the QA pipeline with nested loop structure."""
+        from opencode_pipelines.core.executor import PipelineExecutor
+        
         # Use the orchestrator to run the pipeline with the registered steps
         orchestrator = PipelineOrchestrator(self.registry, self.config)
 
-        # First run preflight step
+        # First run preflight step using executor
         preflight_step = self.registry.get_step("preflight")
         preflight_seq = StepSequence(start_at=context.start_at)
         preflight_seq = preflight_seq.add("preflight", "Preflight", lambda ctx: (preflight_step.run(ctx), ctx)[1])
-        result = preflight_seq.run(context)
-        context = result.ctx
+        
+        executor = PipelineExecutor()
+        result = executor.execute(preflight_seq, context)
+        context = result
 
         # Then run the main pipeline loop with nested structure
         # The loop continues until plan is complete

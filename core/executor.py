@@ -1,0 +1,214 @@
+"""Pipeline execution engine that decouples gating logic from blueprint classes."""
+
+from dataclasses import dataclass, field
+from typing import Any
+import sys
+import os
+
+# Add source directory to path for imports
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
+
+from opencode_pipelines.core.blueprint import (
+    BaseStep, StepSequence, SimpleStep, StepResult,
+    PipelineContext, PipelineStop, MaxLoopsExceeded, 
+    HumanReviewRequired, NonTestEditsDetected
+)
+
+
+@dataclass
+class ExecutionTrace:
+    """Records execution history for debugging and observability."""
+    
+    steps_run: list[str] = field(default_factory=list)
+    steps_skipped: list[str] = field(default_factory=list)
+
+
+class PipelineExecutor:
+    """Centralized execution engine that decouples gating/skipping logic from blueprint classes.
+    
+    This executor handles all step execution with proper support for:
+    - Index-based start_at (skip N steps by index)
+    - Slug-based start_at (skip until matching slug found)
+    - Nested sequence gating
+    - Exception handling and wrapping
+    - Execution tracing for debugging
+    
+    Usage:
+        executor = PipelineExecutor(trace_enabled=True)
+        result = executor.execute(blueprint, context)
+    """
+    
+    def __init__(self, trace_enabled: bool = False):
+        self._trace_enabled = trace_enabled
+        self._trace: ExecutionTrace | None = ExecutionTrace() if trace_enabled else None
+    
+    def execute(self, blueprint: BaseStep, ctx: PipelineContext) -> Any:
+        """Execute a blueprint (step or sequence) with the given context.
+        
+        Args:
+            blueprint: A StepSequence or SimpleStep to execute
+            ctx: The pipeline context
+            
+        Returns:
+            Updated context after execution completes
+        """
+        try:
+            return self._visit(blueprint, ctx)
+        except Exception as e:
+            # Only wrap unexpected exceptions; let control-flow exceptions propagate
+            if isinstance(e, (PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected)):
+                raise
+            
+            # Wrap all other exceptions with context about which step failed
+            if hasattr(blueprint, 'slug'):
+                slug = blueprint.slug
+            elif hasattr(blueprint, '_slug'):
+                slug = blueprint._slug
+            else:
+                slug = "unknown"
+            
+            raise RuntimeError(f"Step '{slug}' failed: {e}") from e
+    
+    def _visit(self, step: BaseStep, ctx: PipelineContext) -> Any:
+        """Dispatch to appropriate visitor method based on step type."""
+        if not step.should_run(ctx):
+            self._record_skip(step.slug)
+            return ctx
+        
+        if isinstance(step, StepSequence):
+            return self._visit_sequence(step, ctx)
+        
+        elif isinstance(step, SimpleStep):
+            return self._visit_simple(step, ctx)
+        
+        else:
+            # Fallback for custom step types (e.g., LoopSequence from Plan 04)
+            return self._visit_generic(step, ctx)
+    
+    def _visit_sequence(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
+        """Visit a StepSequence with gating logic."""
+        
+        # Check if we have start_at gating configured
+        if ctx.start_at is not None:
+            if isinstance(ctx.start_at, int):
+                return self._execute_index_gated(sequence, ctx)
+            else:
+                return self._execute_slug_gated(sequence, ctx)
+        
+        # No gating - execute all steps normally
+        for step in sequence.steps:
+            ctx = self._visit(step, ctx)
+        
+        return ctx
+    
+    def _execute_index_gated(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
+        """Execute starting from a specific index."""
+        start_idx = ctx.start_at
+        
+        if not isinstance(start_idx, int):
+            raise ValueError(f"Expected integer for start_at, got {type(ctx.start_at)}")
+        
+        # Skip steps before the start index
+        for i, step in enumerate(sequence.steps):
+            if i < start_idx:
+                self._record_skip(step.slug)
+                continue
+            
+            ctx = self._visit(step, ctx)
+        
+        return ctx
+    
+    def _execute_slug_gated(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
+        """Execute starting from a specific slug."""
+        target_slug = ctx.start_at
+        has_started = False
+        
+        for step in sequence.steps:
+            # Check if this step matches the start_at slug
+            if not has_started:
+                if step.slug == target_slug or self._contains_slug(step, target_slug):
+                    has_started = True
+                
+                else:
+                    self._record_skip(step.slug)
+                    continue
+            
+            ctx = self._visit(step, ctx)
+        
+        return ctx
+    
+    def _contains_slug(self, step: BaseStep, slug: str) -> bool:
+        """Check if a step contains the given slug (for nested sequences)."""
+        if hasattr(step, 'contains_slug'):
+            try:
+                return step.contains_slug(slug)
+            except Exception:
+                pass
+        
+        # Fallback: check if it's a StepSequence with matching child slugs
+        if isinstance(step, StepSequence):
+            for child in getattr(step, 'steps', []):
+                if hasattr(child, 'slug') and child.slug == slug:
+                    return True
+                
+                # Recursively check nested sequences
+                if self._contains_slug(child, slug):
+                    return True
+        
+        return False
+    
+    def _visit_simple(self, step: SimpleStep, ctx: PipelineContext) -> Any:
+        """Execute a SimpleStep."""
+        self._record_run(step.slug)
+        
+        try:
+            result = step._execute(ctx)
+            
+            # Handle StepResult wrapper (backward compat with old run() method)
+            if isinstance(result, StepResult):
+                return result.ctx
+            
+            return result
+        except (PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected):
+            raise
+        except Exception as e:
+            raise RuntimeError(f"Step '{step.slug}' failed: {e}") from e
+    
+    def _visit_generic(self, step: BaseStep, ctx: PipelineContext) -> Any:
+        """Execute a generic/custom step type."""
+        self._record_run(step.slug)
+        
+        if hasattr(step, '_execute'):
+            return step._execute(ctx)
+        
+        elif hasattr(step, 'run'):
+            return step.run(ctx)
+        
+        else:
+            raise ValueError(f"Step '{step.slug}' has no _execute or run method")
+    
+    def _record_run(self, slug: str):
+        """Record that a step was executed."""
+        if self._trace_enabled and self._trace is not None:
+            self._trace.steps_run.append(slug)
+    
+    def _record_skip(self, slug: str):
+        """Record that a step was skipped."""
+        if self._trace_enabled and self._trace is not None:
+            self._trace.steps_skipped.append(slug)
+
+
+def run_pipeline(blueprint: BaseStep, ctx: PipelineContext) -> Any:
+    """Convenience function for running a pipeline with the executor.
+    
+    This provides backward compatibility for code that used to call .run() directly.
+    
+    Args:
+        blueprint: A StepSequence or SimpleStep to execute
+        ctx: The pipeline context
+        
+    Returns:
+        Updated context after execution completes
+    """
+    executor = PipelineExecutor()
+    return executor.execute(blueprint, ctx)
