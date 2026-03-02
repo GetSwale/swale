@@ -23,20 +23,20 @@ class MyCustomStep(BasePipelineStep):
         # Logic to determine if this step should execute
         return True
 
-    def run(self, context: PipelineContext) -> Any:
+    def _execute(self, context: PipelineContext) -> Any:
         # Core logic of the step
         return context
 ```
 
-### 2. Standalone `run()` Function
+### 2. Standalone `run()` Function (Optional Helper)
 
-For backward compatibility and easier procedural calling, a module-level `run()` function should be provided that
-instantiates the class and calls its `run()` method.
+For backward compatibility and easier procedural calling, a module-level `run()` function can be provided that
+instantiates the class and calls its `_execute()` method. This is commonly used for standalone CLI execution.
 
 ```python
 def run(context: PipelineContext) -> Any:
     step = MyCustomStep()
-    return step.run(context)
+    return step._execute(context)  # ← Calls internal _execute() method
 ```
 
 ### 3. `main()` Function for CLI Execution
@@ -50,7 +50,7 @@ def main(runner: CommandRunner | None = None) -> None:
     # 2. Build or mock a PipelineContext
     # 3. Instantiate and run the step class
     step = MyCustomStep()
-    step.run(ctx)
+    step._execute(ctx)  # ← Calls internal _execute() method
 
 if __name__ == "__main__":
     main()
