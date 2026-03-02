@@ -21,14 +21,11 @@ from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.step_base import BasePipelineStep
 
 
-SLUG = "preflight"
-
-
 class PreflightStep(BasePipelineStep):
     """Preflight step that verifies prerequisites for the QA pipeline."""
 
     def __init__(self):
-        super().__init__(slug=SLUG, name="Preflight")
+        super().__init__(slug="preflight", name="Preflight")
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""

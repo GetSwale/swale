@@ -28,15 +28,7 @@ class MyCustomStep(BasePipelineStep):
         return context
 ```
 
-### 2. SLUG Constant
-
-A `SLUG` constant must be defined at the module level. This slug is used for registration and `start-at` gating.
-
-```python
-SLUG = "my_step"
-```
-
-### 3. Standalone `run()` Function
+### 2. Standalone `run()` Function
 
 For backward compatibility and easier procedural calling, a module-level `run()` function should be provided that
 instantiates the class and calls its `run()` method.
@@ -47,7 +39,7 @@ def run(context: PipelineContext) -> Any:
     return step.run(context)
 ```
 
-### 4. `main()` Function for CLI Execution
+### 3. `main()` Function for CLI Execution
 
 To support direct execution of the step file from the command line, a `main()` function must be implemented. This is
 useful for debugging and testing steps in isolation.
@@ -64,7 +56,7 @@ if __name__ == "__main__":
     main()
 ```
 
-### 5. Type Hinting
+### 4. Type Hinting
 
 All methods should use type hints, especially for `PipelineContext` and return values, to ensure compatibility with the
 pipeline orchestrator.

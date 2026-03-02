@@ -14,8 +14,6 @@ from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_a
 from opencode_pipelines.core.blueprint import PipelineContext, PipelineStop
 from opencode_pipelines.core.step_base import BasePipelineStep
 
-SLUG = "analyze"
-
 
 def run(ctx: PipelineContext) -> None:
     """Execute analysis step."""
@@ -72,7 +70,7 @@ class AnalyzeStep(BasePipelineStep):
     """Analysis step that analyzes PHP classes."""
 
     def __init__(self):
-        super().__init__(slug=SLUG, name="Analysis")
+        super().__init__(slug="analyze", name="Analysis")
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""

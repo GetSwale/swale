@@ -69,10 +69,6 @@ def run_oc(runner: CommandRunner, agent: str, prompt: str) -> None:
     """Helper to run an agent via oc-run."""
     runner.run_oc(agent, prompt)
 
-
-SLUG = "plan"
-
-
 def run(ctx: PipelineContext) -> None:
     """Execute plan generation logic (standalone)."""
     step = PlanStep()
@@ -83,7 +79,7 @@ class PlanStep(BasePipelineStep):
     """Plan generation step that creates testing plans."""
 
     def __init__(self):
-        super().__init__(slug=SLUG, name="Planning")
+        super().__init__(slug="plan", name="Planning")
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""

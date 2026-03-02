@@ -58,28 +58,28 @@ class QAPipeline(BasePipeline):
 
     def _tactical_sequence(self, ctx: PipelineContext) -> StepSequence:
         """Create the tactical sequence for implement -> run_tests -> validate."""
-        implement_step = self.registry.get_step(implement.SLUG)
-        run_tests_step = self.registry.get_step(run_tests.SLUG)
-        evaluate_step = self.registry.get_step(evaluate.SLUG)
-        validate_step = self.registry.get_step(validate.SLUG)
+        implement_step = self.registry.get_step("implement")
+        run_tests_step = self.registry.get_step("run_tests")
+        evaluate_step = self.registry.get_step("evaluate")
+        validate_step = self.registry.get_step("validate")
 
         return (StepSequence()
-                .add(implement.SLUG, "Implement", lambda c: (implement_step.run(c), c)[1])
-                .add(run_tests.SLUG, "Run Tests", lambda c: replace(c, test_exit_code=run_tests_step.run(c)))
-                .add(evaluate.SLUG, "Evaluate", lambda c: (evaluate_step.run(c), c)[1])
-                .add(validate.SLUG, "Validate", lambda c: (validate_step.run(c), c)[1]))
+                .add("implement", "Implement", lambda c: (implement_step.run(c), c)[1])
+                .add("run_tests", "Run Tests", lambda c: replace(c, test_exit_code=run_tests_step.run(c)))
+                .add("evaluate", "Evaluate", lambda c: (evaluate_step.run(c), c)[1])
+                .add("validate", "Validate", lambda c: (validate_step.run(c), c)[1]))
 
     def _strategic_sequence(self, ctx: PipelineContext) -> StepSequence:
         """Create the strategic sequence for analyze -> plan -> review -> tactical loop."""
-        analyze_step = self.registry.get_step(analyze.SLUG)
-        plan_step = self.registry.get_step(plan.SLUG)
-        review_step = self.registry.get_step(review.SLUG)
+        analyze_step = self.registry.get_step("analyze")
+        plan_step = self.registry.get_step("plan")
+        review_step = self.registry.get_step("review")
 
         return (StepSequence()
-                .add(analyze.SLUG, "Analyze", lambda c: (analyze_step.run(c), c)[1])
-                .add(plan.SLUG, "Plan", lambda c: (plan_step.run(c), c)[1])
-                .add(review.SLUG, "Review", lambda c: (review_step.run(c), c)[1])
-                .add_loop("tactical", "Tactical Loop", self._tactical_iteration, lambda c: not plan_is_complete(c.plan), "max_tactical_retries", child_slugs=[implement.SLUG, run_tests.SLUG, evaluate.SLUG, validate.SLUG]))
+                .add("analyze", "Analyze", lambda c: (analyze_step.run(c), c)[1])
+                .add("plan", "Plan", lambda c: (plan_step.run(c), c)[1])
+                .add("review", "Review", lambda c: (review_step.run(c), c)[1])
+                .add_loop("tactical", "Tactical Loop", self._tactical_iteration, lambda c: not plan_is_complete(c.plan), "max_tactical_retries", child_slugs=["implement", "run_tests", "evaluate", "validate"]))
 
     def _update_tactical_state(self, ctx: PipelineContext) -> PipelineContext:
         """Update tactical loop state and counters."""
@@ -145,9 +145,9 @@ class QAPipeline(BasePipeline):
         orchestrator = PipelineOrchestrator(self.registry, self.config)
 
         # First run preflight step
-        preflight_step = self.registry.get_step(preflight.SLUG)
+        preflight_step = self.registry.get_step("preflight")
         preflight_seq = StepSequence(start_at=context.start_at)
-        preflight_seq = preflight_seq.add(preflight.SLUG, "Preflight", lambda ctx: (preflight_step.run(ctx), ctx)[1])
+        preflight_seq = preflight_seq.add("preflight", "Preflight", lambda ctx: (preflight_step.run(ctx), ctx)[1])
         context = preflight_seq.run(context)
 
         # Then run the main pipeline loop with nested structure

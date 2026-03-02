@@ -41,14 +41,12 @@ if TYPE_CHECKING:
 from opencode_pipelines.core.blueprint import PipelineContext
 from opencode_pipelines.core.step_base import BasePipelineStep
 
-SLUG = "run_tests"
-
 
 class RunTestsStep(BasePipelineStep):
     """Run tests step that executes PHPUnit tests."""
 
     def __init__(self):
-        super().__init__(slug=SLUG, name="Run Tests")
+        super().__init__(slug="run_tests", name="Run Tests")
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""

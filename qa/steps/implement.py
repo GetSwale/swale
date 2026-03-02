@@ -33,14 +33,11 @@ from opencode_pipelines.core.blueprint import (
 from opencode_pipelines.core.step_base import BasePipelineStep
 
 
-SLUG = "implement"
-
-
 class ImplementStep(BasePipelineStep):
     """Implementation step that implements tests based on plans."""
 
     def __init__(self):
-        super().__init__(slug=SLUG, name="Implement")
+        super().__init__(slug="implement", name="Implement")
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""

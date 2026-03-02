@@ -21,8 +21,6 @@ from typing import Optional
 from opencode_pipelines.core.step_base import BasePipelineStep
 from opencode_pipelines.core.blueprint import PipelineContext
 
-SLUG = "report"
-
 # ── Data classes ──────────────────────────────────────────────────────────────
 
 @dataclass
@@ -455,7 +453,7 @@ class ReportStep(BasePipelineStep):
     """Report step that reviews testing plans."""
 
     def __init__(self):
-        super().__init__(slug=SLUG, name="Review")
+        super().__init__(slug="report", name="Review")
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""

@@ -26,14 +26,11 @@ from opencode_pipelines.core.blueprint import (
 from opencode_pipelines.core.step_base import BasePipelineStep
 
 
-SLUG = "validate"
-
-
 class ValidateStep(BasePipelineStep):
     """Validate step that validates implemented tests."""
 
     def __init__(self):
-        super().__init__(slug=SLUG, name="Validate")
+        super().__init__(slug="validate", name="Validate")
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""

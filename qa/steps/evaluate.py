@@ -25,7 +25,6 @@ __all__ = [
     "_module_root_from_php",
 ]
 
-SLUG = "evaluate"
 
 
 @dataclass
@@ -70,10 +69,10 @@ def parse_failure_entry(log_text: str, test_idx: int, test_name: str) -> Optiona
             match = re.search(r"^\d+\)\s+([^\s:]+::test\w+)", line)
             if not match or match.group(1) != test_name:
                 continue
-                
+
             module = extract_module_from_test_name(test_name)
             file_path = extract_filename_from_test_name(test_name)
-            
+
             result = TestResult(
                 name=test_name,
                 state="ERROR",
@@ -121,11 +120,11 @@ def parse_failure_entry(log_text: str, test_idx: int, test_name: str) -> Optiona
 
 def parse_log(log_path: Path, category: str = "Unit") -> Tuple[int, int, int, List[TestResult]]:
     """Parse PHPUnit log and return summary info and results.
-    
+
     Args:
         log_path: Path to the log file
         category: Test category ("Unit" or "Kernel")
-    
+
     Returns:
         Tuple of (tests, assertions, errors, results)
     """
@@ -140,10 +139,10 @@ def parse_log(log_path: Path, category: str = "Unit") -> Tuple[int, int, int, Li
     if errors > 0:
         # Split log into sections: before and after "There were X tests:"
         before_tests_section = log_text.split("There were")[0]
-        
+
         # Only parse errors from the section before test list
         test_pattern = r"(\d+)\)\s+([^\s:]+::test\w+)"
-        
+
         test_matches = re.finditer(test_pattern, before_tests_section)
         for match in test_matches:
             test_name = match.group(2)
@@ -224,30 +223,30 @@ def serialize_results_to_markdown(results: List[TestResult], exit_code: int) -> 
         "## Test Results",
         ""
     ]
-    
+
     if not results:
         markdown_lines.append("No test results found.")
         return "\n".join(markdown_lines)
-    
+
     # Add a table for results
     markdown_lines.extend([
         "| Test Name | State | Category | Module | Assertions | Status |",
         "|-----------|-------|----------|--------|------------|--------|"
     ])
-    
+
     for result in results:
         markdown_lines.append(
             f"| {result.name} | {result.state} | {result.category} | {result.module or 'N/A'} | {result.assertion_count} | {result.status} |"
         )
-    
+
     return "\n".join(markdown_lines)
 
 
 class EvaluateStep(BasePipelineStep):
-    """Evaluate step that parses PHPUnit logs and generates normalized results."""
+    """Step to evaluate the current state and identify improvements."""
 
     def __init__(self):
-        super().__init__(slug=SLUG, name="Evaluate")
+        super().__init__(slug="evaluate", name="Evaluate")
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""

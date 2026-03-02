@@ -32,14 +32,11 @@ from opencode_pipelines.core.blueprint import (
 from opencode_pipelines.core.step_base import BasePipelineStep
 
 
-SLUG = "review"
-
-
 class ReviewStep(BasePipelineStep):
     """Review step that reviews testing plans."""
 
     def __init__(self):
-        super().__init__(slug=SLUG, name="Review")
+        super().__init__(slug="review", name="Review")
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
@@ -54,11 +51,11 @@ class ReviewStep(BasePipelineStep):
         state = pf.read_state()
 
         # Check if human review is required
-        if state.requires_human_review and context.start_at != SLUG:
+        if state.requires_human_review and context.start_at != "review":
             raise HumanReviewRequired(context.plan, "Plan requires human review")
 
         # Check if plan is already reviewed unless force is set
-        if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not context.force and context.start_at != SLUG:
+        if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not context.force and context.start_at != "review":
             raise PipelineStop(context.plan, "Plan already reviewed, use --force to re-review")
 
         ec = context.runner.run_oc("qa-reviewer", f"your file is: {context.plan}, plan is: {context.plan}")
