@@ -177,21 +177,23 @@ class PipelineExecutor:
                 self._record_skip(step.slug)
                 continue
 
-            result = self._visit(step, ctx)
+            # Check for early unlock before visiting (for nested structures that contain target)
+            token = generate_step_token(step.slug, f"sequence-{id(steps)}")
+            if step_contains_target:
+                gating.unlock_if_match(step.slug, token.unique_id)
+                ctx = replace(ctx, start_at=None)
+
+            result_visit = self._visit(step, ctx)
 
             # Unwrap StepResult if returned (backward compat with old .run() API)
-            if isinstance(result, StepResult):
-                step_ctx = result.ctx
+            if isinstance(result_visit, StepResult):
+                ctx = result_visit.ctx
             else:
-                step_ctx = result
+                ctx = result_visit
 
-            ctx = step_ctx
-
-            # Check for unlock after step execution
-            token = generate_step_token(step.slug, f"sequence-{id(steps)}")
+            # Check for unlock after step execution (for simple steps that match target)
             if gating.unlock_if_match(step.slug, token.unique_id):
                 # Gating unlocked - clear start_at from context for backward compatibility
-                from dataclasses import replace
                 ctx = replace(ctx, start_at=None)
 
         return ctx
@@ -275,21 +277,23 @@ class PipelineExecutor:
                 self._record_skip(step.slug)
                 continue
 
-            result = self._visit(step, ctx)
+            # Check for early unlock before visiting (for nested structures that contain target)
+            token = generate_step_token(step.slug, f"sequence-{id(sequence)}")
+            if step_contains_target:
+                gating.unlock_if_match(step.slug, token.unique_id)
+                ctx = replace(ctx, start_at=None)
+
+            result_visit = self._visit(step, ctx)
 
             # Unwrap StepResult if returned (backward compat with old .run() API)
-            if isinstance(result, StepResult):
-                step_ctx = result.ctx
+            if isinstance(result_visit, StepResult):
+                ctx = result_visit.ctx
             else:
-                step_ctx = result
+                ctx = result_visit
 
-            ctx = step_ctx
-
-            # Check for unlock after step execution
-            token = generate_step_token(step.slug, f"sequence-{id(sequence)}")
+            # Check for unlock after step execution (for simple steps that match target)
             if gating.unlock_if_match(step.slug, token.unique_id):
                 # Gating unlocked - clear start_at from context for backward compatibility
-                from dataclasses import replace
                 ctx = replace(ctx, start_at=None)
 
         return ctx
@@ -401,10 +405,13 @@ class PipelineExecutor:
             PipelineStop: If raised by steps inside the loop (e.g., HumanReviewRequired)
         """
         # Get max_loops from loop definition, default to 1 if not set
-        max_loops = getattr(ctx, f"max_{loop.slug}_loops", loop.max_loops or 1)
+        max_loops = getattr(ctx, f"max_{loop.slug}_loops", loop.max_loops)
+        if max_loops is None:
+            max_loops = 1
 
         # Set max_loops in context for the first time (idempotent)
-        object.__setattr__(ctx, f"max_{loop.slug}_loops", max_loops)
+        if not hasattr(ctx, f"max_{loop.slug}_loops"):
+            object.__setattr__(ctx, f"max_{loop.slug}_loops", max_loops)
 
         # Check if this specific step should run (step-level gating)
         if not loop.should_run(ctx):
@@ -415,46 +422,37 @@ class PipelineExecutor:
         print(f"    {loop.name} (max: {max_loops})")
         print("  ────────────────────────────────────")
 
-        safe_slug = loop.slug.replace('-', '_')
+        safe_slug = self._sanitize_slug(loop.slug)
         iteration_attr = f"{safe_slug}_iteration"
 
-        for logical_iteration in range(1, max_loops + 1):
+        # Check if we should start at a specific iteration from context
+        current_iteration = getattr(ctx, iteration_attr, 0)
+        start_range = max(1, current_iteration)
+
+        for logical_iteration in range(start_range, max_loops + 1):
             try:
                 # Update total_loops counter (this is a known field on PipelineContext)
-                updates = {"total_loops": ctx.total_loops + 1}
+                ctx = replace(ctx, total_loops=ctx.total_loops + 1)
 
-                if logical_iteration == 1 and ctx.start_at is not None:
-                    # First iteration - keep start_at for gating, but update counters
-
-                    # Create base context first then set dynamic attribute
-                    ctx_base = replace(ctx, **updates)
-                    ctx_with_counters = ctx_base
-                    object.__setattr__(ctx_with_counters, iteration_attr, logical_iteration)
-
-                    step_result = self._visit_sequence(loop.steps, ctx_with_counters)
+                if logical_iteration == start_range and ctx.start_at is not None:
+                    # First iteration - keep start_at for gating
+                    ctx_iter = ctx
+                    object.__setattr__(ctx_iter, iteration_attr, logical_iteration)
+                    step_result = self._visit_sequence(loop.steps, ctx_iter)
                 else:
                     # Subsequent iterations don't use start_at gating
-
-                    # Create base context first then set dynamic attribute
-                    ctx_base = replace(ctx, start_at=None, **updates)
-                    ctx_no_start = ctx_base
-                    object.__setattr__(ctx_no_start, iteration_attr, logical_iteration)
-
-                    step_result = self._visit_sequence(loop.steps, ctx_no_start)
+                    ctx_iter = replace(ctx, start_at=None)
+                    object.__setattr__(ctx_iter, iteration_attr, logical_iteration)
+                    step_result = self._visit_sequence(loop.steps, ctx_iter)
 
                 # Apply updates to result_ctx from step execution
                 if isinstance(step_result, StepResult):
-                    result_ctx = step_result.ctx
+                    ctx = step_result.ctx
                 else:
-                    result_ctx = step_result
+                    ctx = step_result
 
-                # Preserve dynamic iteration attribute across context boundaries
-                # (step_fn may return a new context that loses our dynamic attributes)
-                current_iteration_value = getattr(result_ctx, iteration_attr, logical_iteration)
-                if current_iteration_value != logical_iteration:
-                    object.__setattr__(result_ctx, iteration_attr, logical_iteration)
-
-                ctx = result_ctx
+                # Ensure dynamic iteration attribute is preserved/updated on result_ctx
+                object.__setattr__(ctx, iteration_attr, logical_iteration)
 
             except PipelineStop as e:
                 # Handle pipeline stop exceptions (e.g., HumanReviewRequired)
@@ -496,7 +494,13 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
         self._record_run(step.slug)
 
         try:
-            result = step.run(ctx)
+            # Check for _execute or run method for backward compatibility
+            if hasattr(step, '_execute'):
+                result = step._execute(ctx)
+            elif hasattr(step, 'run'):
+                result = step.run(ctx)
+            else:
+                raise AttributeError(f"Step '{step.slug}' has no _execute or run method")
 
             # Handle StepResult wrapper (backward compat with old run() method)
             if isinstance(result, StepResult):

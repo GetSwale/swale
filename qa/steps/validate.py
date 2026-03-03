@@ -32,6 +32,14 @@ class ValidateStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="validate", name="Validate")
 
+    def run(self, context: PipelineContext) -> None:
+        """Internal execution method. Called by executor or standalone runners.
+
+        Args:
+            context: The current pipeline context
+        """
+        return self._execute(context)
+
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
         # Validate should run when plan is not complete

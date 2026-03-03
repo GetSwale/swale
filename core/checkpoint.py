@@ -205,6 +205,10 @@ This method tries to use a symlink first (checkpoint_latest.json), then falls ba
         if isinstance(run_dir, str):
             run_dir = Path(run_dir)
 
+        # Ensure run_dir exists
+        if not run_dir.exists():
+            return None
+
         # Try to load via "latest" symlink
         latest_link = run_dir / "checkpoint_latest.json"
 

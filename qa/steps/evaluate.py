@@ -39,14 +39,14 @@ class TestResult:
 
 def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int, int, List[TestResult]]:
     """Parse PHPUnit JSON result data into our TestResult format.
-    
+
     Supports the dywm JsonResultPrinterExtension format (counts + separate status arrays)
     and legacy formats with 'line' key or 'test_class'/'test_method'.
-    
+
     Args:
         json_data: Parsed JSON from phpunit-json-result-printer or custom extension
         category: Test category ("Unit" or "Kernel")
-    
+
     Returns:
         Tuple of (tests, assertions, total_failures, results)
     """
@@ -55,40 +55,40 @@ def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int
         counts = json_data.get("summary", {})
     else:
         counts = json_data.get("counts", {})
-    
+
     tests = counts.get("tests", 0)
     assertions = counts.get("assertions", 0)
     total_failures = (
-        counts.get("failed", 0) + 
+        counts.get("failed", 0) +
         counts.get("errored", 0) +
         counts.get("skipped", 0) +
         counts.get("incomplete", 0) +
         counts.get("risky", 0)
     )
-    
+
     # Collect all tests from separate status arrays (new format) or legacy 'tests' array
     all_tests = []
     for status_key in ["failed", "errors", "skipped", "incomplete", "risky"]:
         all_tests.extend(json_data.get(status_key, []))
-    
+
     # Also check legacy 'tests' key
     if "tests" in json_data:
         all_tests.extend(json_data["tests"])
-    
+
     results = []
-    
+
     for test in all_tests:
         class_name = test.get("class_name") or test.get("test_class", "")
         method_name = test.get("method_name") or test.get("test_method", "")
-        
+
         # Build full test name (matching Drupal's format)
         if "::" in class_name:
             class_part = class_name.split("::")[0]
         else:
             class_part = class_name
-        
+
         full_name = f"{class_part}::{method_name}" if method_name else class_name
-        
+
         # Extract line number (supports both 'line_number' and legacy 'line')
         line = None
         line_value = test.get("line_number") or test.get("line")
@@ -97,7 +97,7 @@ def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int
                 line = int(line_value)
             except (ValueError, TypeError):
                 pass
-        
+
         # Determine state based on which array the test came from
         state = "ERROR"  # Default for failed/errors
         if any(test in json_data.get("skipped", []) for _ in [1]):
@@ -106,14 +106,14 @@ def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int
             state = "INCOMPLETE"
         elif any(test in json_data.get("risky", []) for _ in [1]):
             state = "RISKY"
-        
+
         # Build message from test data (supports multiple field names)
         message = ""
         if "failure_reason" in test and test["failure_reason"]:
             message = test["failure_reason"]
         elif "message" in test and test["message"]:
             message = test["message"]
-        
+
         # Handle comparison failures if present (supports both key formats)
         comparison_failures = test.get("comparison_failures", []) or []
         for cf in comparison_failures:
@@ -121,12 +121,12 @@ def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int
             actual = cf.get("actual_value") or cf.get("actual", "")
             diff = cf.get("diff", "")
             message += f"\nExpected: {expected}\nActual: {actual}\nDiff:\n{diff}"
-        
+
         # Build details from exception info
         details_lines = []
         if "exception_class" in test:
             details_lines.append(f"{test['exception_class']}: {message}")
-        
+
         results.append(TestResult(
             name=full_name,
             state=state,
@@ -139,7 +139,7 @@ def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int
             details="\n".join(details_lines) if details_lines else None,
             status="FAILED" if state in ("ERROR", "SKIPPED", "INCOMPLETE") else "OK"
         ))
-    
+
     return tests, assertions, total_failures, results
 
 
@@ -219,6 +219,14 @@ class EvaluateStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="evaluate", name="Evaluate")
 
+    def run(self, context: PipelineContext) -> Path:
+        """Internal execution method. Called by executor or standalone runners.
+
+        Args:
+            context: The current pipeline context
+        """
+        return self._execute(context)
+
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
         return True
@@ -250,7 +258,7 @@ class EvaluateStep(BasePipelineStep):
 
         # Look for JSON result file (new format) or fall back to text logs (legacy)
         json_log_path = context.unit_log_override if context.unit_log_override else (run_dir / "phpunit-results.json")
-        
+
         exit_code_path = run_dir / "tests.exitcode"
         exit_code = -1
         if exit_code_path.exists():
@@ -310,7 +318,7 @@ class EvaluateStep(BasePipelineStep):
             )
             (run_dir / "evaluate-unit.md").write_text(unit_markdown, encoding="utf-8")
 
-        # Generate separate Kernel markdown if kernel tests exist  
+        # Generate separate Kernel markdown if kernel tests exist
         kernel_results = [r for r in all_results if r.category == "Kernel"]
         if kernel_results:
             kernel_markdown = serialize_results_to_markdown_bullets(

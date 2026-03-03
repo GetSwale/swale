@@ -99,16 +99,18 @@ class PipelineContext:
         if self.ignored_paths is None:
             object.__setattr__(self, 'ignored_paths', [])
 
-        # Initialize gating manager from start_at
-        if self.gating is None and self.start_at is not None:
-            from opencode_pipelines.core.gating import create_gating_manager_from_context
-            object.__setattr__(self, 'gating', create_gating_manager_from_context(self.start_at))
-
         # Rehydrate state from checkpoint if run_dir exists and start_at is set
+        # This MUST happen before gating initialization so that rehydrated state
+        # can influence what steps are considered "already run"
         if self.run_dir and self.start_at is not None:
             checkpoint_data = self._rehydrate_from_checkpoint_file()
             if checkpoint_data:
                 self._rehydrate_from_checkpoint(checkpoint_data)
+
+        # Initialize gating manager from start_at
+        if self.gating is None and self.start_at is not None:
+            from opencode_pipelines.core.gating import create_gating_manager_from_context
+            object.__setattr__(self, 'gating', create_gating_manager_from_context(self.start_at))
 
     def _rehydrate_from_checkpoint(self, checkpoint_data: Dict[str, Any]) -> None:
         """Restore state from a loaded checkpoint.
@@ -126,9 +128,10 @@ This method merges checkpoint data back into the context after initialization wh
         # Restore computed state values
         object.__setattr__(self, 'total_loops', ctx_dict.get('total_loops', 0))
 
-        # Use utility function to restore loop counters from dynamic_fields
-        from opencode_pipelines.core.checkpoint import apply_loop_counters_to_context
-        apply_loop_counters_to_context(self, ctx_dict.get('dynamic_fields', {}))
+        # Restore loop counters by setting them as attributes on this object
+        dynamic_fields = ctx_dict.get('dynamic_fields', {})
+        for attr_name, value in dynamic_fields.items():
+            object.__setattr__(self, attr_name, value)
 
         # Restore status tracking fields
         if 'test_exit_code' in ctx_dict and ctx_dict['test_exit_code'] is not None:
@@ -143,19 +146,29 @@ This method merges checkpoint data back into the context after initialization wh
 
 Returns the raw JSON structure for manual merging into context."""
         try:
-            if not self.run_dir or hasattr(self.start_at, '__iter__'):  # start_at is int (index skip)
+            if not self.run_dir:
                 return None
+
+            # check if start_at is iterable (like a list of slugs)
+            if not isinstance(self.start_at, (str, int)) and self.start_at is not None:
+                 return None
 
             run_path = Path(self.run_dir) if isinstance(self.run_dir, str) else self.run_dir
 
             # If we're starting at the beginning, we don't rehydrate
             # But gating manager uses start_at as target.
 
+            # Resolve checkpoint relative to run_dir's parent if it's a specific timestamped dir
+            # The checkpoint system often saves to run_dir directly or one level up.
             from opencode_pipelines.core.checkpoint import StateCheckpoint
+
+            # Try run_dir first, then parent if run_dir ends with a timestamp
             checkpoint_file = StateCheckpoint.load_latest(run_path)
+            if not checkpoint_file:
+                 # Check parent directory in case run_dir is a new timestamped dir
+                 checkpoint_file = StateCheckpoint.load_latest(run_path.parent)
 
             if not checkpoint_file:
-                print(f"  ℹ️ No existing checkpoint found in {run_path}")
                 return None
 
             loop_status = ", ".join(
@@ -403,7 +416,7 @@ class LoopSequence(CompositeStep):
         super().__init__(name=name, slug=slug)
         self.name = name
         self.slug = slug
-        self.max_loops = max_loops or 1
+        self.max_loops = max_loops if max_loops is not None else 1
         self.condition = condition
         self.description = description
 

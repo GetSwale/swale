@@ -449,11 +449,35 @@ def _format_activity_section(activity: str) -> str:
     return f"## Activity Log\n\n{activity}"
 
 
+def run(context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
+    """Execute report step."""
+    step = ReportStep()
+    return step.run(context, pipeline_outcome)
+
+
+def _execute(context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
+    """Execute report step (legacy)."""
+    step = ReportStep()
+    return step.run(context, pipeline_outcome)
+
+
 class ReportStep(BasePipelineStep):
     """Report step that reviews testing plans."""
 
     def __init__(self):
         super().__init__(slug="report", name="Review")
+
+    def run(self, context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
+        """Internal execution method. Called by executor or standalone runners.
+
+        Args:
+            context: The current pipeline context
+            pipeline_outcome: one of 'complete', 'failed', 'max_loops', 'human_review', 'stopped'
+
+        Returns:
+            Path: Path to the generated report
+        """
+        return self._execute(context, pipeline_outcome)
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
@@ -595,23 +619,23 @@ def main() -> None:
     import argparse
     from opencode_pipelines.core.runner import CommandRunner, PROJECT_ROOT
     from opencode_pipelines.core.blueprint import PipelineContext
-    
+
     # Resolve OC_RUN
     SCRIPT_DIR = Path(__file__).resolve().parent
     OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
-    
+
     parser = argparse.ArgumentParser(description="Generate QA report from plan and test results")
     parser.add_argument("plan_file", help="Path to the plan file")
     parser.add_argument("--outcome", default="complete", help="Pipeline outcome (default: complete)")
     parser.add_argument("--run-dir", required=True, help="Run directory containing test results")
-    
+
     args = parser.parse_args()
-    
+
     # Create a minimal context for direct execution
     runner = CommandRunner(PROJECT_ROOT, OC_RUN)
     plan_path = Path(args.plan_file).resolve()
     run_dir = Path(args.run_dir).resolve()
-    
+
     # Create a basic PipelineContext
     ctx = PipelineContext(
         plan=plan_path,
@@ -624,7 +648,7 @@ def main() -> None:
         tactical_loop=1,
         force=False
     )
-    
+
     # Run the report generation
     report_path = run(ctx, args.outcome)
     print(f"Report generated at: {report_path}")

@@ -63,7 +63,7 @@ def test_report_run(tmp_path):
 
     ctx = FakeCtx(plan=plan_path, run_dir=run_dir, runner=FakeRunner())
 
-    report_path = report._execute(ctx, "complete")
+    report_path = report.run(ctx, "complete")
 
     assert report_path.exists()
     content = report_path.read_text()

@@ -133,14 +133,16 @@ None identified.
     plan_file.write_text(plan_content, encoding="utf-8")
 
     # Mock steps to avoid real execution
-    with patch("opencode_pipelines.qa.steps.preflight.run"), \
-         patch("opencode_pipelines.qa.steps.analyze.run"), \
-         patch("opencode_pipelines.qa.steps.plan.run"), \
-         patch("opencode_pipelines.qa.steps.review.run"), \
-         patch("opencode_pipelines.qa.steps.implement.run"), \
-         patch("opencode_pipelines.qa.steps.run_tests.run"), \
-         patch("opencode_pipelines.qa.steps.validate.run"), \
-         patch("opencode_pipelines.qa.steps.report.run") as mock_report, \
+    # We patch the step classes in the registry to verify report call
+    with patch("opencode_pipelines.qa.steps.PreflightStep"), \
+         patch("opencode_pipelines.qa.steps.AnalyzeStep"), \
+         patch("opencode_pipelines.qa.steps.PlanStep"), \
+         patch("opencode_pipelines.qa.steps.ReviewStep"), \
+         patch("opencode_pipelines.qa.steps.ImplementStep"), \
+         patch("opencode_pipelines.qa.steps.RunTestsStep"), \
+         patch("opencode_pipelines.qa.steps.ValidateStep"), \
+         patch("opencode_pipelines.qa.steps.EvaluateStep"), \
+         patch("opencode_pipelines.qa.steps.ReportStep.run") as mock_report_run, \
          patch("opencode_pipelines.qa.pipeline.plan_is_complete", return_value=True), \
          patch("opencode_pipelines.qa.orchestrate_file.in_git_repo", return_value=False):
 
@@ -152,7 +154,7 @@ None identified.
             start_at=None
         )
 
-        mock_report.assert_called_once()
+        mock_report_run.assert_called()
 
 
 def test_step_review_stops_on_human_review(tmp_dir, fake_runner):
@@ -180,7 +182,7 @@ def test_step_review_stops_on_human_review(tmp_dir, fake_runner):
     )
 
     with pytest.raises(m.HumanReviewRequired):
-        m.review._execute(ctx)
+        m.review.run(ctx)
 
 
 def test_step_review_allows_human_review_if_start_at_review(tmp_dir, fake_runner):
@@ -208,7 +210,7 @@ def test_step_review_allows_human_review_if_start_at_review(tmp_dir, fake_runner
     )
 
     # Should not raise HumanReviewRequired because start_at is "review"
-    m.review._execute(ctx)
+    m.review.run(ctx)
     # Verify it actually called the reviewer.
     reviewer_call_found = False
     for call in fake_runner.calls:

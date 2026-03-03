@@ -70,6 +70,14 @@ class AnalyzeStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="analyze", name="Analysis")
 
+    def run(self, context: PipelineContext) -> None:
+        """Internal execution method. Called by executor or standalone runners.
+
+        Args:
+            context: The current pipeline context
+        """
+        return self._execute(context)
+
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
         return True

@@ -49,6 +49,14 @@ class RunTestsStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="run_tests", name="Run Tests")
 
+    def run(self, context: PipelineContext) -> None:
+        """Internal execution method. Called by executor or standalone runners.
+
+        Args:
+            context: The current pipeline context
+        """
+        return self._execute(context)
+
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
         return True
@@ -81,7 +89,7 @@ class RunTestsStep(BasePipelineStep):
             log_file = run_dir / "phpunit-unit.log"
             json_file = run_dir / "phpunit-results.json"
             rel_unit_dir = os.path.relpath(unit_dir, root_path)
-            
+
             # Run PHPUnit and capture JSON from stdout (extension writes to both file and stdout)
             result = runner.run_ddev(
                 ["exec", "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_unit_dir],
@@ -93,14 +101,14 @@ class RunTestsStep(BasePipelineStep):
                 ["exec", "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_unit_dir]
             )
             stdout = captured.stdout
-            
+
             # Write text log
             with open(log_file, 'w', encoding='utf-8') as f:
                 f.write(stdout)
-            
+
             if ec != 0:
                 total_ec = 1
-            
+
             # Extract JSON from stdout (extension outputs JSON at the end)
             try:
                 # Find JSON output in stdout - extension writes it as a separate block
@@ -114,7 +122,7 @@ class RunTestsStep(BasePipelineStep):
                                 break
                         except (json_module.JSONDecodeError, ValueError):
                             continue
-                
+
                 if json_match:
                     json_file.write_text(json_module.dumps(json_match, indent=2))
                     print(f"  ✓ JSON results written to {json_file}")
@@ -148,20 +156,20 @@ class RunTestsStep(BasePipelineStep):
                 "SIMPLETEST_BASE_URL=http://web",
                 "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_kernel_dir
             ]
-            
+
             # Run with logging
             ec = runner.run_ddev(cmd, log_file=log_file)
             # Capture output for JSON parsing
             captured = runner.run_captured(cmd)
             stdout = captured.stdout
-            
+
             # Write text log
             with open(log_file, 'w', encoding='utf-8') as f:
                 f.write(stdout)
-            
+
             if ec != 0:
                 total_ec = 1
-            
+
             # Extract JSON from stdout (extension writes to both file and stdout)
             try:
                 json_match = None
@@ -174,7 +182,7 @@ class RunTestsStep(BasePipelineStep):
                                 break
                         except (json_module.JSONDecodeError, ValueError):
                             continue
-                
+
                 if json_match:
                     json_file.write_text(json_module.dumps(json_match, indent=2))
                     print(f"  ✓ Kernel JSON results written to {json_file}")
