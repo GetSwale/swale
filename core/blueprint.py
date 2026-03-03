@@ -351,10 +351,15 @@ class StepSequence(CompositeStep):
             # If we reach here, we are either at or after the start_at step
             result = step.run(ctx)
             ctx = result.ctx
-            # If we're at the exact start_at step, clear it from context so it doesn't
-            # trigger again in subsequent sequences (like in a loop).
-            if ctx.start_at is not None and effective_start_at is not None and ctx.start_at == effective_start_at:
+            
+            # Clear start_at if it matches effective_start_at (exact match reached)
+            if effective_start_at is not None and ctx.start_at == effective_start_at:
                 ctx = replace(ctx, start_at=None)
+            
+            # Also clear if nested execution already cleared it
+            elif effective_start_at is not None and ctx.start_at is None:
+                # Nested execution handled it - this is fine
+                pass
 
         return StepResult(ctx)
 

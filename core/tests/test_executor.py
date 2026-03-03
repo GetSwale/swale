@@ -267,6 +267,176 @@ def test_execution_trace_recording():
     assert executor._trace.steps_run == ["step1", "step2"]
 
 
+def test_executor_index_based_start_at():
+    """Test index-based start_at gating."""
+    executed = []
+    
+    def step0(ctx):
+        executed.append("step0")
+        return ctx
+    
+    def step1(ctx):
+        executed.append("step1")
+        return ctx
+    
+    def step2(ctx):
+        executed.append("step2")
+        return ctx
+    
+    seq = StepSequence()
+    seq.add_step("Step 0", "step0", step0)
+    seq.add_step("Step 1", "step1", step1)
+    seq.add_step("Step 2", "step2", step2)
+    
+    ctx = PipelineContext(
+        runner=None,
+        php_file="",
+        rel_path="",
+        rel_noext="",
+        plan="test-plan",
+        run_dir="/tmp/test",
+        max_strategic_loops=10,
+        start_at=1,  # Start from index 1 (step1)
+        force=False,
+        max_tactical_retries=2
+    )
+    executor = PipelineExecutor(trace_enabled=True)
+    result = executor.execute(seq, ctx)
+    
+    assert executed == ["step1", "step2"], f"Expected ['step1', 'step2'], got {executed}"
+    assert executor._trace is not None
+    assert executor._trace.steps_skipped == ["step0"]
+
+
+def test_executor_start_at_clearing_after_exact_match():
+    """Test that start_at is cleared after exact slug match."""
+    executed = []
+    
+    def step1(ctx):
+        executed.append("step1")
+        return ctx
+    
+    def step2(ctx):
+        executed.append("step2")
+        # Verify start_at was cleared
+        assert ctx.start_at is None, f"Expected start_at to be cleared, got {ctx.start_at}"
+        return ctx
+    
+    seq = StepSequence()
+    seq.add_step("Step 1", "target_slug", step1)
+    seq.add_step("Step 2", "step2", step2)
+    
+    ctx = PipelineContext(
+        runner=None,
+        php_file="",
+        rel_path="",
+        rel_noext="",
+        plan="test-plan",
+        run_dir="/tmp/test",
+        max_strategic_loops=10,
+        start_at="target_slug",
+        force=False,
+        max_tactical_retries=2
+    )
+    executor = PipelineExecutor()
+    result = executor.execute(seq, ctx)
+    
+    assert executed == ["step1", "step2"], f"Expected ['step1', 'step2'], got {executed}"
+
+
+def test_executor_start_at_clearing_in_nested_sequence():
+    """Test that start_at clearing works correctly in nested sequences."""
+    executed = []
+    
+    def inner_step(ctx):
+        executed.append("inner")
+        # Verify start_at was cleared after reaching target
+        assert ctx.start_at is None, f"Expected start_at to be cleared, got {ctx.start_at}"
+        return ctx
+    
+    outer_seq = StepSequence()
+    outer_seq.add_step("outer_before", "before", lambda c: (executed.append("before"), c)[1])
+    
+    inner_seq = StepSequence()
+    # Use 'target' as the slug to match what we're searching for
+    inner_seq.add_step("inner_target", "target", inner_step)
+    
+    # Wrap nested sequence properly - child_slugs should contain the actual step slug
+    outer_seq.add(inner_seq.slug, "Inner Sequence", inner_seq, child_slugs=["target"])
+    outer_seq.add_step("outer_after", "after", lambda c: (executed.append("after"), c)[1])
+    
+    ctx = PipelineContext(
+        runner=None,
+        php_file="",
+        rel_path="",
+        rel_noext="",
+        plan="test-plan",
+        run_dir="/tmp/test",
+        max_strategic_loops=10,
+        start_at="target",
+        force=False,
+        max_tactical_retries=2
+    )
+    executor = PipelineExecutor()
+    result = executor.execute(outer_seq, ctx)
+    
+    assert executed == ["inner"], f"Expected ['inner'], got {executed}"
+
+
+def test_executor_start_at_clearing_across_loop_iterations():
+    """Test that start_at clearing works within a single sequence with nested loops."""
+    execution_rounds = []
+    
+    def create_tactical_sequence(ctx):
+        seq = StepSequence()
+        seq.add_step("implement", "implement", 
+                     lambda c: (execution_rounds.append(("implement", ctx.tactical_loop)), c)[1])
+        seq.add_step("run_tests", "run_tests",
+                     lambda c: (execution_rounds.append(("run_tests", ctx.tactical_loop)), c)[1])
+        return seq
+    
+    def tactical_iteration(ctx):
+        ctx = replace(ctx, total_loops=ctx.total_loops + 1, tactical_loop=ctx.tactical_loop + 1)
+        seq = create_tactical_sequence(ctx)
+        result = seq.run(ctx)
+        return result.ctx if hasattr(result, 'ctx') else result
+    
+    def strategic_iteration(ctx):
+        seq = StepSequence()
+        seq.add_step("analyze", "analyze", lambda c: (execution_rounds.append(("analyze", ctx.strategic_loop)), c)[1])
+        seq.add_step("plan", "plan", lambda c: (execution_rounds.append(("plan", ctx.strategic_loop)), c)[1])
+        seq.add("tactical", "Tactical Loop", 
+                lambda c: tactical_iteration(c), child_slugs=["implement", "run_tests"])
+        return seq
+    
+    # Test with start_at="implement" - should skip analyze/plan and run only implement/run_tests
+    execution_rounds = []
+    ctx = PipelineContext(
+        runner=None,
+        php_file="",
+        rel_path="",
+        rel_noext="",
+        plan="test-plan",
+        run_dir="/tmp/test",
+        max_strategic_loops=3,
+        start_at="implement",
+        force=False,
+        max_tactical_retries=2
+    )
+    
+    seq = strategic_iteration(ctx)
+    result = seq.run(ctx)
+    ctx = result.ctx if hasattr(result, 'ctx') else result
+    
+    # Should only execute implement and run_tests (not analyze/plan)
+    assert ("implement", 1) in execution_rounds or any("implement" in str(r) for r in execution_rounds), \
+        "Implement should execute when start_at matches nested step"
+    
+    # Verify that steps before the target were skipped
+    non_tactical = [r for r in execution_rounds if r[0] not in ["implement", "run_tests"]]
+    assert len(non_tactical) == 0, f"Should skip analyze/plan when start_at='implement', got {non_tactical}"
+
+
 if __name__ == "__main__":
     test_executor_basic_execution()
     print("test_executor_basic_execution passed!")
