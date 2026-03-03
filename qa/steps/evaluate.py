@@ -219,14 +219,6 @@ class EvaluateStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="evaluate", name="Evaluate")
 
-    def run(self, context: PipelineContext) -> Path:
-        """Internal execution method. Called by executor or standalone runners.
-
-        Args:
-            context: The current pipeline context
-        """
-        return self._execute(context)
-
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
         return True

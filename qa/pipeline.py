@@ -39,10 +39,10 @@ class QAPipeline(BasePipeline):
         validate_step = self.registry.get_step("validate")
 
         return (StepSequence()
-                .add("implement", "Implement", lambda c: (implement_step.run(c), c)[1])
-                .add("run_tests", "Run Tests", lambda c: replace(c, test_exit_code=run_tests_step.run(c)))
-                .add("evaluate", "Evaluate", lambda c: (evaluate_step.run(c), c)[1])
-                .add("validate", "Validate", lambda c: (validate_step.run(c), c)[1]))
+                .add("implement", "Implement", lambda c: (implement_step._execute(c), c)[1])
+                .add("run_tests", "Run Tests", lambda c: replace(c, test_exit_code=run_tests_step._execute(c)))
+                .add("evaluate", "Evaluate", lambda c: (evaluate_step._execute(c), c)[1])
+                .add("validate", "Validate", lambda c: (validate_step._execute(c), c)[1]))
 
     def _strategic_sequence(self, ctx: PipelineContext) -> StepSequence:
         """Create the strategic sequence for analyze -> plan -> review."""
@@ -51,9 +51,9 @@ class QAPipeline(BasePipeline):
         review_step = self.registry.get_step("review")
 
         return (StepSequence()
-                .add("analyze", "Analyze", lambda c: (analyze_step.run(c), c)[1])
-                .add("plan", "Plan", lambda c: (plan_step.run(c), c)[1])
-                .add("review", "Review", lambda c: (review_step.run(c), c)[1]))
+                .add("analyze", "Analyze", lambda c: (analyze_step._execute(c), c)[1])
+                .add("plan", "Plan", lambda c: (plan_step._execute(c), c)[1])
+                .add("review", "Review", lambda c: (review_step._execute(c), c)[1]))
 
     def _update_tactical_state(self, ctx: PipelineContext) -> PipelineContext:
         """Update tactical loop state and counters."""
@@ -141,9 +141,9 @@ class QAPipeline(BasePipeline):
             raise RuntimeError("Required steps not found in registry")
 
         strategic_sequence = (StepSequence()
-                              .add("analyze", "Analyze", lambda c: (analyze_step.run(c), c)[1])
-                              .add("plan", "Plan", lambda c: (plan_step.run(c), c)[1])
-                              .add("review", "Review", lambda c: (review_step.run(c), c)[1])
+                              .add("analyze", "Analyze", lambda c: (analyze_step._execute(c), c)[1])
+                              .add("plan", "Plan", lambda c: (plan_step._execute(c), c)[1])
+                              .add("review", "Review", lambda c: (review_step._execute(c), c)[1])
                               .add("tactical_loop_with_state", "Tactical Loop with State", run_tactical_with_state))
 
         # Create strategic outer loop using direct LoopSequence instantiation with override support
@@ -185,7 +185,8 @@ class QAPipeline(BasePipeline):
 
         # Generate final report
         try:
-            report._execute(context, pipeline_outcome="complete")
+            from opencode_pipelines.qa.steps.report import ReportStep
+            ReportStep()._execute(context, pipeline_outcome="complete")
         except Exception as e:
             print(f"  ⚠️  Report generation failed (non-fatal): {e}")
 

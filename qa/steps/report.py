@@ -452,7 +452,7 @@ def _format_activity_section(activity: str) -> str:
 def run(context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
     """Execute report step."""
     step = ReportStep()
-    return step.run(context, pipeline_outcome)
+    return step._execute(context, pipeline_outcome)
 
 
 def _execute(context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
@@ -466,18 +466,6 @@ class ReportStep(BasePipelineStep):
 
     def __init__(self):
         super().__init__(slug="report", name="Review")
-
-    def run(self, context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
-        """Internal execution method. Called by executor or standalone runners.
-
-        Args:
-            context: The current pipeline context
-            pipeline_outcome: one of 'complete', 'failed', 'max_loops', 'human_review', 'stopped'
-
-        Returns:
-            Path: Path to the generated report
-        """
-        return self._execute(context, pipeline_outcome)
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""

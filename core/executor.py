@@ -127,7 +127,7 @@ class PipelineExecutor:
         # No gating - execute all steps normally
         for step in steps:
             result = self._visit(step, ctx)
-            # Unwrap StepResult if returned (backward compat with old .run() API)
+            # Unwrap StepResult if returned
             if isinstance(result, StepResult):
                 ctx = result.ctx
             else:
@@ -149,7 +149,7 @@ class PipelineExecutor:
                 continue
 
             result = self._visit(step, ctx)
-            # Unwrap StepResult if returned (backward compat with old .run() API)
+            # Unwrap StepResult if returned
             if isinstance(result, StepResult):
                 ctx = result.ctx
             else:
@@ -185,7 +185,7 @@ class PipelineExecutor:
 
             result_visit = self._visit(step, ctx)
 
-            # Unwrap StepResult if returned (backward compat with old .run() API)
+            # Unwrap StepResult if returned
             if isinstance(result_visit, StepResult):
                 ctx = result_visit.ctx
             else:
@@ -223,7 +223,7 @@ class PipelineExecutor:
 
             result = self._visit(step, ctx)
 
-            # Unwrap StepResult if returned (backward compat with old .run() API)
+            # Unwrap StepResult if returned
             if isinstance(result, StepResult):
                 step_ctx = result.ctx
             else:
@@ -285,7 +285,7 @@ class PipelineExecutor:
 
             result_visit = self._visit(step, ctx)
 
-            # Unwrap StepResult if returned (backward compat with old .run() API)
+            # Unwrap StepResult if returned
             if isinstance(result_visit, StepResult):
                 ctx = result_visit.ctx
             else:
@@ -323,7 +323,7 @@ class PipelineExecutor:
 
             result = self._visit(step, ctx)
 
-            # Unwrap StepResult if returned (backward compat with old .run() API)
+            # Unwrap StepResult if returned
             if isinstance(result, StepResult):
                 step_ctx = result.ctx
             else:
@@ -371,7 +371,7 @@ class PipelineExecutor:
                 continue
 
             result = self._visit(step, ctx)
-            # Unwrap StepResult if returned (backward compat with old .run() API)
+            # Unwrap StepResult if returned
             if isinstance(result, StepResult):
                 ctx = result.ctx
             else:
@@ -494,20 +494,13 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
         self._record_run(step.slug)
 
         try:
-            # Check for _execute or run method for backward compatibility
+            # Check for _execute method
             if hasattr(step, '_execute'):
                 result = step._execute(ctx)
-            elif hasattr(step, 'run'):
-                result = step.run(ctx)
             else:
-                raise AttributeError(f"Step '{step.slug}' has no _execute or run method")
+                raise AttributeError(f"Step '{step.slug}' has no _execute method")
 
-            # Handle StepResult wrapper (backward compat with old run() method)
-            if isinstance(result, StepResult):
-                new_ctx = result.ctx
-
-            else:
-                new_ctx = result
+            new_ctx = result
 
             # Create checkpoint after key steps for resilience
             self._create_checkpoint_after_step(step.slug, new_ctx)
@@ -523,12 +516,19 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
     def _create_checkpoint_after_step(
         self,
         step_slug: str,
-        ctx: PipelineContext
+        ctx_or_result: Any
     ) -> None:
         """Create checkpoint after key steps for pipeline resilience.
 
         This method creates checkpoints only after meaningful state-changing operations to optimize performance while preserving execution state for rehydration scenarios."""
         from pathlib import Path
+        from opencode_pipelines.core.blueprint import StepResult
+
+        # Unwrap context if StepResult passed
+        if isinstance(ctx_or_result, StepResult):
+            ctx = ctx_or_result.ctx
+        else:
+            ctx = ctx_or_result
 
         try:
             # Import here to avoid circular dependency issues
@@ -584,30 +584,11 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
 
         from opencode_pipelines.core.blueprint import _SequenceStepWrapper
 
-        result = None
         if hasattr(step, '_execute'):
             result = step._execute(ctx)
 
-        elif hasattr(step, 'run'):
-            # Special case: wrapped sequences need start_at cleared before execution
-            # because they may contain the target slug in child_slugs but not as actual step slugs
-            from dataclasses import replace
-
-            if isinstance(step, _SequenceStepWrapper):
-                ctx = replace(ctx, start_at=None)
-
-            result = step.run(ctx)
-
-            # Unwrap StepResult if returned (backward compat with old .run() API)
-            if isinstance(result, StepResult):
-                return result.ctx
-
         else:
-            raise ValueError(f"Step '{step.slug}' has no _execute or run method")
-
-        # Unwrap StepResult if returned (backward compat with old .run() API)
-        if isinstance(result, StepResult):
-            return result.ctx
+            raise ValueError(f"Step '{step.slug}' has no _execute method")
 
         return result
 
