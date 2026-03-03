@@ -26,9 +26,8 @@ from pathlib import Path
 from unittest.mock import Mock
 from dataclasses import replace
 
-from opencode_pipelines.core.blueprint import (
-    PipelineContext, StepSequence, LoopSequence, SimpleStep
-)
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.steps import StepSequence, LoopSequence, SimpleStep
 from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.runner import CommandRunner
 

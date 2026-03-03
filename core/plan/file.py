@@ -1,0 +1,236 @@
+# Plan File Management
+
+"""Domain layer: Plan file I/O operations and state management."""
+
+from __future__ import annotations
+
+import re
+import shutil
+from dataclasses import replace
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Optional
+
+from opencode_pipelines.core.models import PipelineState, Status, ReviewStatus
+
+
+class PlanFile:
+    """Manages reading and writing pipeline state from markdown plan files.
+
+    This class provides I/O operations for the markdown-based plan format used
+    by the QA pipeline. It handles parsing of the "## Pipeline State" section,
+    updating status fields, and managing the activity log.
+
+    Attributes:
+        path: Path to the markdown plan file
+    """
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def read_state(self) -> PipelineState:
+        """Parses the markdown file to extract PipelineState.
+
+        Reads the "## Pipeline State" section and extracts all status fields,
+        loop counters, and activity information. Returns default state if
+        file doesn't exist or is malformed.
+
+        Returns:
+            PipelineState with values extracted from plan file
+        """
+        if not self.path.exists():
+            return PipelineState()
+
+        content = self.path.read_text(encoding="utf-8")
+
+        def extract(key: str) -> str:
+            for line in content.splitlines():
+                # Flexible match: key might be preceded by list markers and whitespace
+                # e.g. "  - Implementation status: `COMPLETE`"
+                if key in line and ":" in line:
+                    _, _, value = line.partition(":")
+                    # Strip markdown formatting and surrounding whitespace
+                    val = value.strip().strip("`").strip("*").strip("_").strip("~").strip()
+                    # Grab first word to ignore trailing comments or punctuation
+                    word = val.split()[0] if val else ""
+                    # If the word itself still has trailing markdown markers (like ` or *)
+                    # we strip them again.
+                    word = word.strip("`").strip("*").strip("_").strip("~")
+                    return word
+            return ""
+
+        plan_status = ReviewStatus.DRAFT
+        plan_status_str = extract("Plan status")
+        if plan_status_str:
+            try:
+                plan_status = ReviewStatus(plan_status_str)
+            except ValueError:
+                pass
+
+        implementation_status = Status.NOT_STARTED
+        impl_status_str = extract("Implementation status")
+        if impl_status_str:
+            try:
+                implementation_status = Status(impl_status_str)
+            except ValueError:
+                pass
+
+        validation_status = Status.NOT_STARTED
+        val_status_str = extract("Validation status")
+        if val_status_str:
+            try:
+                validation_status = Status(val_status_str)
+            except ValueError:
+                pass
+
+        loop_count = 0
+        loop_count_str = extract("Loop count")
+        if loop_count_str.isdigit():
+            loop_count = int(loop_count_str)
+
+        last_action = extract("Last action")
+
+        human_review_str = extract("Requires human review")
+        requires_human_review = (human_review_str.upper() == "YES")
+
+        activity = self.read_activity()
+
+        return PipelineState(
+            plan_status=plan_status,
+            implementation_status=implementation_status,
+            validation_status=validation_status,
+            loop_count=loop_count,
+            last_action=last_action,
+            requires_human_review=requires_human_review,
+            activity=activity
+        )
+
+    def write_state(self, state: PipelineState) -> None:
+        """Updates the markdown file with the given PipelineState.
+
+        Updates the "## Pipeline State" section in-place without modifying
+        other sections of the file. Does nothing if file doesn't exist.
+
+        Args:
+            state: The PipelineState to write to the plan file
+        """
+        if not self.path.exists():
+            # If it doesn't exist, we might want to create a template,
+            # but for now let's mirror existing behavior which expects it to exist
+            # or be created by the planner.
+            return
+
+        content = self.path.read_text(encoding="utf-8")
+        lines = content.splitlines(keepends=True)
+        updated_lines = []
+
+        mapping = {
+            "Plan status": f"`{state.plan_status.value}`",
+            "Implementation status": f"`{state.implementation_status.value}`",
+            "Validation status": f"`{state.validation_status.value}`",
+            "Loop count": str(state.loop_count),
+            "Last action": state.last_action,
+            "Requires human review": "`YES`" if state.requires_human_review else "`NO`"
+        }
+
+        for line in lines:
+            found = False
+            for key, value in mapping.items():
+                if key in line and ":" in line:
+                    prefix, _, _ = line.partition(":")
+                    updated_lines.append(f"{prefix}: {value}\n")
+                    found = True
+                    break
+            if not found:
+                updated_lines.append(line)
+
+        self.path.write_text("".join(updated_lines), encoding="utf-8")
+
+    def read_activity(self) -> str:
+        """Extracts the Activity Log section for context.
+
+        Returns all content between "## Activity Log" header and the next
+        separator line (---). Returns empty string if file doesn't exist.
+
+        Returns:
+            String containing activity log entries
+        """
+        if not self.path.exists():
+            return ""
+        text = self.path.read_text(encoding="utf-8")
+        in_log = False
+        log_lines = []
+        for line in text.splitlines():
+            if "## Activity Log" in line:
+                in_log = True
+                continue
+            if in_log:
+                if line.strip() == "---":
+                    break
+                log_lines.append(line)
+        return "\n".join(log_lines).strip()
+
+    def append_activity(self, message: str) -> None:
+        """Appends a timestamped entry to the Activity Log.
+
+        Inserts the new entry at the top of the activity section, immediately
+        after the "## Activity Log" header. Does nothing if file doesn't exist.
+
+        Args:
+            message: The activity message to append with timestamp
+        """
+        if not self.path.exists():
+            return
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        entry = f"- {ts} — {message}"
+        text = self.path.read_text(encoding="utf-8")
+        if "## Activity Log" in text:
+            # Ensure we insert it after the header and potentially before existing entries
+            text = text.replace(
+                "## Activity Log",
+                f"## Activity Log\n{entry}",
+                1,
+            )
+            self.path.write_text(text, encoding="utf-8")
+
+    def record_action(self, agent_slug: str, log_message: str, **state_overrides: Any) -> None:
+        """Robustly records an orchestrator action.
+
+        Updates 'Last action', optionally updates other state fields via overrides,
+        and appends to the activity log with timestamp.
+
+        Args:
+            agent_slug: The slug identifier of the agent performing the action
+            log_message: Human-readable description of the action taken
+            **state_overrides: Additional state fields to update (e.g., loop_count)
+        """
+        state = self.read_state()
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        # Update last_action automatically
+        updates = {
+            "last_action": f"{agent_slug}-orchestrator — {ts}",
+            **state_overrides
+        }
+        state = replace(state, **updates)
+
+        self.write_state(state)
+        self.append_activity(log_message)
+
+    def validate(self) -> bool:
+        """Return True if the plan file exists and has basic structure.
+
+        Checks that the file exists, has at least 10 lines, and contains
+        the required "## Pipeline State" section header.
+
+        Returns:
+            True if plan has minimum valid structure, False otherwise
+        """
+        if not self.path.exists():
+            return False
+        text = self.path.read_text(encoding="utf-8")
+        if len(text.splitlines()) < 10:
+            return False
+        if "## Pipeline State" not in text:
+            return False
+        return True

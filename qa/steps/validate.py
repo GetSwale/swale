@@ -18,11 +18,11 @@ import sys
 from pathlib import Path
 
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.blueprint import (
-    PipelineContext, PlanFile, Status, PipelineStop,
-    validate_plan_detailed,
-    snapshot_plan,
+from opencode_pipelines.core.models import PipelineContext, Status
+from opencode_pipelines.core.plan import (
+    PlanFile, validate_plan_detailed, snapshot_plan
 )
+from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.step_base import BasePipelineStep
 
 
@@ -146,7 +146,8 @@ def main(runner: CommandRunner | None = None) -> None:
     args = parser.parse_args()
 
     from opencode_pipelines.core.runner import CommandRunner
-    from opencode_pipelines.core.blueprint import PlanFile, Status
+    from opencode_pipelines.core.plan import PlanFile
+    from opencode_pipelines.core.models import Status
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     _env_root = os.environ.get("QA_PROJECT_ROOT")

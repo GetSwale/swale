@@ -39,7 +39,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from opencode_pipelines.core.runner import CommandRunner
 
-from opencode_pipelines.core.blueprint import PipelineContext
+from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.step_base import BasePipelineStep
 
 

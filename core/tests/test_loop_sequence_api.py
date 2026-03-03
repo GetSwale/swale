@@ -1,9 +1,8 @@
 """Tests for LoopSequence class to ensure API consistency."""
 
 import pytest
-from opencode_pipelines.core.blueprint import (
-    LoopSequence, StepSequence, SimpleStep, PipelineContext
-)
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.steps import StepSequence, LoopSequence, SimpleStep
 
 
 class TestLoopSequenceConstructor:

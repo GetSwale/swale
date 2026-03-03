@@ -1,7 +1,5 @@
-import sys
-sys.path.insert(0, '/var/www/html/.opencode/pipelines/src')
 
-from opencode_pipelines.core.blueprint import StepSequence, LoopSequence
+from opencode_pipelines.core.steps import StepSequence, LoopSequence
 
 inner_seq = StepSequence()
 step = inner_seq.add_step('implement', 'Implement', lambda c: c)

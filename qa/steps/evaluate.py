@@ -8,11 +8,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional, List, Any
 
-from opencode_pipelines.core.blueprint import PipelineContext
+from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.step_base import BasePipelineStep
 
 __all__ = [
-    "TestResult",
+    "ResultRecord",
     "parse_json_result",
     "parse_unit_log",
     "parse_kernel_log",
@@ -23,7 +23,7 @@ __all__ = [
 
 
 @dataclass
-class TestResult:
+class ResultRecord:
     """Individual test entry with state and parse status."""
     name: str
     state: str
@@ -37,8 +37,8 @@ class TestResult:
     status: str
 
 
-def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int, int, List[TestResult]]:
-    """Parse PHPUnit JSON result data into our TestResult format.
+def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int, int, List[ResultRecord]]:
+    """Parse PHPUnit JSON result data into our ResultRecord format.
 
     Supports the dywm JsonResultPrinterExtension format (counts + separate status arrays)
     and legacy formats with 'line' key or 'test_class'/'test_method'.
@@ -127,7 +127,7 @@ def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int
         if "exception_class" in test:
             details_lines.append(f"{test['exception_class']}: {message}")
 
-        results.append(TestResult(
+        results.append(ResultRecord(
             name=full_name,
             state=state,
             category=category,
@@ -143,7 +143,7 @@ def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int
     return tests, assertions, total_failures, results
 
 
-def parse_unit_log(log_path: Path) -> tuple[int, int, int, List[TestResult]]:
+def parse_unit_log(log_path: Path) -> tuple[int, int, int, List[ResultRecord]]:
     """Parse phpunit-results.json for unit tests."""
     try:
         json_data = json.loads(log_path.read_text(encoding="utf-8"))
@@ -152,7 +152,7 @@ def parse_unit_log(log_path: Path) -> tuple[int, int, int, List[TestResult]]:
         return 0, 0, 0, []
 
 
-def parse_kernel_log(log_path: Path) -> tuple[int, int, int, List[TestResult]]:
+def parse_kernel_log(log_path: Path) -> tuple[int, int, int, List[ResultRecord]]:
     """Parse phpunit-results.json for kernel tests."""
     try:
         json_data = json.loads(log_path.read_text(encoding="utf-8"))
@@ -185,7 +185,7 @@ def extract_filename_from_test_name(test_name: str) -> Optional[str]:
     return None
 
 
-def serialize_results(results: List[TestResult], exit_code: int) -> dict:
+def serialize_results(results: List[ResultRecord], exit_code: int) -> dict:
     """Convert results to JSON-serializable dictionary."""
     class_name = "Unknown"
     if results:
@@ -263,7 +263,7 @@ class EvaluateStep(BasePipelineStep):
         total_tests = 0
         total_assertions = 0
         total_errors = 0
-        all_results: List[TestResult] = []
+        all_results: List[ResultRecord] = []
 
         # Parse JSON results from phpunit-json-result-printer extension (new format)
         if json_log_path.exists():

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from opencode_pipelines.core.step_base import BasePipelineStep
-from opencode_pipelines.core.blueprint import PipelineContext
+from opencode_pipelines.core.models import PipelineContext
 
 # ── Data classes ──────────────────────────────────────────────────────────────
 
@@ -478,7 +478,7 @@ class ReportStep(BasePipelineStep):
         pipeline_outcome: one of 'complete', 'failed', 'max_loops', 'human_review', 'stopped'
         Returns the path to the generated report.
         """
-        from opencode_pipelines.core.blueprint import PlanFile
+        from opencode_pipelines.core.plan import PlanFile
         import json
 
         print("──────────────────────────────────────")
@@ -606,7 +606,7 @@ def main() -> None:
     """Main entry point for direct execution."""
     import argparse
     from opencode_pipelines.core.runner import CommandRunner, PROJECT_ROOT
-    from opencode_pipelines.core.blueprint import PipelineContext
+    from opencode_pipelines.core.models import PipelineContext
 
     # Resolve OC_RUN
     SCRIPT_DIR = Path(__file__).resolve().parent

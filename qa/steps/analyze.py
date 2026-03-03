@@ -11,7 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args, PROJECT_ROOT
-from opencode_pipelines.core.blueprint import PipelineContext, PipelineStop
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.step_base import BasePipelineStep
 
 

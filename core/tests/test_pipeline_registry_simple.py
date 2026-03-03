@@ -1,9 +1,7 @@
 # Test for Pipeline Registry functionality
-import sys
 import os
 
 # Add the source directory to the path so we can import our modules
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
 from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 from opencode_pipelines.core.step_base import BasePipelineStep

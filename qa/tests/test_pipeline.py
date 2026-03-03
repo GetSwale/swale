@@ -6,10 +6,9 @@ from pathlib import Path
 from opencode_pipelines.qa.pipeline import QAPipeline
 from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
-from opencode_pipelines.core.blueprint import (
-    PipelineContext, PlanFile, Status, ReviewStatus, PipelineState, 
-    StepSequence, LoopSequence, plan_is_complete
-)
+from opencode_pipelines.core.models import PipelineContext, Status, ReviewStatus, PipelineState
+from opencode_pipelines.core.plan import PlanFile, plan_is_complete
+from opencode_pipelines.core.steps import StepSequence, LoopSequence
 from opencode_pipelines.core.tests.conftest import FakeRunner
 
 

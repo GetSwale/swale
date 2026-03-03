@@ -23,16 +23,11 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 PHP_EXCLUDE = {"tests", "Tests", "vendor", "node_modules", ".opencode"}
-from opencode_pipelines.core.blueprint import (
-    PipelineContext,
-    PipelineStop,
-    PlanFile,
-    Status,
-    ReviewStatus,
-    validate_plan_detailed,
-    snapshot_plan,
-    plan_is_complete,
+from opencode_pipelines.core.models import PipelineContext, Status, ReviewStatus
+from opencode_pipelines.core.plan import (
+    PlanFile, validate_plan_detailed, snapshot_plan, plan_is_complete
 )
+from opencode_pipelines.core.exceptions import PipelineStop
 
 
 def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
@@ -42,7 +37,7 @@ def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
     """
     # Import inside to avoid circular deps if they existed, though core.blueprint is low level.
     from opencode_pipelines.core.runner import DATA_ROOT
-    from opencode_pipelines.core.blueprint import validate_plan_detailed
+    from opencode_pipelines.core.plan import validate_plan_detailed
 
     runs_dir = DATA_ROOT / "runs" / rel_noext
     if not runs_dir.exists():

@@ -38,13 +38,11 @@ from datetime import datetime
 from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner, translate_args
 from opencode_pipelines.core.cli import parse_pipeline_args
-from opencode_pipelines.core.blueprint import (
-    PipelineState, PlanFile, Status, ReviewStatus,
-    PipelineContext, StepSequence,
-    PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed,
-    validate_plan_detailed, snapshot_plan, enforce_tests_only_diff, plan_is_complete,
-    in_git_repo, _module_root_from_rel, _git_changed_files,
-)
+from opencode_pipelines.core.models import PipelineContext, PipelineState, Status, ReviewStatus
+from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan, plan_is_complete
+from opencode_pipelines.core.steps import StepSequence
+from opencode_pipelines.core.exceptions import PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed
+from opencode_pipelines.core.utils import enforce_tests_only_diff, in_git_repo
 from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate, evaluate
 from opencode_pipelines.qa.steps import report
 from opencode_pipelines.qa.pipeline import QAPipeline
@@ -80,6 +78,7 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
     if not in_git_repo(runner):
         return
 
+    from opencode_pipelines.core.utils.git import _module_root_from_rel, _git_changed_files
     module_root = _module_root_from_rel(rel_path)
 
     # Check for changes outside the module root
@@ -172,7 +171,7 @@ def run_pipeline(
     # Check for existing checkpoints before starting
     if ctx.start_at is not None and hasattr(ctx, 'run_dir'):
         from opencode_pipelines.core.checkpoint import StateCheckpoint
-        
+
         checkpoint = StateCheckpoint.load_latest(Path(str(ctx.run_dir)))
         if checkpoint:
             loop_status = ", ".join(
@@ -209,7 +208,7 @@ def run_pipeline(
     print("════════════════════════════════════════")
     print("  ✅  Pipeline complete — passed")
     print(f"  File: {ctx.rel_path}")
-    
+
     # Use getattr for dynamic attributes (strategic_iteration, tactical_iteration)
     strat_iter = getattr(ctx, 'strategic_iteration', 1)
     tact_iter = getattr(ctx, 'tactical_iteration', 1)

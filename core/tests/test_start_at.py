@@ -1,12 +1,11 @@
-import sys
 import os
 from dataclasses import dataclass, field, replace
 from typing import Optional
 
 # Add the source directory to the path so we can import our modules
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
-from opencode_pipelines.core.blueprint import StepSequence, PipelineContext
+from opencode_pipelines.core.steps import StepSequence
+from opencode_pipelines.core.models import PipelineContext
 
 @dataclass
 class MockContext:

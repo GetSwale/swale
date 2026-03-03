@@ -1,16 +1,13 @@
 """Tests for the PipelineExecutor class."""
 
-import sys
 import os
 from dataclasses import replace
 
 # Add source directory to path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
-from opencode_pipelines.core.blueprint import (
-    StepSequence, SimpleStep,
-    PipelineContext, PipelineStop
-)
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.steps import StepSequence, SimpleStep
+from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.executor import PipelineExecutor
 
 

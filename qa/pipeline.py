@@ -3,7 +3,15 @@
 from typing import Any, Optional
 from dataclasses import replace
 from datetime import datetime
-from opencode_pipelines.core.blueprint import BasePipeline, PipelineContext, StepSequence, PlanFile, PipelineStop, MaxLoopsExceeded, HumanReviewRequired, PipelineState, Status, ReviewStatus, plan_is_complete, validate_plan_detailed, snapshot_plan, LoopSequence
+from opencode_pipelines.core.plan import (
+    BasePipeline, PlanFile,
+    plan_is_complete, validate_plan_detailed, snapshot_plan
+)
+from opencode_pipelines.core.models import PipelineContext, PipelineState, Status, ReviewStatus
+from opencode_pipelines.core.steps import StepSequence, LoopSequence
+from opencode_pipelines.core.exceptions import (
+    PipelineStop, MaxLoopsExceeded, HumanReviewRequired
+)
 from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
 from opencode_pipelines.core.orchestrator import PipelineOrchestrator
@@ -14,7 +22,10 @@ class QAPipeline(BasePipeline):
     """QA-specific pipeline implementation that extends the base pipeline."""
 
     def __init__(self, registry: Optional[PipelineRegistry] = None, config: Optional[PipelineConfiguration] = None):
-        super().__init__(registry, config)
+        super().__init__(registry)
+
+        if config:
+            self.set_config(config)
 
         # Initialize with default QA steps
         self._initialize_default_steps()

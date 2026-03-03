@@ -2,12 +2,11 @@ from pathlib import Path
 import tempfile
 import shutil
 import pytest
-from opencode_pipelines.core.blueprint import (
-    PipelineState, PlanFile, Status, ReviewStatus,
-    PipelineContext, SimpleStep, StepSequence, replace,
-    plan_is_complete, validate_plan_detailed, snapshot_plan,
-    enforce_tests_only_diff, gate
-)
+from opencode_pipelines.core.models import PipelineState, Status, ReviewStatus, PipelineContext
+from opencode_pipelines.core.plan import PlanFile, plan_is_complete, validate_plan_detailed, snapshot_plan
+from opencode_pipelines.core.steps import SimpleStep, StepSequence
+from opencode_pipelines.core.utils import enforce_tests_only_diff, gate
+from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
 VALID_PLAN_CONTENT = """# Testing Plan
@@ -203,11 +202,11 @@ def test_gate():
     assert gate(-1, "preflight", slugs) is True
 
     # Additional test to verify integer start_at behavior
-    # This test specifically targets the issue mentioned: when start_at=0 (integer), 
+    # This test specifically targets the issue mentioned: when start_at=0 (integer),
     # it should only run steps from index 0 onward (which is all steps)
     # The bug would be if it runs all steps when it should only run from index 0 onward
     # But this is the correct behavior, so this test would pass
-    
+
     # Verify that the function handles edge cases properly
     # If start_at=0, all steps should run (index 0 >= 0, index 1 >= 0, etc.)
     # If start_at=1, only steps from index 1 onward should run (index 1 >= 1, index 2 >= 1, etc.)
@@ -215,7 +214,7 @@ def test_gate():
     assert gate(0, "plan", slugs) is True       # index 1 >= 0
     assert gate(0, "review", slugs) is True    # index 2 >= 0
     assert gate(0, "tactical", slugs) is True  # index 3 >= 0
-    
+
     # Verify that start_at=1 works correctly
     assert gate(1, "preflight", slugs) is False  # index 0 < 1
     assert gate(1, "plan", slugs) is True      # index 1 >= 1
@@ -402,5 +401,5 @@ def test_enforce_tests_only_diff_no_git(tmp_dir):
         data_root=tmp_dir
     )
 
-    with patch("opencode_pipelines.core.blueprint.in_git_repo", return_value=False):
+    with patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=False):
         assert enforce_tests_only_diff(ctx) is True

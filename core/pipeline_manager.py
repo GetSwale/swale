@@ -2,7 +2,7 @@
 
 from typing import Dict, Optional
 from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
-from opencode_pipelines.core.blueprint import BasePipeline
+from opencode_pipelines.core.plan import BasePipeline
 
 
 class PipelineManager:

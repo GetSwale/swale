@@ -8,10 +8,13 @@ import os
 # Add source directory to path for imports
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
-from opencode_pipelines.core.blueprint import (
-    BaseStep, StepSequence, SimpleStep, LoopSequence,
-    PipelineContext, PipelineStop, MaxLoopsExceeded,
-    HumanReviewRequired, NonTestEditsDetected, StepResult
+from opencode_pipelines.core.steps import (
+    SimpleStep, StepSequence, LoopSequence, StepResult
+)
+from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.exceptions import (
+    PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected
 )
 from opencode_pipelines.core.gating import generate_step_token
 
@@ -82,40 +85,59 @@ class PipelineExecutor:
             else:
                 slug = "unknown"
 
+            import traceback
+            # traceback.print_exc()
+
             raise RuntimeError(f"Step '{slug}' failed: {e}") from e
 
-    def _visit(self, step: BaseStep, ctx: PipelineContext) -> Any:
+    def _visit(self, step: Any, ctx: PipelineContext) -> Any:
         """Dispatch to appropriate visitor method based on step type."""
-        if not step.should_run(ctx):
-            self._record_skip(step.slug)
-            return ctx
+        # Ensure step has required attributes or handle gracefully
+        if not hasattr(step, 'slug'):
+             # If it's just a callable, wrap it in a SimpleStep or just run it?
+             # For now, let's assume all steps should be BaseStep subclasses
+             # but provide a fallback if possible.
+             if callable(step):
+                  return step(ctx)
+             raise ValueError(f"Visited object {type(step)} has no 'slug' attribute")
 
-        # Dispatch based on concrete type
-        if isinstance(step, LoopSequence):
+        # Check if this specific step should run (step-level gating)
+        if hasattr(step, 'should_run') and type(step).__name__ != 'LoopSequence' and not isinstance(step, LoopSequence):
+            if not step.should_run(ctx):
+                self._record_skip(step.slug)
+                return ctx
+        # If it doesn't have should_run, assume it should run
+
+        # Handle different types explicitly to avoid recursion
+        # Check by concrete class name to be extra safe against multiple inheritance or stale imports
+        type_name = type(step).__name__
+
+        if type_name == 'LoopSequence' or isinstance(step, LoopSequence):
             return self._visit_loop(step, ctx)
 
-        elif isinstance(step, StepSequence):
+        elif type_name == 'StepSequence' or isinstance(step, StepSequence):
             return self._visit_sequence(step, ctx)
 
-        elif isinstance(step, SimpleStep):
+        elif type_name == 'SimpleStep' or isinstance(step, SimpleStep):
             return self._visit_simple(step, ctx)
 
         else:
             # Fallback for custom step types
             return self._visit_generic(step, ctx)
 
-    def _visit_sequence(self, sequence: StepSequence | list[BaseStep], ctx: PipelineContext) -> Any:
+    def _visit_sequence(self, sequence: Any, ctx: PipelineContext) -> Any:
         """Visit a StepSequence with gating logic.
 
         Accepts either a StepSequence object or a plain list of BaseStep objects
         (for LoopSequence compatibility).
         """
-
         # Extract steps list from sequence or use directly if already a list
-        if isinstance(sequence, StepSequence):
+        if hasattr(sequence, 'steps'):
             steps: list[BaseStep] = sequence.steps
-        else:
+        elif isinstance(sequence, list):
             steps = sequence
+        else:
+             raise ValueError(f"Expected StepSequence or list of steps, got {type(sequence)}")
 
         # Check if we have start_at gating configured
         if ctx.start_at is not None:
@@ -382,21 +404,18 @@ class PipelineExecutor:
     def _visit_loop(self, loop: LoopSequence, ctx: PipelineContext) -> Any:
         """Execute a loop sequence with proper gating and iteration tracking.
 
-        Execution Flow:
-        1. Check if loop should run (max retries, condition)
-        2. For first iteration only, respect start_at gating
-        3. On each iteration:
-            - Update global counters BEFORE executing steps so steps see correct count
-            - Execute inner sequence
-            - Check loop continuation condition
-        4. Exit when condition is False or max retries exceeded
-        max_loops = getattr(ctx, f"max_{loop.slug}_loops", loop.max_loops or 1)
+        Standard Semantics (Double-Gating):
+        -----------------------------------
+        This method implements the double-gated exit logic:
+        1. Exit via Operational Constraint: if current_iteration >= max_loops
+        2. Exit via Business Logic: if loop.condition(ctx) returns False
 
-        # Set max_loops in context for the first time (idempotent)
-        object.__setattr__(ctx, f"max_{loop.slug}_loops", max_loops)
+        Nested loops are explicitly supported by resetting their iteration count
+        on entry, allowing independent state tracking.
+
         Args:
-            loop: The LoopSequence to execute
-            ctx: Current pipeline context
+            loop: The LoopSequence step definition
+            ctx: The current pipeline context
 
         Returns:
             Updated context after all iterations complete
@@ -404,54 +423,69 @@ class PipelineExecutor:
         Raises:
             PipelineStop: If raised by steps inside the loop (e.g., HumanReviewRequired)
         """
-        # Get max_loops from loop definition, default to 1 if not set
-        max_loops = getattr(ctx, f"max_{loop.slug}_loops", loop.max_loops)
-        if max_loops is None:
-            max_loops = 1
+        # Unwrap context if it's a StepResult (legacy compatibility)
+        if hasattr(ctx, 'ctx') and not hasattr(ctx, 'total_loops'):
+             ctx = getattr(ctx, 'ctx')
 
-        # Set max_loops in context for the first time (idempotent)
-        if not hasattr(ctx, f"max_{loop.slug}_loops"):
-            object.__setattr__(ctx, f"max_{loop.slug}_loops", max_loops)
-
-        # Check if this specific step should run (step-level gating)
-        if not loop.should_run(ctx):
-            self._record_skip(loop.slug)
-            return ctx
-
-        print(f"  ────────────────────────────────────")
-        print(f"    {loop.name} (max: {max_loops})")
-        print("  ────────────────────────────────────")
-
+        # Sanitize slug for attribute names (hyphens → underscores)
         safe_slug = self._sanitize_slug(loop.slug)
+
+        # Get max_loops from context using sanitized attribute name, or use loop definition
+        stored_max = getattr(ctx, f"max_{safe_slug}_loops", None)
+        if stored_max is not None:
+            max_loops = stored_max
+        else:
+            max_loops = loop.max_loops if loop.max_loops is not None else 1
+
+        # Set max_loops in context for the first time (idempotent) using sanitized name
+        if not hasattr(ctx, f"max_{safe_slug}_loops"):
+            object.__setattr__(ctx, f"max_{safe_slug}_loops", max_loops)
+
+        print(f"\n  ────────────────────────────────────")
+        print(f"    {loop.name} (max: {max_loops})")
+        print(f"  ────────────────────────────────────")
+
         iteration_attr = f"{safe_slug}_iteration"
 
-        # Check if we should start at a specific iteration from context
-        current_iteration = getattr(ctx, iteration_attr, 0)
-        start_range = max(1, current_iteration)
+        # RESET ITERATION COUNTER for fresh entry into this loop
+        # This ensures nested loops restart from 1 when their parent loop executes them again.
+        object.__setattr__(ctx, iteration_attr, 0)
 
-        for logical_iteration in range(start_range, max_loops + 1):
+        # Main loop execution
+        while True:
+            # 1. Check current iteration vs max_loops
+            current_iteration = getattr(ctx, iteration_attr, 0)
+
+            if current_iteration >= max_loops:
+                print(f"\n    Max loops reached ({max_loops}). Exiting '{loop.name}'.")
+                break
+
+            # Increment iteration for current run (becomes 1-indexed in context)
+            logical_iteration = current_iteration + 1
+
+            print(f"\n    ▶ Iteration {logical_iteration}/{max_loops}")
+
+            # Prepare context for iteration
+            ctx_iter = ctx
+            object.__setattr__(ctx_iter, iteration_attr, logical_iteration)
+
+            # Increment global counter BEFORE successful iteration
+            # (Matches legacy loop_count behavior)
+            object.__setattr__(ctx_iter, 'total_loops', ctx_iter.total_loops + 1)
+
             try:
-                # Update total_loops counter (this is a known field on PipelineContext)
-                ctx = replace(ctx, total_loops=ctx.total_loops + 1)
-
-                if logical_iteration == start_range and ctx.start_at is not None:
-                    # First iteration - keep start_at for gating
-                    ctx_iter = ctx
-                    object.__setattr__(ctx_iter, iteration_attr, logical_iteration)
-                    step_result = self._visit_sequence(loop.steps, ctx_iter)
-                else:
-                    # Subsequent iterations don't use start_at gating
-                    ctx_iter = replace(ctx, start_at=None)
-                    object.__setattr__(ctx_iter, iteration_attr, logical_iteration)
-                    step_result = self._visit_sequence(loop.steps, ctx_iter)
+                # Execute inner steps as a sequence
+                step_result = self._visit_sequence(loop.steps, ctx_iter)
 
                 # Apply updates to result_ctx from step execution
-                if isinstance(step_result, StepResult):
-                    ctx = step_result.ctx
+                if hasattr(step_result, 'ctx') and not hasattr(step_result, 'total_loops'):
+                    ctx = getattr(step_result, 'ctx')
                 else:
                     ctx = step_result
 
-                # Ensure dynamic iteration attribute is preserved/updated on result_ctx
+                # CRITICAL FIX: Ensure dynamic iteration attribute is preserved/updated on result_ctx
+                # When inner steps return new context objects via type(ctx)(**{...}),
+                # the iteration_attr set on ctx_iter would be lost. Must re-apply it here.
                 object.__setattr__(ctx, iteration_attr, logical_iteration)
 
             except PipelineStop as e:
@@ -459,9 +493,9 @@ class PipelineExecutor:
                 print(f"    ⚠️  {type(e).__name__}: {e}")
                 raise
 
-            # Check if we should continue looping based on condition
+            # Check logical condition AFTER iteration execution
             if loop.condition is not None and not loop.condition(ctx):
-                print(f"\n    Loop condition met. Exiting '{loop.name}'.")
+                print(f"\n    Loop condition False after iteration {logical_iteration}. Exiting '{loop.name}'.")
                 break
 
         return ctx
@@ -522,7 +556,7 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
 
         This method creates checkpoints only after meaningful state-changing operations to optimize performance while preserving execution state for rehydration scenarios."""
         from pathlib import Path
-        from opencode_pipelines.core.blueprint import StepResult
+        from opencode_pipelines.core.steps import StepResult
 
         # Unwrap context if StepResult passed
         if isinstance(ctx_or_result, StepResult):
@@ -582,15 +616,18 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
     def _visit_generic(self, step: BaseStep, ctx: PipelineContext) -> Any:
         self._record_run(step.slug)
 
-        from opencode_pipelines.core.blueprint import _SequenceStepWrapper
+        if isinstance(step, (LoopSequence, StepSequence)):
+             return self._visit(step, ctx)
 
         if hasattr(step, '_execute'):
             result = step._execute(ctx)
+            # Unwrap StepResult if returned
+            if isinstance(result, StepResult):
+                return result.ctx
+            return result
 
         else:
             raise ValueError(f"Step '{step.slug}' has no _execute method")
-
-        return result
 
     def _record_run(self, slug: str):
         """Record that a step was executed."""

@@ -1,9 +1,7 @@
 # Test for Pipeline Manager functionality
-import sys
 import os
 
 # Add the source directory to the path so we can import our modules
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
 from opencode_pipelines.core.pipeline_manager import PipelineManager
 from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration

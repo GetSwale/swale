@@ -1,5 +1,10 @@
-from typing import Any
 from pathlib import Path
+from typing import Any
+
+# Add the source directory to Python path at pytest startup
+# This is more robust than individual test files doing sys.path.insert()
+PIPELINES_ROOT = Path(__file__).parent.parent
+
 
 class FakeRunner:
     """

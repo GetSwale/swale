@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from opencode_pipelines.qa.steps.evaluate import (
-    TestResult,
+    ResultRecord,
     parse_json_result,
     parse_unit_log,
     parse_kernel_log,
@@ -398,7 +398,7 @@ class TestSerializeResults:
     def test_with_results(self):
         """Test serialization with results."""
         results = [
-            TestResult(
+            ResultRecord(
                 name="Test1",
                 state="PASSED",
                 category="Unit",
@@ -421,7 +421,7 @@ class TestSerializeResults:
     def test_class_name_extraction(self):
         """Test class name extraction from results."""
         results = [
-            TestResult(
+            ResultRecord(
                 name=r"Drupal\Tests\qa_pipe_test\Unit\Service\AdderTest::testAdd",
                 state="PASSED",
                 category="Unit",
@@ -512,7 +512,7 @@ class TestIntegration:
     def test_json_validation(self):
         """Test JSON output validation."""
         results = [
-            TestResult(
+            ResultRecord(
                 name="Test1::testMethod",
                 state="PASSED",
                 category="Unit",

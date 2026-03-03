@@ -404,7 +404,7 @@ class TestRehydrationIntegration:
     def test_context_rehydrates_loop_counters_from_checkpoint(self, tmp_dir: Path) -> None:
         """Verify PipelineContext correctly restores loop counters from checkpoint."""
 
-        from opencode_pipelines.core.blueprint import PipelineContext
+        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.runner import CommandRunner
 
         # Create checkpoint with specific loop state
@@ -445,7 +445,7 @@ class TestRehydrationIntegration:
     def test_context_preserves_start_at_when_no_checkpoint_exists(self, tmp_dir: Path) -> None:
         """Verify start_at remains set when no checkpoint exists."""
 
-        from opencode_pipelines.core.blueprint import PipelineContext
+        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.runner import CommandRunner
 
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
@@ -478,7 +478,8 @@ class TestExecutorCheckpointIntegration:
     def test_checkpoint_created_after_run_tests_step(self, tmp_dir: Path) -> None:
         """Verify executor creates checkpoint after run_tests step."""
 
-        from opencode_pipelines.core.blueprint import PipelineContext, SimpleStep
+        from opencode_pipelines.core.models import PipelineContext
+        from opencode_pipelines.core.steps import SimpleStep
         from opencode_pipelines.core.executor import PipelineExecutor
         from opencode_pipelines.core.runner import CommandRunner
 

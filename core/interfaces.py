@@ -1,20 +1,10 @@
 # Interfaces for Pipeline Steps and Orchestrators
 
 from typing import Protocol, List, Any
-from dataclasses import dataclass
 from pathlib import Path
 
-@dataclass
-class PipelineState:
-    plan_status: str = 'DRAFT'
-    implementation_status: str = 'NOT_STARTED'
-    validation_status: str = 'NOT_STARTED'
-    loop_count: int = 0
-    last_action: str = ''
-    requires_human_review: bool = False
-    activity: str = ''
-
-# Note: PipelineStepInterface is now superseded by BaseStep in blueprint.py
+# Note: PipelineState moved to opencode_pipelines.core.models
+# PipelineStepInterface is now superseded by BaseStep in steps/simple.py
 # This protocol is kept for backward compatibility with external code
 class PipelineStepInterface(Protocol):
     """Legacy interface for pipeline steps (deprecated, use BaseStep instead)."""
