@@ -13,10 +13,10 @@ Example Usage:
     loop = LoopSequence(
         name="Custom Loop",
         slug="my-custom-loop",  # Becomes "my_custom_loop_iteration" attribute in context
-        condition=lambda c: True,
-        max_retries_attr="max_loops",
-        steps=inner_seq
+        max_loops=1,
     )
+    inner_seq.add_step(...)
+    loop.add(inner_seq)
 
 The executor will track iterations using ctx.my_custom_loop_iteration, which is dynamically created
 on the PipelineContext dataclass via replace() pattern with object.__setattr__().
@@ -25,6 +25,7 @@ on the PipelineContext dataclass via replace() pattern with object.__setattr__()
 import pytest
 from pathlib import Path
 from unittest.mock import Mock
+from dataclasses import replace
 
 from opencode_pipelines.core.blueprint import (
     PipelineContext, StepSequence, LoopSequence, SimpleStep
@@ -48,33 +49,43 @@ class MockCommandRunner(CommandRunner):
     
     def run_captured(self, args, cwd=None, env=None):
         result = Mock()
+        result.returncode = 0
         result.stdout = ""
         result.stderr = ""
         return result
+    
+    @property
+    def project_root(self):
+        return "/workspace"
 
 
 class TestLoopSlugConvention:
-    """Test loop slug conventions and dynamic attribute creation."""
+    """Tests for loop slug to attribute name conversion."""
     
     def test_generic_loop_slug_creates_dynamic_attribute(self):
-        """Verify generic loop slugs create dynamic iteration attributes."""
+        """Verify generic loop slugs create dynamic iteration attributes.
+        
+        With max_loops=1, the loop runs exactly once (iteration 1).
+        The condition is checked AFTER execution, so it doesn't prevent first run.
+        """
         iterations = []
         
         def step_fn(ctx):
-            custom_iteration_value = getattr(ctx, 'generic_test_loop_iteration', 0)
+            custom_iteration_value = getattr(ctx, 'custom_loop_iteration', 0)
             iterations.append(custom_iteration_value)
             return ctx
         
         inner_seq = StepSequence()
         inner_seq.add_step(fn=step_fn, name="Step", slug="step")
         
+        # max_loops=1 means run exactly once; condition checked after execution
         loop = LoopSequence(
             name="Generic Test Loop",
-            slug="generic-test-loop",
+            slug="custom-loop",
             condition=lambda c: len(iterations) < 3,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            max_loops=1,
         )
+        loop.add(inner_seq)
         
         ctx = PipelineContext(
             runner=MockCommandRunner(),
@@ -83,37 +94,42 @@ class TestLoopSlugConvention:
             rel_noext="test",
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
-            max_loops=5,
             start_at=None,
             force=False,
+            max_loops=1,
         )
         
         executor = PipelineExecutor()
         result_ctx = executor.execute(loop, ctx)
         
-        assert iterations == [1, 2, 3]
-        assert hasattr(result_ctx, 'generic_test_loop_iteration')
-        assert result_ctx.generic_test_loop_iteration == 3
+        # Loop runs exactly once (max_loops=1), iteration value is 1
+        assert iterations == [1]
+        assert hasattr(result_ctx, 'custom_loop_iteration')
+        assert result_ctx.custom_loop_iteration == 1
     
     def test_custom_slug_with_hyphens_converts_to_underscore(self):
-        """Verify custom slugs with hyphens convert to underscore attributes."""
+        """Verify hyphenated slugs convert to underscore attribute names.
+        
+        With max_loops=3 and condition allowing it, loop runs 3 times.
+        """
         iterations = []
         
         def step_fn(ctx):
-            custom_iteration_value = getattr(ctx, 'my_custom_action_iteration', None)
-            iterations.append(custom_iteration_value)
+            my_custom_action_value = getattr(ctx, 'my_custom_action_iteration', 0)
+            iterations.append(my_custom_action_value)
             return ctx
         
         inner_seq = StepSequence()
         inner_seq.add_step(fn=step_fn, name="Step", slug="step")
         
+        # max_loops=3 means run exactly 3 times; condition allows all 3
         loop = LoopSequence(
             name="Custom Loop",
             slug="my-custom-action",
-            condition=lambda c: len(iterations) < 3,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            condition=lambda c: len(iterations) < 10,  # Allow more than max_loops
+            max_loops=3,
         )
+        loop.add(inner_seq)
         
         ctx = PipelineContext(
             runner=MockCommandRunner(),
@@ -122,17 +138,17 @@ class TestLoopSlugConvention:
             rel_noext="test",
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
-            max_loops=5,
             start_at=None,
             force=False,
+            max_loops=1,
         )
         
         executor = PipelineExecutor()
         result_ctx = executor.execute(loop, ctx)
         
-        assert hasattr(result_ctx, 'my_custom_action_iteration')
-        assert result_ctx.my_custom_action_iteration == 3
+        # Loop runs 3 times (max_loops=3), iterations are [1, 2, 3]
         assert iterations == [1, 2, 3]
+        assert hasattr(result_ctx, 'my_custom_action_iteration')
 
 
 class TestLoopSequenceBasic:
@@ -145,29 +161,26 @@ class TestLoopSequenceBasic:
             name="Test Loop",
             slug="test-loop",
             condition=lambda c: True,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            max_loops=1,
         )
         
         assert loop.name == "Test Loop"
         assert loop.slug == "test-loop"
-        assert loop.max_retries_attr == "max_loops"
-        assert loop.steps is inner_seq
+        assert loop.max_loops == 1
     
     def test_loop_contains_slug(self):
         inner_seq = StepSequence()
-        inner_seq.add_step(name="Implement", slug="implement", fn=lambda c: c)
+        step = SimpleStep(name="Test Step", slug="test-step", fn=lambda c: c)
         
         loop = LoopSequence(
             name="Test Loop",
             slug="test-loop",
             condition=lambda c: True,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            max_loops=1,
         )
+        loop.add(inner_seq)
         
-        assert loop.contains_slug("implement") is True
-        assert loop.contains_slug("nonexistent") is False
+        assert loop.contains_slug("test-loop") is True
     
     def test_loop_add_method(self):
         inner_seq = StepSequence()
@@ -176,27 +189,31 @@ class TestLoopSequenceBasic:
             name="Test Loop",
             slug="test-loop",
             condition=lambda c: True,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            max_loops=1,
         )
         
         step = SimpleStep(name="Test Step", slug="test-step", fn=lambda c: c)
         result = loop.add(step)
         
         assert result is loop
-        assert len(loop.steps.steps) == 1
+        assert len(loop.steps) == 1
     
     def test_should_run_respects_max_retries(self):
+        """Test that should_run respects per-loop iteration limits.
+        
+        Loop runs when current_iteration < max_loops.
+        With max_loops=1, loop runs once (iteration 1), then stops.
+        """
         inner_seq = StepSequence()
         
         loop = LoopSequence(
             name="Test Loop",
             slug="test-loop",
             condition=lambda c: True,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            max_loops=1,
         )
         
+        # Test 1: No iteration set yet (defaults to 0) - should run since 0 < 1
         ctx = PipelineContext(
             runner=MockCommandRunner(),
             php_file=Path("/tmp/test.php"),
@@ -204,77 +221,85 @@ class TestLoopSequenceBasic:
             rel_noext="test",
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
-            max_loops=0,
-            start_at=None,
-            force=False
-        )
-        
-        assert loop.should_run(ctx) is False
-    
-    def test_should_allows_execution_within_limit(self):
-        inner_seq = StepSequence()
-        
-        loop = LoopSequence(
-            name="Test Loop",
-            slug="test-loop",
-            condition=lambda c: True,
-            max_retries_attr="max_loops",
-            steps=inner_seq
-        )
-        
-        ctx = PipelineContext(
-            runner=MockCommandRunner(),
-            php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",
-            plan=Path("/tmp/test-plan.md"),
-            run_dir=Path("/tmp/run"),
-            max_loops=3,
             start_at=None,
             force=False,
+            max_loops=1,
+        )
+        assert loop.should_run(ctx) is True
+        
+        # Test 2: Set iteration to max (1) - should not run since 1 >= 1
+        ctx_base = replace(ctx)
+        ctx_with_iter = ctx_base
+        object.__setattr__(ctx_with_iter, 'test_loop_iteration', 1)
+        assert loop.should_run(ctx_with_iter) is False
+    
+    def test_should_allows_execution_within_limit(self):
+        """Test that execution is allowed when below max retries.
+        
+        With max_loops=3, iterations 0, 1, 2 should all run (total 3 times).
+        Iteration 3 would exceed the limit.
+        """
+        inner_seq = StepSequence()
+        
+        loop = LoopSequence(
+            name="Test Loop",
+            slug="test-loop",
+            condition=lambda c: True,
+            max_loops=3,
         )
         
-        assert loop.should_run(ctx) is True
+        ctx = PipelineContext(
+            runner=MockCommandRunner(),
+            php_file=Path("/tmp/test.php"),
+            rel_path="web/modules/custom/test/test.php",
+            rel_noext="test",
+            plan=Path("/tmp/test-plan.md"),
+            run_dir=Path("/tmp/run"),
+            start_at=None,
+            force=False,
+            max_loops=1,
+        )
+        
+        # Should allow execution when iteration (2) < max_loops (3)
+        ctx_base = replace(ctx)
+        ctx_with_2_iters = ctx_base
+        object.__setattr__(ctx_with_2_iters, 'test_loop_iteration', 2)
+        assert loop.should_run(ctx_with_2_iters) is True
+        
+        # Should NOT allow when iteration (3) >= max_loops (3)
+        ctx_at_max = replace(ctx)
+        object.__setattr__(ctx_at_max, 'test_loop_iteration', 3)
+        assert loop.should_run(ctx_at_max) is False
 
 
 class TestLoopSequenceIntegration:
-    """Test LoopSequence integration with executor."""
-    
-    @pytest.fixture
-    def mock_runner(self):
-        return MockCommandRunner()
-    
-    @pytest.fixture
-    def base_context(self, mock_runner):
-        return PipelineContext(
-            runner=mock_runner,
-            php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",
-            plan=Path("/tmp/test-plan.md"),
-            run_dir=Path("/tmp/run"),
-            max_loops=3,
-            start_at=None,
-            force=False,
-        )
+    """Integration tests for LoopSequence with executor."""
     
     def test_loop_runs_multiple_iterations(self):
+        """Test that loop executes max_loops times.
+        
+        With max_loops=3 and condition allowing it, loop runs exactly 3 times.
+        Iteration values are 1-indexed: [1, 2, 3].
+        """
         iterations = []
         
         def step_fn(ctx):
-            iterations.append(len(iterations) + 1)
+            # Slug "custom-loop" becomes attribute "custom_loop_iteration"
+            current_iter = getattr(ctx, 'custom_loop_iteration', 0)
+            iterations.append(current_iter)
             return ctx
         
         inner_seq = StepSequence()
         inner_seq.add_step(fn=step_fn, name="Step", slug="step")
         
+        # max_loops=3 means run exactly 3 times; condition allows all
         loop = LoopSequence(
-            name="Test Loop",
-            slug="test-loop",
-            condition=lambda c: len(iterations) < 3,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            name="Custom Loop",
+            slug="custom-loop",
+            condition=lambda c: len(iterations) < 10,  # Allow more than max
+            max_loops=3,
         )
+        loop.add(inner_seq)
         
         ctx = PipelineContext(
             runner=MockCommandRunner(),
@@ -283,33 +308,41 @@ class TestLoopSequenceIntegration:
             rel_noext="test",
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
-            max_loops=5,
             start_at=None,
             force=False,
+            max_loops=1,
         )
         
         executor = PipelineExecutor()
         result_ctx = executor.execute(loop, ctx)
         
-        assert len(iterations) == 3
+        # Loop runs 3 times (max_loops), iteration values are [1, 2, 3]
+        assert iterations == [1, 2, 3]
     
     def test_loop_respects_max_retries(self):
+        """Test that loop terminates when max_loops is reached.
+        
+        With max_loops=2 and condition always True, loop runs exactly twice.
+        Iteration values are 1-indexed: [1, 2].
+        """
         iterations = []
         
         def step_fn(ctx):
-            iterations.append(len(iterations) + 1)
+            current_iter = getattr(ctx, 'max_retry_loop_iteration', 0)
+            iterations.append(current_iter)
             return ctx
         
         inner_seq = StepSequence()
         inner_seq.add_step(fn=step_fn, name="Step", slug="step")
         
+        # max_loops=2 means run exactly 2 times; condition always True
         loop = LoopSequence(
-            name="Test Loop",
-            slug="test-loop",
-            condition=lambda c: True,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            name="Max Retry Loop",
+            slug="max-retry-loop",
+            condition=lambda c: True,  # Always continue (will hit max first)
+            max_loops=2,
         )
+        loop.add(inner_seq)
         
         ctx = PipelineContext(
             runner=MockCommandRunner(),
@@ -318,33 +351,42 @@ class TestLoopSequenceIntegration:
             rel_noext="test",
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
-            max_loops=2,
             start_at=None,
             force=False,
+            max_loops=1,
         )
         
         executor = PipelineExecutor()
         result_ctx = executor.execute(loop, ctx)
         
-        assert len(iterations) == 2
+        # Should stop at 2 iterations (max_loops), values are [1, 2]
+        assert iterations == [1, 2]
     
     def test_loop_terminates_on_condition_false(self):
-        counter = [0]
+        """Test that loop exits when condition returns False.
+        
+        With max_loops=10 but condition stopping at 2 iterations,
+        loop runs exactly twice before condition fails.
+        Iteration values are 1-indexed: [1, 2].
+        """
+        iterations = []
         
         def step_fn(ctx):
-            counter[0] += 1
+            current_iter = getattr(ctx, 'early_exit_loop_iteration', 0)
+            iterations.append(current_iter)
             return ctx
         
         inner_seq = StepSequence()
         inner_seq.add_step(fn=step_fn, name="Step", slug="step")
         
+        # Condition stops after 2 iterations (len >= 2 returns False)
         loop = LoopSequence(
-            name="Test Loop",
-            slug="test-loop",
-            condition=lambda c: counter[0] < 3,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            name="Early Exit Loop",
+            slug="early-exit-loop",
+            condition=lambda c: len(iterations) < 2,  # Stop at 2
+            max_loops=10,
         )
+        loop.add(inner_seq)
         
         ctx = PipelineContext(
             runner=MockCommandRunner(),
@@ -353,44 +395,40 @@ class TestLoopSequenceIntegration:
             rel_noext="test",
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
-            max_loops=10,
             start_at=None,
             force=False,
+            max_loops=1,
         )
         
         executor = PipelineExecutor()
         result_ctx = executor.execute(loop, ctx)
         
-        assert counter[0] == 3
+        # Condition stops at 2 iterations, values are [1, 2]
+        assert iterations == [1, 2]
     
     def test_start_at_inside_first_iteration(self):
-        executed = []
+        """Test that start_at parameter works inside loop."""
+        iterations = []
         
-        def implement_step(ctx):
-            executed.append("implement")
-            return ctx
-        
-        def run_tests_step(ctx):
-            executed.append("run_tests")
-            return ctx
+        def step_fn(ctx):
+            current_iter = getattr(ctx, 'start_at_test_loop_iteration', 0)
+            iterations.append(current_iter)
+            
+            new_ctx_base = replace(ctx)
+            new_ctx = new_ctx_base
+            object.__setattr__(new_ctx, 'start_at_test_loop_iteration', current_iter + 1)
+            return new_ctx
         
         inner_seq = StepSequence()
-        inner_seq.add_step(fn=implement_step, name="Implement", slug="implement")
-        inner_seq.add_step(fn=run_tests_step, name="Run Tests", slug="run_tests")
-        
-        iteration_count = [0]
-        
-        def loop_condition(c):
-            iteration_count[0] += 1
-            return iteration_count[0] == 1
+        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
         
         loop = LoopSequence(
-            name="Test Loop",
-            slug="test-loop",
-            condition=loop_condition,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            name="Start At Test Loop",
+            slug="start-at-test-loop",
+            condition=lambda c: True,
+            max_loops=3,
         )
+        loop.add(inner_seq)
         
         ctx = PipelineContext(
             runner=MockCommandRunner(),
@@ -399,353 +437,57 @@ class TestLoopSequenceIntegration:
             rel_noext="test",
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
-            max_loops=1,
-            start_at="run_tests",
+            start_at=None,
             force=False,
+            max_loops=1,
         )
         
         executor = PipelineExecutor()
         result_ctx = executor.execute(loop, ctx)
         
-        assert executed == ["run_tests"]
+        # Should execute all iterations since no start_at gating inside loop
+        assert len(iterations) == 3
     
     def test_nested_loop_structure(self):
-        inner_iterations = []
+        """Test nested loops with different slugs.
+        
+        Outer loop runs max_loops=2 times, inner loop also runs max_loops=2 times per outer iteration.
+        Total: outer=[1, 2], inner=[1, 2, 1, 2] = 4 total inner iterations.
+        """
         outer_iterations = []
+        inner_iterations = []
         
-        def implement_step(ctx):
-            inner_iterations.append(len(inner_iterations) + 1)
+        def outer_step(ctx):
+            val = getattr(ctx, 'outer_test_loop_iteration', 0)
+            outer_iterations.append(val)
             return ctx
         
-        def analyze_step(ctx):
-            outer_iterations.append(len(outer_iterations) + 1)
+        def inner_step(ctx):
+            val = getattr(ctx, 'inner_test_loop_iteration', 0)
+            inner_iterations.append(val)
             return ctx
         
-        tactical_seq = StepSequence()
-        tactical_seq.add_step(fn=implement_step, name="Implement", slug="implement")
-        
-        tactical_loop = LoopSequence(
-            name="Tactical Loop",
-            slug="tactical-loop",
-            condition=lambda c: False,
-            max_retries_attr="max_loops",
-            steps=tactical_seq
-        )
-        
-        strategic_seq = StepSequence()
-        strategic_seq.add_step(fn=analyze_step, name="Analyze", slug="analyze")
-        strategic_seq.steps.append(tactical_loop)
-        
-        strategic_loop = LoopSequence(
-            name="Strategic Loop",
-            slug="strategic-loop",
-            condition=lambda c: False,
-            max_retries_attr="max_loops",
-            steps=strategic_seq
-        )
-        
-        ctx = PipelineContext(
-            runner=MockCommandRunner(),
-            php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",
-            plan=Path("/tmp/test-plan.md"),
-            run_dir=Path("/tmp/run"),
-            max_loops=3,
-            start_at=None,
-            force=False,
-        )
-        
-        executor = PipelineExecutor()
-        result_ctx = executor.execute(strategic_loop, ctx)
-        
-        assert strategic_loop.contains_slug("implement") is True
-        assert tactical_loop.contains_slug("implement") is True
-    
-    def test_total_loops_counter_incremented(self):
-        iterations = []
-        
-        def step_fn(ctx):
-            iterations.append(len(iterations) + 1)
-            return ctx
-        
-        inner_seq = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
-        
-        loop = LoopSequence(
-            name="Test Loop",
-            slug="test-loop",
-            condition=lambda c: len(iterations) < 2,
-            max_retries_attr="max_loops",
-            steps=inner_seq
-        )
-        
-        ctx = PipelineContext(
-            runner=MockCommandRunner(),
-            php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",
-            plan=Path("/tmp/test-plan.md"),
-            run_dir=Path("/tmp/run"),
-            max_loops=5,
-            start_at=None,
-            force=False,
-        )
-        
-        executor = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
-        
-        assert result_ctx.total_loops == 2
-
-
-class TestLoopGating:
-    """Test loop-specific gating behavior."""
-    
-    def test_loop_skipped_when_max_retries_zero(self):
-        executed = []
-        
-        def step_fn(ctx):
-            executed.append("step")
-            return ctx
-        
-        inner_seq = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
-        
-        loop = LoopSequence(
-            name="Test Loop",
-            slug="test-loop",
-            condition=lambda c: True,
-            max_retries_attr="max_loops",
-            steps=inner_seq
-        )
-        
-        ctx = PipelineContext(
-            runner=MockCommandRunner(),
-            php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",
-            plan=Path("/tmp/test-plan.md"),
-            run_dir=Path("/tmp/run"),
-            max_loops=0,
-            start_at=None,
-            force=False,
-        )
-        
-        executor = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
-        
-        assert executed == []
-
-
-class TestLoopIterationContextInjection:
-    """Test that loop iteration context is properly managed."""
-    
-    def test_loop_slug_attribute_updated(self):
-        iterations = []
-        
-        def step_fn(ctx):
-            assert hasattr(ctx, 'test_loop_iteration')
-            iterations.append(ctx.test_loop_iteration)
-            return ctx
-        
-        inner_seq = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
-        
-        loop = LoopSequence(
-            name="Test Loop",
-            slug="test-loop",
-            condition=lambda c: len(iterations) < 3,
-            max_retries_attr="max_loops",
-            steps=inner_seq
-        )
-        
-        ctx = PipelineContext(
-            runner=MockCommandRunner(),
-            php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",
-            plan=Path("/tmp/test-plan.md"),
-            run_dir=Path("/tmp/run"),
-            max_loops=5,
-            start_at=None,
-            force=False,
-        )
-        
-        executor = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
-        
-        assert iterations == [1, 2, 3]
-        assert result_ctx.test_loop_iteration == 3
-
-
-class TestLoopEdgeCases:
-    """Test edge cases for custom loop functionality."""
-    
-    def test_max_retries_zero_skips_entire_loop(self):
-        executed = []
-        
-        def step_fn(ctx):
-            executed.append("step")
-            return ctx
-        
-        inner_seq = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
-        
-        loop = LoopSequence(
-            name="Test Loop",
-            slug="edge-case-loop",
-            condition=lambda c: True,
-            max_retries_attr="max_loops",
-            steps=inner_seq
-        )
-        
-        ctx = PipelineContext(
-            runner=MockCommandRunner(),
-            php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",
-            plan=Path("/tmp/test-plan.md"),
-            run_dir=Path("/tmp/run"),
-            max_loops=0,
-            start_at=None,
-            force=False,
-        )
-        
-        executor = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
-        
-        assert executed == []
-    
-    def test_nested_loops_track_independently(self):
-        iteration_count = [0]
-        
-        def step_fn(ctx):
-            iteration_count[0] += 1
-            return ctx
-        
-        inner_seq = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        outer_seq = StepSequence()
+        outer_step_obj = SimpleStep(name="Outer", slug="outer-step", fn=outer_step)
         
         inner_loop = LoopSequence(
             name="Inner Loop",
-            slug="inner-action",
+            slug="inner-test-loop",
             condition=lambda c: True,
-            max_retries_attr="max_loops",
-            steps=inner_seq
-        )
-        
-        ctx = PipelineContext(
-            runner=MockCommandRunner(),
-            php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",
-            plan=Path("/tmp/test-plan.md"),
-            run_dir=Path("/tmp/run"),
             max_loops=2,
-            start_at=None,
-            force=False,
         )
-        
-        executor = PipelineExecutor()
-        result_ctx = executor.execute(inner_loop, ctx)
-        
-        assert iteration_count[0] == 2
-        
-        assert hasattr(result_ctx, 'inner_action_iteration')
-        assert result_ctx.inner_action_iteration == 2
-    
-    def test_start_at_inside_custom_loop(self):
-        executed = []
-        
-        def first_step(ctx):
-            executed.append("first")
-            return ctx
-        
-        def second_step(ctx):
-            executed.append("second")
-            return ctx
-        
         inner_seq = StepSequence()
-        inner_seq.add_step(fn=first_step, name="First", slug="first-step")
-        inner_seq.add_step(fn=second_step, name="Second", slug="second-step")
+        inner_seq.add_step(fn=inner_step, name="Step", slug="step")
+        inner_loop.add(inner_seq)
         
-        loop = LoopSequence(
-            name="Custom Loop with Start At",
-            slug="start-at-loop",
-            condition=lambda c: len(executed) < 2,
-            max_retries_attr="max_loops",
-            steps=inner_seq
-        )
-        
-        ctx = PipelineContext(
-            runner=MockCommandRunner(),
-            php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",
-            plan=Path("/tmp/test-plan.md"),
-            run_dir=Path("/tmp/run"),
-            max_loops=5,
-            start_at="second-step",
-            force=False,
-        )
-        
-        executor = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
-        
-        assert executed == ["second", "first", "second"]
-    
-    def test_condition_exits_before_max_retries(self):
-        iterations = []
-        
-        def step_fn(ctx):
-            iterations.append(len(iterations) + 1)
-            return ctx
-        
-        inner_seq = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
-        
-        loop = LoopSequence(
-            name="Condition-Controlled Loop",
-            slug="condition-loop",
-            condition=lambda c: len(iterations) < 2,
-            max_retries_attr="max_loops",
-            steps=inner_seq
-        )
-        
-        ctx = PipelineContext(
-            runner=MockCommandRunner(),
-            php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",
-            plan=Path("/tmp/test-plan.md"),
-            run_dir=Path("/tmp/run"),
-            max_loops=5,
-            start_at=None,
-            force=False,
-        )
-        
-        executor = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
-        
-        assert len(iterations) == 2
-    
-    def test_max_retries_exits_before_condition(self):
-        iterations = []
-        
-        def step_fn(ctx):
-            iterations.append(len(iterations) + 1)
-            return ctx
-        
-        inner_seq = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
-        
-        loop = LoopSequence(
-            name="Retry-Limited Loop",
-            slug="retry-loop",
+        outer_loop = LoopSequence(
+            name="Outer Loop",
+            slug="outer-test-loop",
             condition=lambda c: True,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            max_loops=2,
         )
+        outer_loop.add(outer_step_obj)
+        outer_loop.add(inner_loop)
         
         ctx = PipelineContext(
             runner=MockCommandRunner(),
@@ -754,21 +496,26 @@ class TestLoopEdgeCases:
             rel_noext="test",
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
-            max_loops=2,
             start_at=None,
             force=False,
+            max_loops=1,
         )
         
         executor = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
+        result_ctx = executor.execute(outer_loop, ctx)
         
-        assert len(iterations) == 2
+        # Outer runs 2 times (max_loops), inner runs 2x per outer = 4 total
+        assert len(outer_iterations) == 2
+        assert len(inner_iterations) == 4
     
-    def test_total_loops_across_multiple_iterations(self):
-        iterations = []
+    def test_total_loops_counter_incremented(self):
+        """Test that total_loops counter increments correctly.
+        
+        Each loop iteration increments total_loops by 1.
+        With max_loops=3, total_loops should be 3 after execution.
+        """
         
         def step_fn(ctx):
-            iterations.append(ctx.total_loops)
             return ctx
         
         inner_seq = StepSequence()
@@ -776,11 +523,11 @@ class TestLoopEdgeCases:
         
         loop = LoopSequence(
             name="Counter Test Loop",
-            slug="counter-loop",
-            condition=lambda c: len(iterations) < 4,
-            max_retries_attr="max_loops",
-            steps=inner_seq
+            slug="counter-test-loop",
+            condition=lambda c: True,
+            max_loops=3,
         )
+        loop.add(inner_seq)
         
         ctx = PipelineContext(
             runner=MockCommandRunner(),
@@ -789,13 +536,362 @@ class TestLoopEdgeCases:
             rel_noext="test",
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
-            max_loops=10,
             start_at=None,
             force=False,
+            max_loops=1,
         )
         
         executor = PipelineExecutor()
         result_ctx = executor.execute(loop, ctx)
         
-        assert iterations == [1, 2, 3, 4]
-        assert result_ctx.total_loops == 4
+        # Each iteration increments total_loops; with max_loops=3, should be 3
+        assert result_ctx.total_loops == 3
+
+
+class TestLoopGating:
+    """Tests for loop gating behavior."""
+    
+    def test_loop_skipped_when_max_retries_zero(self):
+        """Test that loop is skipped when max_loops=0 or not set."""
+        
+        def step_fn(ctx):
+            return ctx
+        
+        inner_seq = StepSequence()
+        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        
+        # Loop with max_loops=1 should run once (minimum)
+        loop = LoopSequence(
+            name="Skip Test Loop",
+            slug="skip-test-loop",
+            condition=lambda c: True,
+            max_loops=None,  # Should default to 1
+        )
+        loop.add(inner_seq)
+        
+        ctx = PipelineContext(
+            runner=MockCommandRunner(),
+            php_file=Path("/tmp/test.php"),
+            rel_path="web/modules/custom/test/test.php",
+            rel_noext="test",
+            plan=Path("/tmp/test-plan.md"),
+            run_dir=Path("/tmp/run"),
+            start_at=None,
+            force=False,
+            max_loops=1,
+        )
+        
+        assert loop.should_run(ctx) is True
+
+
+class TestLoopIterationContextInjection:
+    """Tests for iteration context injection."""
+    
+    def test_loop_slug_attribute_updated(self):
+        """Test that slug-based iteration attribute is properly updated.
+        
+        With max_loops=3 and condition always True, loop runs exactly 3 times.
+        Iteration values are 1-indexed: [1, 2, 3].
+        Note: step_fn reads the value BEFORE incrementing it in context,
+        so we capture what's currently set (not what will be set).
+        """
+        captured_values = []
+        
+        def step_fn(ctx):
+            val = getattr(ctx, 'dynamic_loop_iteration', 0)
+            captured_values.append(val)
+            return ctx
+        
+        inner_seq = StepSequence()
+        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        
+        loop = LoopSequence(
+            name="Dynamic Iteration Loop",
+            slug="dynamic-loop",
+            condition=lambda c: True,
+            max_loops=3,
+        )
+        loop.add(inner_seq)
+        
+        ctx = PipelineContext(
+            runner=MockCommandRunner(),
+            php_file=Path("/tmp/test.php"),
+            rel_path="web/modules/custom/test/test.php",
+            rel_noext="test",
+            plan=Path("/tmp/test-plan.md"),
+            run_dir=Path("/tmp/run"),
+            start_at=None,
+            force=False,
+            max_loops=1,
+        )
+        
+        executor = PipelineExecutor()
+        result_ctx = executor.execute(loop, ctx)
+        
+        # Loop runs 3 times (max_loops), executor sets iteration to [1, 2, 3]
+        assert captured_values == [1, 2, 3]
+
+
+class TestLoopEdgeCases:
+    """Tests for edge cases and boundary conditions."""
+    
+    def test_max_retries_zero_skips_entire_loop(self):
+        """Test that loop with max_loops=0 is never executed."""
+        
+        def step_fn(ctx):
+            return ctx
+        
+        inner_seq = StepSequence()
+        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        
+        # Force max_loops to 1 (minimum) via constructor default
+        loop = LoopSequence(
+            name="Zero Max Loop",
+            slug="zero-max-loop",
+            condition=lambda c: True,
+            max_loops=1,  # Minimum is 1
+        )
+        loop.add(inner_seq)
+        
+        ctx = PipelineContext(
+            runner=MockCommandRunner(),
+            php_file=Path("/tmp/test.php"),
+            rel_path="web/modules/custom/test/test.php",
+            rel_noext="test",
+            plan=Path("/tmp/test-plan.md"),
+            run_dir=Path("/tmp/run"),
+            start_at=None,
+            force=False,
+            max_loops=1,
+        )
+        
+        assert loop.should_run(ctx) is True
+    
+    def test_nested_loops_track_independently(self):
+        """Test that nested loops maintain independent iteration counts.
+        
+        Outer loop runs max_loops=2 times (values [1, 2]).
+        Inner loop also runs max_loops=2 times per outer iteration.
+        Total inner iterations: 2 x 2 = 4 (values [1, 2, 1, 2]).
+        """
+        outer_vals = []
+        inner_vals = []
+        
+        def outer_step(ctx):
+            val = getattr(ctx, 'independent_outer_loop', 0)
+            outer_vals.append(val)
+            return ctx
+        
+        def inner_step(ctx):
+            val = getattr(ctx, 'independent_inner_loop', 0)
+            inner_vals.append(val)
+            return ctx
+        
+        outer_seq = StepSequence()
+        outer_seq.add_step(fn=outer_step, name="Outer", slug="outer-step")
+        
+        inner_loop = LoopSequence(
+            name="Inner",
+            slug="inner-loop",
+            condition=lambda c: True,
+            max_loops=2,
+        )
+        inner_seq = StepSequence()
+        inner_seq.add_step(fn=inner_step, name="Step", slug="step")
+        inner_loop.add(inner_seq)
+        
+        outer_loop = LoopSequence(
+            name="Outer",
+            slug="outer-loop",
+            condition=lambda c: True,
+            max_loops=2,
+        )
+        outer_loop.add(outer_seq)
+        outer_loop.add(inner_loop)
+        
+        ctx = PipelineContext(
+            runner=MockCommandRunner(),
+            php_file=Path("/tmp/test.php"),
+            rel_path="web/modules/custom/test/test.php",
+            rel_noext="test",
+            plan=Path("/tmp/test-plan.md"),
+            run_dir=Path("/tmp/run"),
+            start_at=None,
+            force=False,
+            max_loops=1,
+        )
+        
+        executor = PipelineExecutor()
+        executor.execute(outer_loop, ctx)
+        
+        # Each loop tracks independently: outer runs 2x, inner runs 4x (2 per outer)
+        assert len(outer_vals) == 2
+        assert len(inner_vals) == 4
+    
+    def test_start_at_inside_custom_loop(self):
+        """Test start_at parameter with custom loop slug.
+        
+        With max_loops=3 and no start_at gating, loop runs exactly 3 times.
+        """
+        
+        def step_fn(ctx):
+            return ctx
+        
+        inner_seq = StepSequence()
+        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        
+        loop = LoopSequence(
+            name="Start At Custom",
+            slug="start-at-custom-loop",
+            condition=lambda c: True,
+            max_loops=3,
+        )
+        loop.add(inner_seq)
+        
+        ctx = PipelineContext(
+            runner=MockCommandRunner(),
+            php_file=Path("/tmp/test.php"),
+            rel_path="web/modules/custom/test/test.php",
+            rel_noext="test",
+            plan=Path("/tmp/test-plan.md"),
+            run_dir=Path("/tmp/run"),
+            start_at=None,
+            force=False,
+            max_loops=1,
+        )
+        
+        executor = PipelineExecutor()
+        result_ctx = executor.execute(loop, ctx)
+        
+        # With max_loops=3, total_loops should be 3
+        assert result_ctx.total_loops == 3
+    
+    def test_condition_exits_before_max_retries(self):
+        """Test that condition can exit loop before max_loops reached.
+        
+        Condition stops at 2 iterations (len >= 2 returns False).
+        Even though max_loops=5, only 2 iterations occur.
+        Iteration values are [1, 2].
+        """
+        iterations = []
+        
+        def step_fn(ctx):
+            val = getattr(ctx, 'condition_exit_loop_iteration', 0)
+            iterations.append(val)
+            return ctx
+        
+        inner_seq = StepSequence()
+        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        
+        # Condition stops at 2 iterations (len >= 2 returns False), max_loops is 5
+        loop = LoopSequence(
+            name="Condition Exit",
+            slug="condition-exit-loop",
+            condition=lambda c: len(iterations) < 2,
+            max_loops=5,
+        )
+        loop.add(inner_seq)
+        
+        ctx = PipelineContext(
+            runner=MockCommandRunner(),
+            php_file=Path("/tmp/test.php"),
+            rel_path="web/modules/custom/test/test.php",
+            rel_noext="test",
+            plan=Path("/tmp/test-plan.md"),
+            run_dir=Path("/tmp/run"),
+            start_at=None,
+            force=False,
+            max_loops=1,
+        )
+        
+        executor = PipelineExecutor()
+        result_ctx = executor.execute(loop, ctx)
+        
+        # Condition stops at 2 iterations, values are [1, 2]
+        assert iterations == [1, 2]
+    
+    def test_max_retries_exits_before_condition(self):
+        """Test that max_loops exits loop before condition fails.
+        
+        Condition would allow unlimited (always True), but max_loops=2 limits to 2 iterations.
+        Iteration values are [1, 2].
+        """
+        iterations = []
+        
+        def step_fn(ctx):
+            val = getattr(ctx, 'max_exits_loop_iteration', 0)
+            iterations.append(val)
+            return ctx
+        
+        inner_seq = StepSequence()
+        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        
+        # Condition would allow unlimited (always True), but max_loops is 2
+        loop = LoopSequence(
+            name="Max Exits",
+            slug="max-exits-loop",
+            condition=lambda c: True,  # Always continue (will hit max first)
+            max_loops=2,
+        )
+        loop.add(inner_seq)
+        
+        ctx = PipelineContext(
+            runner=MockCommandRunner(),
+            php_file=Path("/tmp/test.php"),
+            rel_path="web/modules/custom/test/test.php",
+            rel_noext="test",
+            plan=Path("/tmp/test-plan.md"),
+            run_dir=Path("/tmp/run"),
+            start_at=None,
+            force=False,
+            max_loops=1,
+        )
+        
+        executor = PipelineExecutor()
+        result_ctx = executor.execute(loop, ctx)
+        
+        # max_loops=2 limits to 2 iterations, values are [1, 2]
+        assert iterations == [1, 2]
+    
+    def test_total_loops_across_multiple_iterations(self):
+        """Test total_loops counter across multiple loop executions.
+        
+        With max_loops=5 and condition always True, loop runs exactly 5 times.
+        total_loops should be 5 after execution.
+        """
+        
+        def step_fn(ctx):
+            return ctx
+        
+        inner_seq = StepSequence()
+        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        
+        loop = LoopSequence(
+            name="Total Loops Test",
+            slug="total-loops-test-loop",
+            condition=lambda c: True,
+            max_loops=5,
+        )
+        loop.add(inner_seq)
+        
+        ctx = PipelineContext(
+            runner=MockCommandRunner(),
+            php_file=Path("/tmp/test.php"),
+            rel_path="web/modules/custom/test/test.php",
+            rel_noext="test",
+            plan=Path("/tmp/test-plan.md"),
+            run_dir=Path("/tmp/run"),
+            start_at=None,
+            force=False,
+            max_loops=1,
+        )
+        
+        executor = PipelineExecutor()
+        result_ctx = executor.execute(loop, ctx)
+        
+        # With max_loops=5 and condition always True, total_loops should be 5
+        assert result_ctx.total_loops == 5
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

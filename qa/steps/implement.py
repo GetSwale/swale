@@ -52,8 +52,9 @@ class ImplementStep(BasePipelineStep):
         prompt = f"your plan is: {context.plan}"
 
         # Parity fix: the steps file never passes error logs to the agent in fix mode.
-        # The orchestrator does this when context.tactical_loop > 1.
-        if context.tactical_loop > 1:
+        # The orchestrator does this when tactical iteration > 1.
+        tact_iter = getattr(context, 'tactical_iteration', 1)
+        if tact_iter > 1:
             test_logs = ""
             for log_name in ("phpunit-unit.log", "phpunit-kernel.log"):
                 log_path = context.run_dir / log_name
@@ -171,8 +172,7 @@ def main(runner: CommandRunner | None = None) -> None:
             rel_noext="",
             plan=plan,
             run_dir=plan.parent,
-            max_strategic_loops=0,
-            max_tactical_retries=0,
+            max_loops=0,
             start_at=None,
             force=False,
             data_root=Path(".")

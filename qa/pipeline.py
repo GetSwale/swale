@@ -31,31 +31,6 @@ class QAPipeline(BasePipeline):
         self.register_step(validate.ValidateStep())
         self.register_step(evaluate.EvaluateStep())
 
-    def _wrap_step(self, module, slug):
-        """Wrap a step module to satisfy the PipelineStepInterface."""
-        # Create a simple wrapper class that implements the interface
-        class StepWrapper:
-            def __init__(self, module, slug):
-                self.module = module
-                self._slug = slug
-
-            @property
-            def slug(self):
-                return self._slug
-
-            @property
-            def name(self):
-                return self._slug.replace('_', ' ').title()
-
-            def should_run(self, context):
-                return True
-
-            def run(self, context):
-                # Call the module's run function with proper context
-                return self.module.run(context)
-
-        return StepWrapper(module, slug)
-
     def _tactical_sequence(self, ctx: PipelineContext) -> StepSequence:
         """Create the tactical sequence for implement -> run_tests -> validate."""
         implement_step = self.registry.get_step("implement")
@@ -84,6 +59,10 @@ class QAPipeline(BasePipeline):
         """Update tactical loop state and counters."""
         pf = PlanFile(ctx.plan)
         state = pf.read_state()
+
+        tact_iter = getattr(ctx, 'tactical_iteration', 1)
+        tact_max = getattr(ctx, 'max_tactical_loops', 3)
+
         state = replace(
             state,
             loop_count=ctx.total_loops,
@@ -92,18 +71,21 @@ class QAPipeline(BasePipeline):
         pf.write_state(state)
 
         print("  ────────────────────────────────────")
-        print(f"    Tactical Loop {ctx.tactical_loop} of {ctx.max_tactical_retries} (Total Loops: {ctx.total_loops})")
+        print(f"    Tactical Loop {tact_iter} of {tact_max} (Total Loops: {ctx.total_loops})")
         print("  ────────────────────────────────────")
         return ctx
 
     def _update_strategic_state(self, ctx: PipelineContext) -> PipelineContext:
         """Update strategic loop state and counters."""
-        ctx = replace(ctx, strategic_loop=ctx.strategic_loop + 1)
-        if ctx.strategic_loop > ctx.max_strategic_loops:
-            raise MaxLoopsExceeded(f"Max strategic loops ({ctx.max_strategic_loops}) reached")
+        strat_iter = getattr(ctx, 'strategic_iteration', 1)
+        strat_max = getattr(ctx, 'max_strategic_loops', 2)
+
+        new_ctx = replace(ctx, strategic_iteration=strat_iter + 1)
+        if strat_iter >= strat_max:
+            raise MaxLoopsExceeded(f"Max strategic loops ({strat_max}) reached")
 
         print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        print(f"  Strategic Loop {ctx.strategic_loop} of {ctx.max_strategic_loops}")
+        print(f"  Strategic Loop {strat_iter} of {strat_max}")
         print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 
         # Read previous plan's activity log for parity
@@ -111,7 +93,8 @@ class QAPipeline(BasePipeline):
             pf = PlanFile(ctx.plan)
             state = pf.read_state()
             if state.activity:
-                PlanFile(ctx.plan).append_activity(f"[Recovering from strategic loop {ctx.strategic_loop - 1}]\n{state.activity}")
+                strat_iter = getattr(ctx, 'strategic_iteration', 1)
+                PlanFile(ctx.plan).append_activity(f"[Recovering from strategic loop {strat_iter - 1}]\n{state.activity}")
         except Exception:
             pass
 
@@ -119,29 +102,29 @@ class QAPipeline(BasePipeline):
 
     def _build_pipeline_blueprint(self, ctx: PipelineContext) -> LoopSequence:
         """Build the complete QA pipeline blueprint using LoopSequence.
-        
+
         This replaces the manual while-loop in run_pipeline() with a declarative
         loop abstraction that can be tested and reasoned about independently.
-        
+
         Args:
             ctx: Current pipeline context (used for plan path reference)
-            
+
         Returns:
             Configured strategic LoopSequence ready for execution
         """
         # Build tactical sequence (inner loop)
         tactical_seq = self._tactical_sequence(ctx)
-        
+
         # Create tactical loop using direct LoopSequence instantiation
         tactical_loop = LoopSequence(
             name="Tactical Loop",
             slug="tactical",
+            max_loops=3,  # Runs exactly 3 times by default
             condition=lambda c: not plan_is_complete(c.plan),
-            max_retries_attr="max_tactical_retries",
             steps=tactical_seq,
             description="Iterative implement-test-validate cycle"
         )
-        
+
         # Wrap tactical loop with state update step
         def run_tactical_with_state(loop_ctx):
             loop_ctx = self._update_tactical_state(loop_ctx)
@@ -153,7 +136,7 @@ class QAPipeline(BasePipeline):
         analyze_step = self.get_step("analyze")
         plan_step = self.get_step("plan")
         review_step = self.get_step("review")
-        
+
         if any(s is None for s in [analyze_step, plan_step, review_step]):
             raise RuntimeError("Required steps not found in registry")
 
@@ -167,18 +150,18 @@ class QAPipeline(BasePipeline):
         strategic_loop = LoopSequence(
             name="Strategic Loop",
             slug="strategic",
+            max_loops=2,  # Runs exactly 2 times by default
             condition=lambda c: not plan_is_complete(c.plan),
-            max_retries_attr="max_strategic_loops",
             steps=strategic_sequence,
             description="Higher-level planning and review cycle"
         )
-        
+
         return strategic_loop
 
     def run_pipeline(self, context: PipelineContext) -> None:
         """Run the QA pipeline with nested loop structure using LoopSequence."""
         from opencode_pipelines.core.executor import PipelineExecutor
-        
+
         # Use the orchestrator to run the pipeline with the registered steps
         orchestrator = PipelineOrchestrator(self.registry, self.config)
 
@@ -186,17 +169,17 @@ class QAPipeline(BasePipeline):
         preflight_step = self.get_step("preflight")
         if preflight_step is None:
             raise RuntimeError("Preflight step not found in registry")
-        
+
         preflight_seq = StepSequence(start_at=context.start_at)
         preflight_seq = preflight_seq.add("preflight", "Preflight", lambda ctx: (preflight_step.run(ctx), ctx)[1])
-        
+
         executor = PipelineExecutor()
         result = executor.execute(preflight_seq, context)
         context = result
 
         # Build complete pipeline blueprint using LoopSequence abstractions
         pipeline_blueprint = self._build_pipeline_blueprint(context)
-        
+
         # Execute through executor (handles all gating and loops)
         executor.execute(pipeline_blueprint, context)
 

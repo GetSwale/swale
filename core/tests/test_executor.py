@@ -37,10 +37,9 @@ def test_executor_basic_execution():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=10,
+        max_loops=10,
         start_at=None,
-        force=False,
-        max_tactical_retries=2
+        force=False
     )
     executor = PipelineExecutor(trace_enabled=True)
     result = executor.execute(seq, ctx)
@@ -71,10 +70,9 @@ def test_executor_skips_before_start_at():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=10,
+        max_loops=10,
         start_at="step2",
         force=False,
-        max_tactical_retries=2
     )
     executor = PipelineExecutor(trace_enabled=True)
     result = executor.execute(seq, ctx)
@@ -107,10 +105,9 @@ def test_executor_nested_sequence_gating():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=10,
+        max_loops=10,
         start_at="inner",
         force=False,
-        max_tactical_retries=2
     )
     executor = PipelineExecutor()
     result = executor.execute(outer_seq, ctx)
@@ -133,10 +130,9 @@ def test_executor_exception_handling():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=10,
+        max_loops=10,
         start_at=None,
-        force=False,
-        max_tactical_retries=2
+        force=False
     )
     executor = PipelineExecutor()
     
@@ -162,10 +158,9 @@ def test_executor_pipeline_stop_propagation():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=10,
+        max_loops=10,
         start_at=None,
-        force=False,
-        max_tactical_retries=2
+        force=False
     )
     executor = PipelineExecutor()
     
@@ -198,10 +193,9 @@ def test_executor_with_simple_step():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=10,
+        max_loops=10,
         start_at=None,
-        force=False,
-        max_tactical_retries=2
+        force=False
     )
     executor = PipelineExecutor()
     result = executor.execute(simple_step, ctx)
@@ -220,10 +214,9 @@ def test_executor_empty_sequence():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=10,
+        max_loops=10,
         start_at=None,
-        force=False,
-        max_tactical_retries=2
+        force=False
     )
     executor = PipelineExecutor()
     result = executor.execute(seq, ctx)
@@ -255,10 +248,9 @@ def test_execution_trace_recording():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=10,
+        max_loops=10,
         start_at=None,
-        force=False,
-        max_tactical_retries=2
+        force=False
     )
     executor = PipelineExecutor(trace_enabled=True)
     result = executor.execute(seq, ctx)
@@ -295,10 +287,9 @@ def test_executor_index_based_start_at():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=10,
+        max_loops=10,
         start_at=1,  # Start from index 1 (step1)
-        force=False,
-        max_tactical_retries=2
+        force=False
     )
     executor = PipelineExecutor(trace_enabled=True)
     result = executor.execute(seq, ctx)
@@ -333,10 +324,9 @@ def test_executor_start_at_clearing_after_exact_match():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=10,
+        max_loops=10,
         start_at="target_slug",
-        force=False,
-        max_tactical_retries=2
+        force=False
     )
     executor = PipelineExecutor()
     result = executor.execute(seq, ctx)
@@ -372,10 +362,9 @@ def test_executor_start_at_clearing_in_nested_sequence():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=10,
+        max_loops=10,
         start_at="target",
-        force=False,
-        max_tactical_retries=2
+        force=False
     )
     executor = PipelineExecutor()
     result = executor.execute(outer_seq, ctx)
@@ -389,24 +378,22 @@ def test_executor_start_at_clearing_across_loop_iterations():
     
     def create_tactical_sequence(ctx):
         seq = StepSequence()
+        # Use object.__setattr__ to add dynamic attributes since dataclasses don't support them in replace()
+        ctx_with_attr = replace(ctx, total_loops=ctx.total_loops + 1)
+        object.__setattr__(ctx_with_attr, 'test_loop_iteration', getattr(ctx, 'test_loop_iteration', 0) + 1)
         seq.add_step("implement", "implement", 
-                     lambda c: (execution_rounds.append(("implement", ctx.tactical_loop)), c)[1])
+                     lambda c: (execution_rounds.append(("implement", getattr(c, 'test_loop_iteration', 0))), c)[1])
         seq.add_step("run_tests", "run_tests",
-                     lambda c: (execution_rounds.append(("run_tests", ctx.tactical_loop)), c)[1])
-        return seq
-    
-    def tactical_iteration(ctx):
-        ctx = replace(ctx, total_loops=ctx.total_loops + 1, tactical_loop=ctx.tactical_loop + 1)
-        seq = create_tactical_sequence(ctx)
-        result = seq.run(ctx)
+                     lambda c: (execution_rounds.append(("run_tests", getattr(c, 'test_loop_iteration', 0))), c)[1])
+        result = seq.run(ctx_with_attr)
         return result.ctx if hasattr(result, 'ctx') else result
     
-    def strategic_iteration(ctx):
+    def outer_iteration(ctx):
         seq = StepSequence()
-        seq.add_step("analyze", "analyze", lambda c: (execution_rounds.append(("analyze", ctx.strategic_loop)), c)[1])
-        seq.add_step("plan", "plan", lambda c: (execution_rounds.append(("plan", ctx.strategic_loop)), c)[1])
+        seq.add_step("analyze", "analyze", lambda c: (execution_rounds.append(("analyze", ctx.strategic_iteration)), c)[1])
+        seq.add_step("plan", "plan", lambda c: (execution_rounds.append(("plan", ctx.strategic_iteration)), c)[1])
         seq.add("tactical", "Tactical Loop", 
-                lambda c: tactical_iteration(c), child_slugs=["implement", "run_tests"])
+                lambda c: create_tactical_sequence(c), child_slugs=["implement", "run_tests"])
         return seq
     
     # Test with start_at="implement" - should skip analyze/plan and run only implement/run_tests
@@ -418,13 +405,12 @@ def test_executor_start_at_clearing_across_loop_iterations():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_strategic_loops=3,
+        max_loops=3,
         start_at="implement",
-        force=False,
-        max_tactical_retries=2
+        force=False
     )
     
-    seq = strategic_iteration(ctx)
+    seq = outer_iteration(ctx)
     result = seq.run(ctx)
     ctx = result.ctx if hasattr(result, 'ctx') else result
     
@@ -435,7 +421,6 @@ def test_executor_start_at_clearing_across_loop_iterations():
     # Verify that steps before the target were skipped
     non_tactical = [r for r in execution_rounds if r[0] not in ["implement", "run_tests"]]
     assert len(non_tactical) == 0, f"Should skip analyze/plan when start_at='implement', got {non_tactical}"
-
 
 if __name__ == "__main__":
     test_executor_basic_execution()

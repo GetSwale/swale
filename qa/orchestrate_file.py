@@ -121,8 +121,7 @@ def _generate_report(ctx: PipelineContext, outcome: str) -> None:
 def run_pipeline(
     runner: CommandRunner,
     php_file: Path,
-    max_strategic_loops: int,
-    max_tactical_retries: int,
+    max_loops: int,
     start_at: int | str | None,
     force: bool = False,
 ) -> None:
@@ -152,8 +151,7 @@ def run_pipeline(
         plan=plan,
         analysis_file=analysis_file,
         run_dir=run_dir,
-        max_strategic_loops=max_strategic_loops,
-        max_tactical_retries=max_tactical_retries,
+        max_loops=max_loops,
         start_at=start_at,
         force=force,
         data_root=data_root,
@@ -171,8 +169,7 @@ def run_pipeline(
     print(f"  File: {ctx.rel_path}")
     print(f"  Plan: {ctx.plan.relative_to(PROJECT_ROOT)}")
     print(f"  Run:  {ctx.run_dir.relative_to(PROJECT_ROOT)}")
-    print(f"  Max strategic loops: {ctx.max_strategic_loops}")
-    print(f"  Max tactical retries: {ctx.max_tactical_retries}")
+    print(f"  Max loop iterations: {ctx.max_loops}")
     print(f"  Start at: {ctx.start_at}")
     print("════════════════════════════════════════\n")
 
@@ -202,8 +199,12 @@ def run_pipeline(
     print("════════════════════════════════════════")
     print("  ✅  Pipeline complete — passed")
     print(f"  File: {ctx.rel_path}")
-    print(f"  Strategic loops: {ctx.strategic_loop} of {ctx.max_strategic_loops}")
-    print(f"  Total tactical loops: {ctx.total_loops}")
+    
+    # Use getattr for dynamic attributes (strategic_iteration, tactical_iteration)
+    strat_iter = getattr(ctx, 'strategic_iteration', 1)
+    tact_iter = getattr(ctx, 'tactical_iteration', 1)
+    print(f"  Loop iterations: strategic={strat_iter}, tactical={tact_iter}")
+    print(f"  Total loops: {ctx.total_loops}")
     print(f"  Plan: {ctx.plan.relative_to(PROJECT_ROOT)}")
     print(f"  Run:  {ctx.run_dir.relative_to(PROJECT_ROOT)}")
     print("════════════════════════════════════════")
@@ -224,8 +225,7 @@ def main(runner: CommandRunner | None = None) -> None:
     run_pipeline(
         runner=runner,
         php_file=php_file,
-        max_strategic_loops=args.max_outer_loops,
-        max_tactical_retries=args.max_inner_loops,
+        max_loops=args.max_outer_loops,
         start_at=args.start_at,
         force=args.force,
     )

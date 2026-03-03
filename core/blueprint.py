@@ -287,36 +287,69 @@ class LoopSequence(CompositeStep):
     
     Attributes:
         name: Human-readable name for the loop (e.g., "Tactical Loop")
-        slug: Machine-readable identifier for gating purposes
-        condition: Callable that determines if loop should continue
-        max_retries_attr: Name of attribute in PipelineContext storing max limit
-        steps: The StepSequence to execute on each iteration
+        slug: Machine-readable identifier for gating purposes (required)
+        max_loops: Maximum iterations allowed (default: 1, runs once unless >1)
+        condition: Callable that determines if loop should continue early
         description: Optional metadata for debugging/logging
     """
     
     name: str
     slug: str
-    condition: Callable[[PipelineContext], bool]
-    max_retries_attr: str
-    steps: 'StepSequence'
+    max_loops: int = 1
+    condition: Callable[[PipelineContext], bool] | None = None
     description: Optional[str] = None
+    
+    def __post_init__(self):
+        """Ensure max_loops has minimum value of 1."""
+        if self.max_loops is None or self.max_loops < 1:
+            object.__setattr__(self, 'max_loops', 1)
     
     def __init__(
         self,
         name: str,
         slug: str,
-        condition: Callable[[PipelineContext], bool],
-        max_retries_attr: str,
-        steps: 'StepSequence',
+        max_loops: int = 1,
+        condition: Callable[[PipelineContext], bool] | None = None,
+        steps: Optional[Union['StepSequence', list['BaseStep']]] = None,
         description: Optional[str] = None
     ):
         super().__init__(name=name, slug=slug)
         self.name = name
         self.slug = slug
+        self.max_loops = max_loops or 1
         self.condition = condition
-        self.max_retries_attr = max_retries_attr
-        self.steps = steps
         self.description = description
+        
+        # Add initial steps if provided
+        if steps is not None:
+            if isinstance(steps, StepSequence):
+                for step in steps.steps:
+                    self.add(step)
+            elif isinstance(steps, list):
+                for step in steps:
+                    self.add(step)
+    
+    def should_run(self, ctx: PipelineContext) -> bool:
+        """Determine if this loop should execute based on current state.
+        
+        Uses dynamic attribute pattern to check iteration count against max_loops.
+        """
+        safe_slug = self.slug.replace('-', '_')
+        iteration_attr = f"{safe_slug}_iteration"
+        max_attr = f"max_{safe_slug}_loops"
+        
+        # Get current iteration (0 if not set)
+        current_iteration = getattr(ctx, iteration_attr, 0)
+        
+        # Get configured max (use loop's max_loops as default if not in context)
+        configured_max = getattr(ctx, max_attr, self.max_loops)
+        
+        return current_iteration < configured_max
+    
+    def add(self, step: BaseStep) -> 'LoopSequence':
+        """Add a step to this loop's sequence."""
+        self.steps.append(step)
+        return self
     
     def contains_slug(self, slug: str) -> bool:
         """Recursively check if this loop or any nested steps contain the slug."""
@@ -324,45 +357,14 @@ class LoopSequence(CompositeStep):
         if self.slug == slug:
             return True
         # Then recursively check inner sequence and all its children
-        if self.steps.contains_slug(slug):
-            return True
+        for step in self.steps:
+            if hasattr(step, 'contains_slug'):
+                try:
+                    if step.contains_slug(slug):
+                        return True
+                except Exception:
+                    pass
         return False
-    
-    def add(self, step: BaseStep) -> 'LoopSequence':
-        """Delegate step addition to the inner sequence.
-        
-        Args:
-            step: The step to add
-            
-        Returns:
-            self for method chaining
-        """
-        # Convert BaseStep to tuple format expected by StepSequence.add()
-        fn = getattr(step, 'fn', None)
-        if fn is not None:
-            # SimpleStep or similar with fn attribute
-            self.steps.add(
-                slug=step.slug,
-                name=step.name,
-                fn=fn,
-                child_slugs=getattr(step, 'child_slugs', [])
-            )
-        return self
-    
-    def should_run(self, ctx: PipelineContext) -> bool:
-        """Determine if this loop should execute based on max retries.
-        
-        This provides step-level gating for loops themselves.
-        
-        Args:
-            ctx: The current pipeline context
-            
-        Returns:
-            True if the loop should run, False otherwise
-        """
-        max_retries = getattr(ctx, self.max_retries_attr, 0)
-        current_iteration = getattr(ctx, f"{self.slug}_loop", 0)
-        return current_iteration < max_retries
     
     def run(self, ctx: PipelineContext) -> StepResult:
         """Execute the loop and return result.

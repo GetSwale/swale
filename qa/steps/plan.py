@@ -107,7 +107,8 @@ class PlanStep(BasePipelineStep):
                     print("ℹ️  Starting fresh plan.")
 
         activity_log = ""
-        if ctx.strategic_loop > 1:
+        strat_iter = getattr(ctx, 'strategic_iteration', 1)
+        if strat_iter > 1:
             activity_log = PlanFile(ctx.plan).read_activity()
 
         analysis_arg = f", analysis: {ctx.analysis_file}" if ctx.analysis_file and ctx.analysis_file.exists() else ""
@@ -154,13 +155,14 @@ class PlanStep(BasePipelineStep):
         total_gaps = plan_content.count("- [ ]") + plan_content.count("- [x]") + plan_content.count("- [s]")
 
         action_msg = f"Planner: Initial draft generated with {total_gaps} gaps"
-        if ctx.strategic_loop > 1:
-            action_msg = f"Planner: Strategic re-evaluation complete. Loop {ctx.strategic_loop}."
+        strat_iter = getattr(ctx, 'strategic_iteration', 1)
+        if strat_iter > 1:
+            action_msg = f"Planner: Strategic re-evaluation complete. Loop {strat_iter}."
 
         PlanFile(ctx.plan).record_action(
             agent_slug="planner",
             log_message=action_msg,
-            loop_count=ctx.strategic_loop
+            loop_count=strat_iter
         )
 
         print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")
@@ -256,8 +258,7 @@ def main(runner: CommandRunner | None = None) -> None:
             rel_noext=rel_noext,
             plan=plan_path,
             run_dir=DATA_ROOT / "runs" / rel_noext / datetime.now().strftime("%Y%m%d_%H%M%S"),
-            max_strategic_loops=1,
-            max_tactical_retries=1,
+            max_loops=1,
             start_at=None,
             force=False,
             data_root=DATA_ROOT
