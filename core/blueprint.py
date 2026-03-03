@@ -8,7 +8,7 @@ import shutil
 import re
 import os
 from datetime import datetime
-from typing import Protocol, Iterable, Callable, Optional, Union
+from typing import Protocol, Iterable, Callable, Optional, Union, Any
 from .runner import CommandRunner
 from .step_base import BasePipelineStep
 from .pipeline_registry import PipelineRegistry
@@ -77,10 +77,18 @@ class PipelineContext:
     # Optional log file overrides for testing/debugging
     unit_log_override: Optional[Path] = None
     kernel_log_override: Optional[Path] = None
+    
+    # Gating manager (replaces manual start_at clearing)
+    gating: Optional[Any] = None
 
     def __post_init__(self):
         if self.ignored_paths is None:
             object.__setattr__(self, 'ignored_paths', [])
+        
+        # Initialize gating manager from start_at
+        if self.gating is None and self.start_at is not None:
+            from opencode_pipelines.core.gating import create_gating_manager_from_context
+            object.__setattr__(self, 'gating', create_gating_manager_from_context(self.start_at))
 
     strategic_loop: int = 0
     tactical_loop: int = 0

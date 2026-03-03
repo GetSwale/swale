@@ -13,6 +13,7 @@ from opencode_pipelines.core.blueprint import (
     PipelineContext, PipelineStop, MaxLoopsExceeded, 
     HumanReviewRequired, NonTestEditsDetected
 )
+from opencode_pipelines.core.gating import generate_step_token
 
 
 @dataclass
@@ -106,30 +107,47 @@ class PipelineExecutor:
         
         return ctx
     
-    def _execute_index_gated(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
-        """Execute starting from a specific index."""
-        start_idx = ctx.start_at
+    def _execute_slug_gated(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
+        """Execute starting from a specific slug using GatingManager."""
         
-        if not isinstance(start_idx, int):
-            raise ValueError(f"Expected integer for start_at, got {type(ctx.start_at)}")
+        # Use GatingManager instead of local has_started flag
+        gating = ctx.gating
         
-        # Skip steps before the start index
-        for i, step in enumerate(sequence.steps):
-            if i < start_idx:
+        if gating is None:
+            # Fallback to legacy behavior if gating not initialized
+            return self._execute_slug_gated_legacy(sequence, ctx)
+        
+        for step in sequence.steps:
+            # Check if this specific step should run (delegated to GatingManager)
+            # For wrapped sequences, also check if they contain the target slug
+            step_contains_target = self._contains_slug(step, gating.target) if isinstance(gating.target, str) else False
+            should_skip = gating.should_skip_step(step.slug) and not step_contains_target
+            
+            if should_skip:
                 self._record_skip(step.slug)
                 continue
             
             result = self._visit(step, ctx)
+            
             # Unwrap StepResult if returned (backward compat with old .run() API)
             if isinstance(result, StepResult):
-                ctx = result.ctx
+                step_ctx = result.ctx
             else:
-                ctx = result
+                step_ctx = result
+            
+            ctx = step_ctx
+            
+            # Check for unlock after step execution
+            token = generate_step_token(step.slug, f"sequence-{id(sequence)}")
+            if gating.unlock_if_match(step.slug, token.unique_id):
+                # Gating unlocked - clear start_at from context for backward compatibility
+                from dataclasses import replace
+                ctx = replace(ctx, start_at=None)
         
         return ctx
     
-    def _execute_slug_gated(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
-        """Execute starting from a specific slug."""
+    def _execute_slug_gated_legacy(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
+        """Legacy slug-based gating without GatingManager (fallback)."""
         target_slug = ctx.start_at
         
         # Guard: only proceed with slug gating if target is actually a string
@@ -184,6 +202,28 @@ class PipelineExecutor:
                 # Force clear it to prevent repeated triggering
                 from dataclasses import replace
                 ctx = replace(ctx, start_at=None)
+        
+        return ctx
+    
+    def _execute_index_gated(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
+        """Execute starting from a specific index."""
+        start_idx = ctx.start_at
+        
+        if not isinstance(start_idx, int):
+            raise ValueError(f"Expected integer for start_at, got {type(ctx.start_at)}")
+        
+        # Skip steps before the start index
+        for i, step in enumerate(sequence.steps):
+            if i < start_idx:
+                self._record_skip(step.slug)
+                continue
+            
+            result = self._visit(step, ctx)
+            # Unwrap StepResult if returned (backward compat with old .run() API)
+            if isinstance(result, StepResult):
+                ctx = result.ctx
+            else:
+                ctx = result
         
         return ctx
     

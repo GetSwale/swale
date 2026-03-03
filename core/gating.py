@@ -1,0 +1,199 @@
+"""Centralized gating manager for pipeline execution control.
+
+This module provides a single source of truth for whether the pipeline
+should skip execution based on start_at conditions, replacing manual
+start_at clearing throughout the executor.
+
+Design Principles:
+- Single responsibility: Only manages gating state, not execution
+- Immutable transitions: State only moves from LOCKED → UNLOCKED
+- Token-aware: Prevents duplicate matches across pipeline branches
+"""
+
+from dataclasses import dataclass, field
+from typing import Optional, Set
+from enum import Enum
+
+
+class GatingState(str, Enum):
+    """Enum representing the current gating state."""
+    
+    LOCKED = "locked"  # Still waiting for start_at match
+    UNLOCKED = "unlocked"  # Start_at has been matched, all steps run normally
+
+
+@dataclass(frozen=False)
+class GatingManager:
+    """
+    Centralized state manager for pipeline gating logic.
+    
+    This class provides a single source of truth for whether the pipeline
+    should skip execution based on start_at conditions. It replaces the
+    manual `has_started` flag and ad-hoc start_at clearing throughout
+    the executor.
+    
+    Design Principles:
+    - Single responsibility: Only manages gating state, not execution
+    - Immutable transitions: State only moves from LOCKED → UNLOCKED
+    - Token-aware: Prevents duplicate matches across pipeline branches
+    
+    Attributes:
+        target: The slug or index to wait for before unlocking
+        state: Current gating state (locked or unlocked)
+        _matched_tokens: Set of unique tokens that have triggered unlocks
+    """
+    
+    target: Optional[str | int] = None
+    state: GatingState = field(default=GatingState.LOCKED)
+    _matched_tokens: Set[str] = field(default_factory=set, init=False)
+    
+    def __post_init__(self):
+        """Initialize matched tokens set if not provided."""
+        if self._matched_tokens is None:
+            object.__setattr__(self, '_matched_tokens', set())
+    
+    @property
+    def is_locked(self) -> bool:
+        """Check if gating is still active (hasn't been unlocked yet)."""
+        return self.state == GatingState.LOCKED
+    
+    @property
+    def is_unlocked(self) -> bool:
+        """Check if gating has been cleared."""
+        return self.state == GatingState.UNLOCKED
+    
+    def should_skip_step(self, step_slug: str) -> bool:
+        """
+        Determine if a step should be skipped based on current gating state.
+        
+        Args:
+            step_slug: The slug of the step being evaluated
+            
+        Returns:
+            True if the step should be skipped, False otherwise
+            
+        Logic:
+            - If already unlocked, never skip (return False)
+            - If locked and this is the target slug, don't skip (will unlock)
+            - If locked and not target slug, skip (return True)
+        """
+        if self.is_unlocked:
+            return False
+        
+        # Still locked - check if this step matches our target
+        if isinstance(self.target, str):
+            return step_slug != self.target
+        else:
+            # For integer targets, gating is handled at sequence level
+            # This method is primarily for slug-based decisions
+            return True
+    
+    def unlock_if_match(self, step_slug: str, unique_token: Optional[str] = None) -> bool:
+        """
+        Check if the current step matches the target and unlock gating if so.
+        
+        Args:
+            step_slug: The slug of the step being evaluated
+            unique_token: Optional unique identifier for this execution instance
+            
+        Returns:
+            True if gating was unlocked by this call, False otherwise
+            
+        Side Effects:
+            - Sets state to UNLOCKED if target matches
+            - Records matched token to prevent duplicate unlocks
+        """
+        if self.is_unlocked:
+            return False
+        
+        # Check for slug match
+        slug_matches = (isinstance(self.target, str) and step_slug == self.target)
+        
+        # Check for token match (if provided)
+        token_matches = False
+        if unique_token and self.target in self._matched_tokens:
+            token_matches = True
+        
+        if slug_matches or token_matches:
+            object.__setattr__(self, 'state', GatingState.UNLOCKED)
+            
+            # Record the token to prevent future matches
+            if unique_token:
+                self._matched_tokens.add(unique_token)
+            
+            return True
+        
+        return False
+    
+    def reset(self):
+        """Reset gating state to locked with original target."""
+        object.__setattr__(self, 'state', GatingState.LOCKED)
+        object.__setattr__(self, '_matched_tokens', set())
+    
+    def get_status(self) -> dict:
+        """Return current gating status as a dictionary for debugging."""
+        return {
+            "target": self.target,
+            "state": self.state.value,
+            "is_locked": self.is_locked,
+            "is_unlocked": self.is_unlocked,
+            "matched_tokens": list(self._matched_tokens)
+        }
+
+
+@dataclass(frozen=False)
+class StepExecutionToken:
+    """
+    Unique execution token for a step instance.
+    
+    This allows the GatingManager to distinguish between multiple
+    occurrences of the same slug in different parts of the pipeline.
+    
+    Example:
+        Two "tactical" loops at different strategic levels would have
+        different tokens like "tactical-strategic-1" and "tactical-strategic-2"
+    
+    Attributes:
+        step_slug: The slug of the step being executed
+        context_path: Path indicating nesting level (e.g., "strategic-1.tactical-2")
+    """
+    
+    step_slug: str
+    context_path: str  # e.g., "strategic-1.tactical-2" to track nesting
+    
+    @property
+    def unique_id(self) -> str:
+        """Generate the full unique identifier for this execution."""
+        return f"{self.context_path}.{self.step_slug}" if self.context_path else self.step_slug
+
+
+def create_gating_manager_from_context(start_at: Optional[str | int]) -> GatingManager:
+    """
+    Factory function to create a GatingManager from PipelineContext start_at value.
+    
+    This provides a consistent way to initialize gating state across the codebase.
+    
+    Args:
+        start_at: The start_at value from PipelineContext (str, int, or None)
+        
+    Returns:
+        A configured GatingManager ready for use
+    """
+    return GatingManager(target=start_at)
+
+
+def generate_step_token(step_slug: str, context_path: str = "") -> StepExecutionToken:
+    """
+    Generate a unique execution token for a step based on its slug and path.
+    
+    Args:
+        step_slug: The slug of the step to tokenize
+        context_path: Optional path indicating nesting level (e.g., "strategic-1")
+        
+    Returns:
+        A StepExecutionToken with unique_id suitable for GatingManager
+    """
+    return StepExecutionToken(
+        step_slug=step_slug,
+        context_path=context_path
+    )
