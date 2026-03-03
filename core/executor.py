@@ -43,6 +43,20 @@ class PipelineExecutor:
         self._trace_enabled = trace_enabled
         self._trace: ExecutionTrace | None = ExecutionTrace() if trace_enabled else None
     
+    def _sanitize_slug(self, slug: str) -> str:
+        """Convert hyphens in slug to underscores for Python attribute compatibility.
+        
+        This ensures loop slugs like 'custom-loop' become valid Python attributes
+        like 'custom_loop'. Used consistently throughout the executor for slug handling.
+        
+        Args:
+            slug: The original slug string (may contain hyphens)
+            
+        Returns:
+            Sanitized slug with hyphens replaced by underscores
+        """
+        return slug.replace("-", "_")
+    
     def execute(self, blueprint: BaseStep, ctx: PipelineContext) -> Any:
         """Execute a blueprint (step or sequence) with the given context.
         
@@ -256,7 +270,7 @@ class PipelineExecutor:
         max_retries = getattr(ctx, loop.max_retries_attr, 0)
         
         # Check if this specific step should run (step-level gating)
-        safe_slug = loop.slug.replace("-", "_")
+        safe_slug = self._sanitize_slug(loop.slug)
         current_loop_count = getattr(ctx, f"{safe_slug}_loop", 0)
         
         if not loop.should_run(ctx):
@@ -272,34 +286,31 @@ class PipelineExecutor:
             logical_iteration += 1
             
             try:
-                # Map loop slug to valid PipelineContext field names
-                # Only 'strategic' and 'tactical' are predefined fields; others fall back gracefully
-                loop_attr_map = {
-                    "strategic": "strategic_loop",
-                    "tactical": "tactical_loop",
-                }
+                # Use dynamic attribute pattern for loop counter tracking.
+                # Converts slug to Python-safe attribute name (e.g., 'custom-loop' -> 'custom_loop').
+                # Custom loops use {safe_slug}_iteration suffix to avoid double "_loop" suffixes.
+                loop_attr_name = f"{safe_slug}_iteration"
                 
-                # Try to map slug to a valid field name
-                valid_loop_field = loop_attr_map.get(safe_slug)
+                # Update total_loops counter (this is a known field on PipelineContext)
+                updates = {"total_loops": ctx.total_loops + 1}
                 
                 if logical_iteration == 1 and ctx.start_at is not None:
                     # First iteration - keep start_at for gating, but update counters
-                    updates = {"total_loops": ctx.total_loops + 1}
                     
-                    # Only set the specific loop counter if it's a predefined field
-                    if valid_loop_field:
-                        updates[valid_loop_field] = logical_iteration
+                    # Create base context first then set dynamic attribute
+                    ctx_base = replace(ctx, **updates)
+                    ctx_with_counters = ctx_base
+                    object.__setattr__(ctx_with_counters, loop_attr_name, logical_iteration)
                     
-                    ctx_with_counters = replace(ctx, **updates)
                     step_result = self._visit_sequence(loop.steps, ctx_with_counters)
                 else:
-                    # Subsequent iterations don't use start_at gating  
-                    updates = {"total_loops": ctx.total_loops + 1}
+                    # Subsequent iterations don't use start_at gating
                     
-                    if valid_loop_field:
-                        updates[valid_loop_field] = logical_iteration
+                    # Create base context first then set dynamic attribute
+                    ctx_base = replace(ctx, start_at=None, **updates)
+                    ctx_no_start = ctx_base
+                    object.__setattr__(ctx_no_start, loop_attr_name, logical_iteration)
                     
-                    ctx_no_start = replace(ctx, start_at=None, **updates)
                     step_result = self._visit_sequence(loop.steps, ctx_no_start)
                 
                 # Apply updates to result_ctx from step execution

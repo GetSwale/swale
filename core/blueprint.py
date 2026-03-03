@@ -65,8 +65,7 @@ class PipelineContext:
     rel_noext: str
     plan: Path
     run_dir: Path
-    max_strategic_loops: int
-    max_tactical_retries: int
+    max_loops: int
     start_at: str | int | None
     force: bool
     data_root: Optional[Path] = None
@@ -90,8 +89,6 @@ class PipelineContext:
             from opencode_pipelines.core.gating import create_gating_manager_from_context
             object.__setattr__(self, 'gating', create_gating_manager_from_context(self.start_at))
 
-    strategic_loop: int = 0
-    tactical_loop: int = 0
     total_loops: int = 0
     test_exit_code: Optional[int] = None
 
