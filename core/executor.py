@@ -1,6 +1,6 @@
 """Pipeline execution engine that decouples gating logic from blueprint classes."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 import sys
 import os
@@ -9,7 +9,7 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
 from opencode_pipelines.core.blueprint import (
-    BaseStep, StepSequence, SimpleStep, StepResult,
+    BaseStep, StepSequence, SimpleStep, StepResult, LoopSequence,
     PipelineContext, PipelineStop, MaxLoopsExceeded, 
     HumanReviewRequired, NonTestEditsDetected
 )
@@ -76,14 +76,18 @@ class PipelineExecutor:
             self._record_skip(step.slug)
             return ctx
         
-        if isinstance(step, StepSequence):
+        # Dispatch based on concrete type
+        if isinstance(step, LoopSequence):
+            return self._visit_loop(step, ctx)
+        
+        elif isinstance(step, StepSequence):
             return self._visit_sequence(step, ctx)
         
         elif isinstance(step, SimpleStep):
             return self._visit_simple(step, ctx)
         
         else:
-            # Fallback for custom step types (e.g., LoopSequence from Plan 04)
+            # Fallback for custom step types
             return self._visit_generic(step, ctx)
     
     def _visit_sequence(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
@@ -227,6 +231,79 @@ class PipelineExecutor:
         
         return ctx
     
+    def _visit_loop(self, loop: LoopSequence, ctx: PipelineContext) -> Any:
+        """Execute a loop sequence with proper gating and iteration tracking.
+        
+        Execution Flow:
+        1. Check if loop should run (max retries, condition)
+        2. For first iteration only, respect start_at gating
+        3. On each iteration:
+           - Increment iteration counter
+           - Execute inner sequence
+           - Check loop continuation condition
+        4. Exit when condition is False or max retries exceeded
+        
+        Args:
+            loop: The LoopSequence to execute
+            ctx: Current pipeline context
+            
+        Returns:
+            Updated context after all iterations complete
+            
+        Raises:
+            PipelineStop: If raised by steps inside the loop (e.g., HumanReviewRequired)
+        """
+        max_retries = getattr(ctx, loop.max_retries_attr, 0)
+        
+        # Check if this specific step should run (step-level gating)
+        current_loop_count = getattr(ctx, f"{loop.slug}_loop", 0)
+        if not loop.should_run(ctx):
+            self._record_skip(loop.slug)
+            return ctx
+        
+        print(f"  ────────────────────────────────────")
+        print(f"    {loop.name} (max: {max_retries})")
+        print("  ────────────────────────────────────")
+        
+        logical_iteration = 0
+        while loop.condition(ctx) and (max_retries == 0 or logical_iteration < max_retries):
+            logical_iteration += 1
+            
+            try:
+                # Update iteration counter in context BEFORE executing steps so steps see correct count
+                loop_attr = f"{loop.slug}_loop"
+                
+                if logical_iteration == 1 and ctx.start_at is not None:
+                    setattr(ctx, loop_attr, logical_iteration)
+                    ctx.total_loops += 1
+                    step_result = self._visit_sequence(loop.steps, ctx)
+                else:
+                    # Subsequent iterations don't use start_at gating  
+                    ctx_no_start = replace(ctx, start_at=None)
+                    setattr(ctx_no_start, loop_attr, logical_iteration)
+                    ctx_no_start.total_loops += 1
+                    step_result = self._visit_sequence(loop.steps, ctx_no_start)
+                
+                # Apply updates to result_ctx from step execution
+                if isinstance(step_result, StepResult):
+                    result_ctx = step_result.ctx
+                else:
+                    result_ctx = step_result
+                
+                ctx = result_ctx
+                
+            except PipelineStop as e:
+                # Handle pipeline stop exceptions (e.g., HumanReviewRequired)
+                print(f"    ⚠️  {type(e).__name__}: {e}")
+                raise
+            
+            # Check if we should continue looping
+            if not loop.condition(ctx):
+                print(f"\n    Loop condition met. Exiting '{loop.name}'.")
+                break
+        
+        return ctx
+    
     def _contains_slug(self, step: BaseStep, slug: str) -> bool:
         """Check if a step contains the given slug (for nested sequences)."""
         if hasattr(step, 'contains_slug'):
@@ -252,7 +329,7 @@ class PipelineExecutor:
         self._record_run(step.slug)
         
         try:
-            result = step._execute(ctx)
+            result = step.run(ctx)
             
             # Handle StepResult wrapper (backward compat with old run() method)
             if isinstance(result, StepResult):

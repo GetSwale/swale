@@ -182,51 +182,81 @@ def gate(start_at: Optional[str], step_slug: str, step_slugs: list[str]) -> bool
 
 
 @dataclass(frozen=False)
-class SimpleStep(BaseStep):
-    """A leaf node that wraps a single callable function.
+class LoopIterationContext:
+    """Local context for loop iterations that reduces global state pollution.
     
-    This is the simplest form of step - a single action with no children.
+    This class encapsulates iteration-specific state so that steps inside
+    loops don't need to modify the global PipelineContext for loop tracking.
+    
+    Attributes:
+        iteration_count: Current iteration number (1-indexed)
+        is_retry: True if this is a retry iteration (iteration > 1)
+        max_retries: Maximum allowed retries for this loop
+    """
+    
+    iteration_count: int = 0
+    is_retry: bool = False
+    max_retries: int = 0
+    
+    def increment(self) -> 'LoopIterationContext':
+        """Return a new context with incremented iteration count.
+        
+        Returns:
+            New LoopIterationContext instance with iteration_count + 1
+        """
+        return LoopIterationContext(
+            iteration_count=self.iteration_count + 1,
+            is_retry=self.iteration_count >= 1,
+            max_retries=self.max_retries
+        )
+
+
+@dataclass(frozen=False)
+class SimpleStep(BaseStep):
+    """A simple step that wraps a callable function.
+    
+    This provides backward compatibility with the old Step API while using
+    the new BaseStep inheritance hierarchy.
+    
+    Attributes:
+        name: Human-readable name for the step
+        slug: Machine-readable identifier
+        fn: Callable that executes the step logic
+        child_slugs: Optional list of nested slugs for gating
     """
     
     fn: Callable[[PipelineContext], PipelineContext]
     child_slugs: list[str] = field(default_factory=list)
     
-    def __init__(self, name: str, slug: str, fn: Callable[[PipelineContext], PipelineContext], child_slugs: Optional[list[str]] = None):
+    def __init__(
+        self,
+        name: str,
+        slug: str,
+        fn: Callable[[PipelineContext], PipelineContext],
+        child_slugs: Optional[list[str]] = None
+    ):
         super().__init__(name=name, slug=slug)
         self.fn = fn
         self.child_slugs = child_slugs or []
     
-    def _execute(self, ctx: PipelineContext) -> PipelineContext:
-        """Internal execution method called by executor.
-        
-        This is the primary execution entry point for SimpleStep when used with
-        PipelineExecutor. Returns raw context (not wrapped).
-        """
-        return self.fn(ctx)
-    
     def run(self, ctx: PipelineContext) -> StepResult:
         """Execute the wrapped function and return result.
         
-        DEPRECATED: This method will be removed in a future refactor when all
-        callers are migrated to use PipelineExecutor.execute().
-        Keep for backward compatibility with __main__ test runners.
+        Args:
+            ctx: The current pipeline context
+            
+        Returns:
+            StepResult containing the updated context
         """
         new_ctx = self.fn(ctx)
         return StepResult(new_ctx)
     
     def contains_slug(self, slug: str) -> bool:
-        """Check if this step or its child slugs match."""
+        """Check if this step's slug or child slugs match."""
         return self.slug == slug or slug in self.child_slugs
-    
-    def should_run(self, ctx: PipelineContext) -> bool:
-        """Override for custom gating logic at the simple step level.
-        
-        Can be overridden by subclasses to add step-specific conditions.
-        Defaults to True.
-        """
-        return True
 
 
+@dataclass(frozen=False)
 class CompositeStep(BaseStep):
     """Abstract base class for steps that contain other steps.
     
@@ -244,6 +274,164 @@ class CompositeStep(BaseStep):
     def contains_slug(self, slug: str) -> bool:
         """Recursively check all child steps for the slug."""
         return any(step.contains_slug(slug) for step in self.steps)
+
+
+@dataclass(frozen=False)
+class LoopSequence(CompositeStep):
+    """A loop that repeats a sequence of steps based on a condition.
+    
+    This class formalizes the loop pattern that was previously implemented
+    via manual while-loops in QAPipeline. By making loops first-class citizens
+    in the blueprint, we enable:
+    
+    - Consistent gating behavior across all loop types
+    - Better testability of loop logic
+    - Clear separation between loop definition and execution
+    
+    Attributes:
+        name: Human-readable name for the loop (e.g., "Tactical Loop")
+        slug: Machine-readable identifier for gating purposes
+        condition: Callable that determines if loop should continue
+        max_retries_attr: Name of attribute in PipelineContext storing max limit
+        steps: The StepSequence to execute on each iteration
+        description: Optional metadata for debugging/logging
+    """
+    
+    name: str
+    slug: str
+    condition: Callable[[PipelineContext], bool]
+    max_retries_attr: str
+    steps: 'StepSequence'
+    description: Optional[str] = None
+    
+    def __init__(
+        self,
+        name: str,
+        slug: str,
+        condition: Callable[[PipelineContext], bool],
+        max_retries_attr: str,
+        steps: 'StepSequence',
+        description: Optional[str] = None
+    ):
+        super().__init__(name=name, slug=slug)
+        self.name = name
+        self.slug = slug
+        self.condition = condition
+        self.max_retries_attr = max_retries_attr
+        self.steps = steps
+        self.description = description
+    
+    def contains_slug(self, slug: str) -> bool:
+        """Recursively check if this loop or any nested steps contain the slug."""
+        # Check if loop's own slug matches first
+        if self.slug == slug:
+            return True
+        # Then recursively check inner sequence and all its children
+        if self.steps.contains_slug(slug):
+            return True
+        return False
+    
+    def add(self, step: BaseStep) -> 'LoopSequence':
+        """Delegate step addition to the inner sequence.
+        
+        Args:
+            step: The step to add
+            
+        Returns:
+            self for method chaining
+        """
+        # Convert BaseStep to tuple format expected by StepSequence.add()
+        fn = getattr(step, 'fn', None)
+        if fn is not None:
+            # SimpleStep or similar with fn attribute
+            self.steps.add(
+                slug=step.slug,
+                name=step.name,
+                fn=fn,
+                child_slugs=getattr(step, 'child_slugs', [])
+            )
+        return self
+    
+    def should_run(self, ctx: PipelineContext) -> bool:
+        """Determine if this loop should execute based on max retries.
+        
+        This provides step-level gating for loops themselves.
+        
+        Args:
+            ctx: The current pipeline context
+            
+        Returns:
+            True if the loop should run, False otherwise
+        """
+        max_retries = getattr(ctx, self.max_retries_attr, 0)
+        current_iteration = getattr(ctx, f"{self.slug}_loop", 0)
+        return current_iteration < max_retries
+    
+    def run(self, ctx: PipelineContext) -> StepResult:
+        """Execute the loop and return result.
+        
+        DEPRECATED: This method is kept for backward compatibility but should not be used directly.
+        Use PipelineExecutor.execute() instead which properly handles loop iteration logic.
+        
+        Args:
+            ctx: The current pipeline context
+            
+        Returns:
+            StepResult containing updated context after all iterations complete
+        """
+        from opencode_pipelines.core.executor import PipelineExecutor
+        
+        executor = PipelineExecutor()
+        result_ctx = executor.execute(self, ctx)
+        return StepResult(result_ctx)
+
+
+def create_tactical_loop(
+    condition: Callable[[PipelineContext], bool],
+    steps: 'StepSequence'
+) -> 'LoopSequence':
+    """Factory function to create a tactical loop (implement → test → validate).
+    
+    This provides a consistent way to construct the common QA pipeline pattern.
+    
+    Args:
+        condition: Function that returns True if loop should continue
+        steps: The sequence of steps to run in each iteration
+        
+    Returns:
+        A configured LoopSequence ready for use
+    """
+    return LoopSequence(
+        name="Tactical Loop",
+        slug="tactical",
+        condition=condition,
+        max_retries_attr="max_tactical_retries",
+        steps=steps,
+        description="Iterative implement-test-validate cycle"
+    )
+
+
+def create_strategic_loop(
+    condition: Callable[[PipelineContext], bool],
+    steps: 'StepSequence'
+) -> 'LoopSequence':
+    """Factory function to create a strategic loop (analyze → plan → review).
+    
+    Args:
+        condition: Function that returns True if loop should continue
+        steps: The sequence of steps to run in each iteration
+        
+    Returns:
+        A configured LoopSequence ready for use
+    """
+    return LoopSequence(
+        name="Strategic Loop",
+        slug="strategic",
+        condition=condition,
+        max_retries_attr="max_strategic_loops",
+        steps=steps,
+        description="Higher-level planning and review cycle"
+    )
 
 
 # Backward compatibility wrapper classes for StepSequence.add() method
