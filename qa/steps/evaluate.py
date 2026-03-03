@@ -223,7 +223,7 @@ class EvaluateStep(BasePipelineStep):
         """Determine if this step should run in the current context."""
         return True
 
-    def run(self, context: PipelineContext) -> Path:
+    def _execute(self, context: PipelineContext) -> Path:
         """Parse PHPUnit JSON results and generate normalized output.
 
         Args:
@@ -364,5 +364,5 @@ if __name__ == "__main__":
 
     # Instantiate and run the class
     step = EvaluateStep()
-    step.run(ctx)
+    step._execute(ctx)
     sys.exit(0)

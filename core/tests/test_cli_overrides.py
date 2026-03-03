@@ -110,6 +110,3 @@ class TestCLIOverrideParsing:
         assert hasattr(args, 'tactical_max_loops')
 
 
-if __name__ == "__main__":
-    import pytest
-    pytest.main([__file__, "-v"])

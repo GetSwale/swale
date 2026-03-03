@@ -53,7 +53,7 @@ class RunTestsStep(BasePipelineStep):
         """Determine if this step should run in the current context."""
         return True
 
-    def run(self, context: PipelineContext) -> int:
+    def _execute(self, context: PipelineContext) -> int:
         php_file = context.php_file
         run_dir = context.run_dir
         runner = context.runner
@@ -199,7 +199,7 @@ class RunTestsStep(BasePipelineStep):
 def run(ctx: PipelineContext) -> int:
     """Execute run tests logic (standalone)."""
     step = RunTestsStep()
-    return step.run(ctx)
+    return step._execute(ctx)
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent

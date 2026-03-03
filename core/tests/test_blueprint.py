@@ -113,7 +113,6 @@ def test_pipeline_context_composition(tmp_dir):
         rel_noext="Foo",
         plan=tmp_dir / "Foo.plan.md",
         run_dir=tmp_dir / "run",
-        strategic_max_loops=2,
         start_at=None,
         force=False,
         data_root=tmp_dir
@@ -131,7 +130,7 @@ def test_pipeline_context_composition(tmp_dir):
 
     # Test StepSequence
     seq = StepSequence().add("test1", "Step 1", step_fn).add("test2", "Step 2", step_fn)
-    result = seq.run(ctx)
+    result = seq._execute(ctx)
     assert result.ctx.total_loops == 2
 
 def test_step_sequence(tmp_dir):
@@ -142,7 +141,6 @@ def test_step_sequence(tmp_dir):
         rel_noext="Foo",
         plan=tmp_dir / "Foo.plan.md",
         run_dir=tmp_dir / "run",
-        strategic_max_loops=2,
         start_at=None,
         force=False,
         data_root=tmp_dir
@@ -156,13 +154,13 @@ def test_step_sequence(tmp_dir):
            .add("s1", "Step 1", step1)
            .add("s2", "Step 2", step2))
 
-    result = seq.run(ctx)
+    result = seq._execute(ctx)
     assert result.ctx.total_loops == 11
 
     # Test semantic gating (start at s2)
     seq2 = StepSequence(start_at="s2")
     seq2.add("s1", "Step 1", step1).add("s2", "Step 2", step2)
-    result2 = seq2.run(ctx)
+    result2 = seq2._execute(ctx)
     assert result2.ctx.total_loops == 10
 
     # Test numeric gating - start_at=1 should mean skip first step (index 0)
@@ -176,7 +174,7 @@ def test_step_sequence(tmp_dir):
     # For now, I'll update the test to use a slug that exists.
     seq3 = StepSequence(start_at="s2")
     seq3.add("s1", "Step 1", step1).add("s2", "Step 2", step2)
-    result3 = seq3.run(ctx)
+    result3 = seq3._execute(ctx)
     assert result3.ctx.total_loops == 10
 
 def test_gate():
@@ -232,7 +230,6 @@ def test_step_sequence_tactical_mapping(tmp_dir):
         rel_noext="Foo",
         plan=tmp_dir / "Foo.plan.md",
         run_dir=tmp_dir / "run",
-        strategic_max_loops=2,
         start_at="implement",
         force=False,
         data_root=tmp_dir
@@ -246,7 +243,7 @@ def test_step_sequence_tactical_mapping(tmp_dir):
            .add("review", "Review", step_fn)
            .add("tactical", "Tactical", step_fn, child_slugs=["implement", "run_tests"]))
 
-    result = seq.run(ctx)
+    result = seq._execute(ctx)
     # Should only run 'tactical' (1 loop) because 'implement' is a child slug of 'tactical'
     assert result.ctx.total_loops == 1
 
@@ -258,7 +255,6 @@ def test_step_sequence_numeric_gating(tmp_dir):
         rel_noext="Foo",
         plan=tmp_dir / "Foo.plan.md",
         run_dir=tmp_dir / "run",
-        strategic_max_loops=2,
         start_at=1, # Skip first step (index 0)
         force=False,
         data_root=tmp_dir
@@ -271,7 +267,7 @@ def test_step_sequence_numeric_gating(tmp_dir):
            .add("s1", "Step 1", step1)
            .add("s2", "Step 2", step2))
 
-    result = seq.run(ctx)
+    result = seq._execute(ctx)
     # If start_at is 1, s1 (index 0) should be skipped, s2 (index 1) should run.
     assert result.ctx.total_loops == 10
 
@@ -401,7 +397,6 @@ def test_enforce_tests_only_diff_no_git(tmp_dir):
         rel_noext="Foo",
         plan=tmp_dir / "plan.md",
         run_dir=tmp_dir / "run",
-        strategic_max_loops=2,
         start_at=None,
         force=False,
         data_root=tmp_dir

@@ -18,7 +18,7 @@ from opencode_pipelines.core.step_base import BasePipelineStep
 def run(ctx: PipelineContext) -> None:
     """Execute analysis step."""
     step = AnalyzeStep()
-    step.run(ctx)
+    step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -55,14 +55,13 @@ def main(runner: CommandRunner | None = None) -> None:
         rel_noext=rel_noext,
         plan=Path(""),  # Not used in analysis
         run_dir=DATA_ROOT / "runs" / rel_noext,
-        strategic_max_loops=1,
         start_at=None,
         force=False,
         data_root=DATA_ROOT
     )
 
     step = AnalyzeStep()
-    step.run(ctx)
+    step._execute(ctx)
 
 
 class AnalyzeStep(BasePipelineStep):
@@ -75,7 +74,7 @@ class AnalyzeStep(BasePipelineStep):
         """Determine if this step should run in the current context."""
         return True
 
-    def run(self, ctx: PipelineContext) -> None:
+    def _execute(self, ctx: PipelineContext) -> None:
         print("──────────────────────────────────────")
         print("  Step 0: Analysis")
         print("──────────────────────────────────────")

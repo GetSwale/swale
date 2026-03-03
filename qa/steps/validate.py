@@ -37,7 +37,7 @@ class ValidateStep(BasePipelineStep):
         # Validate should run when plan is not complete
         return True
 
-    def run(self, context: PipelineContext) -> None:
+    def _execute(self, context: PipelineContext) -> None:
         """Runs the validator agent on a single testing plan."""
         print("──────────────────────────────────────")
         print("    Step 5: Validating")
@@ -116,7 +116,7 @@ class ValidateStep(BasePipelineStep):
 def run(ctx: PipelineContext) -> None:
     """Execute validation logic (standalone)."""
     step = ValidateStep()
-    step.run(ctx)
+    step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -205,7 +205,7 @@ def main(runner: CommandRunner | None = None) -> None:
         try:
             # Instantiate and run the class
             step = ValidateStep()
-            step.run(ctx)
+            step._execute(ctx)
             validated += 1
             state_after = pf.read_state()
             if state_after.validation_status != Status.ALL_PASSED:

@@ -50,5 +50,3 @@ def test_pipeline_manager():
     print("All pipeline manager tests passed!")
 
 
-if __name__ == "__main__":
-    test_pipeline_manager()

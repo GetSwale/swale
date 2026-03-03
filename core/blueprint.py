@@ -206,8 +206,8 @@ class BaseStep(ABC):
         self.slug = slug
 
     @abstractmethod
-    def run(self, ctx: PipelineContext) -> StepResult:
-        """Execute the step logic and return a StepResult containing the updated context.
+    def _execute(self, ctx: PipelineContext) -> StepResult:
+        """Internal execution method. Called by executor or standalone runners.
 
         Args:
             ctx: The current pipeline context
@@ -323,8 +323,8 @@ class SimpleStep(BaseStep):
         self.fn = fn
         self.child_slugs = child_slugs or []
 
-    def run(self, ctx: PipelineContext) -> StepResult:
-        """Execute the wrapped function and return result.
+    def _execute(self, ctx: PipelineContext) -> StepResult:
+        """Internal execution method. Called by executor or standalone runners.
 
         Args:
             ctx: The current pipeline context
@@ -453,8 +453,8 @@ class LoopSequence(CompositeStep):
                     pass
         return False
 
-    def run(self, ctx: PipelineContext) -> StepResult:
-        """Execute the loop and return result.
+    def _execute(self, ctx: PipelineContext) -> StepResult:
+        """Internal execution method. Called by executor or standalone runners.
 
         DEPRECATED: This method is kept for backward compatibility but should not be used directly.
         Use PipelineExecutor.execute() instead which properly handles loop iteration logic.
@@ -481,9 +481,8 @@ class _SequenceStepWrapper(BaseStep):
         self.seq = seq
         self.child_slugs = child_slugs or []
 
-    def run(self, ctx: PipelineContext) -> StepResult:
-        """Execute the wrapped sequence."""
-        return self.seq.run(ctx)
+    def _execute(self, ctx: PipelineContext) -> StepResult:
+        return self.seq._execute(ctx)
 
     def contains_slug(self, slug: str) -> bool:
         """Check if this wrapper's slug or child slugs match, or search in nested sequence."""
@@ -546,8 +545,8 @@ class StepSequence(CompositeStep):
                  return True
         return False
 
-    def run(self, ctx: PipelineContext) -> StepResult:
-        """Execute the sequence of steps with gating logic.
+    def _execute(self, ctx: PipelineContext) -> StepResult:
+        """Internal execution method. Called by executor or standalone runners.
 
         DEPRECATED: This method will be removed in a future refactor when all
         callers are migrated to use PipelineExecutor.execute().
@@ -563,7 +562,7 @@ class StepSequence(CompositeStep):
         if isinstance(effective_start_at, int):
             for i, step in enumerate(self.steps):
                 if i >= effective_start_at:
-                    result = step.run(ctx)
+                    result = step._execute(ctx)
                     ctx = result.ctx
             return StepResult(ctx)
 
@@ -574,7 +573,7 @@ class StepSequence(CompositeStep):
                     has_started = True
                 elif effective_start_at is not None and step.contains_slug(effective_start_at):
                     # It's inside this step (which is probably a nested sequence or loop)
-                    result = step.run(ctx)
+                    result = step._execute(ctx)
                     ctx = result.ctx
                     has_started = True
                     continue
@@ -583,7 +582,7 @@ class StepSequence(CompositeStep):
                     continue
 
             # If we reach here, we are either at or after the start_at step
-            result = step.run(ctx)
+            result = step._execute(ctx)
             ctx = result.ctx
 
             # Clear start_at if it matches effective_start_at (exact match reached)

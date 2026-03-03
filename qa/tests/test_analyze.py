@@ -33,7 +33,7 @@ def test_analyze_step_run(tmp_path):
     )
 
     step = analyze.AnalyzeStep()
-    step.run(ctx)
+    step._execute(ctx)
 
     assert analysis_file.exists()
     assert analysis_file.stat().st_size >= 100

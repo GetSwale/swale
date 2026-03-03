@@ -39,6 +39,3 @@ def test_markdown_serialization():
     assert "No test results found" in empty_markdown
     print("✓ Empty results test passed")
 
-if __name__ == "__main__":
-    test_markdown_serialization()
-    print("All tests passed!")

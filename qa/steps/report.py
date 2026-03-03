@@ -459,7 +459,7 @@ class ReportStep(BasePipelineStep):
         """Determine if this step should run in the current context."""
         return True
 
-    def run(self, context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
+    def _execute(self, context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
         """
         Generate report.md in ctx.run_dir.
 
@@ -587,7 +587,7 @@ class ReportStep(BasePipelineStep):
 def run(ctx, pipeline_outcome: str = "complete") -> Path:
     """Execute report logic (standalone)."""
     step = ReportStep()
-    return step.run(ctx, pipeline_outcome)
+    return step._execute(ctx, pipeline_outcome)
 
 
 def main() -> None:

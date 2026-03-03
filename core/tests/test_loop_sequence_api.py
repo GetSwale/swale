@@ -23,7 +23,6 @@ class TestLoopSequenceConstructor:
         loop = LoopSequence(
             name="Test Loop",
             slug="test-loop",
-            max_loops=3,
             steps=inner_seq  # The critical parameter that was accidentally removed
         )
         
@@ -42,7 +41,6 @@ class TestLoopSequenceConstructor:
         loop = LoopSequence(
             name="Test Loop",
             slug="test-loop-2",
-            max_loops=2,
             steps=[step1, step2]
         )
         
@@ -55,7 +53,6 @@ class TestLoopSequenceConstructor:
         loop = LoopSequence(
             name="Test Loop",
             slug="test-loop-3",
-            max_loops=5
         )
         
         assert len(loop.steps) == 0
@@ -65,7 +62,6 @@ class TestLoopSequenceConstructor:
         loop = LoopSequence(
             name="Test Loop",
             slug="test-loop-4",
-            max_loops=1,
             steps=[]  # Empty list initially
         )
         

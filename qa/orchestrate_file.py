@@ -112,7 +112,7 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
 def _generate_report(ctx: PipelineContext, outcome: str) -> None:
     """Generate the human-readable report, silently skipping on errors."""
     try:
-        report.run(ctx, pipeline_outcome=outcome)
+        report._execute(ctx, pipeline_outcome=outcome)
     except Exception as e:
         print(f"  ⚠️  Report generation failed (non-fatal): {e}")
 

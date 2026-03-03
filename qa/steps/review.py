@@ -42,7 +42,7 @@ class ReviewStep(BasePipelineStep):
         """Determine if this step should run in the current context."""
         return True
 
-    def run(self, context: PipelineContext) -> None:
+    def _execute(self, context: PipelineContext) -> None:
         """Execute review logic (standalone)."""
         print("──────────────────────────────────────")
         print("    Step 2: Reviewing")
@@ -79,7 +79,7 @@ class ReviewStep(BasePipelineStep):
 def run(ctx: PipelineContext) -> None:
     """Execute review logic (standalone)."""
     step = ReviewStep()
-    step.run(ctx)
+    step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -122,7 +122,7 @@ def main(runner: CommandRunner | None = None) -> None:
 
         try:
             step = ReviewStep()
-            step.run(ctx)
+            step._execute(ctx)
             reviewed += 1
         except HumanReviewRequired:
             print(f"⛔  Skipping (requires human review): {ctx.plan}")

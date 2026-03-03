@@ -171,7 +171,7 @@ class QAPipeline(BasePipeline):
             raise RuntimeError("Preflight step not found in registry")
 
         preflight_seq = StepSequence(start_at=context.start_at)
-        preflight_seq = preflight_seq.add("preflight", "Preflight", lambda ctx: (preflight_step.run(ctx), ctx)[1])
+        preflight_seq = preflight_seq.add("preflight", "Preflight", lambda ctx: (preflight_step._execute(ctx), ctx)[1])
 
         executor = PipelineExecutor()
         result = executor.execute(preflight_seq, context)
@@ -185,7 +185,7 @@ class QAPipeline(BasePipeline):
 
         # Generate final report
         try:
-            report.run(context, pipeline_outcome="complete")
+            report._execute(context, pipeline_outcome="complete")
         except Exception as e:
             print(f"  ⚠️  Report generation failed (non-fatal): {e}")
 

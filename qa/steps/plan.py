@@ -72,7 +72,7 @@ def run_oc(runner: CommandRunner, agent: str, prompt: str) -> None:
 def run(ctx: PipelineContext) -> None:
     """Execute plan generation logic (standalone)."""
     step = PlanStep()
-    step.run(ctx)
+    step._execute(ctx)
 
 
 class PlanStep(BasePipelineStep):
@@ -85,7 +85,7 @@ class PlanStep(BasePipelineStep):
         """Determine if this step should run in the current context."""
         return True
 
-    def run(self, ctx: PipelineContext) -> None:
+    def _execute(self, ctx: PipelineContext) -> None:
         """Execute plan generation step with parity fix for strategic loops."""
         print("──────────────────────────────────────")
         print("  Step 1: Planning")
@@ -207,7 +207,7 @@ def find_php_files(directory: Path) -> list[Path]:
 def run(ctx: PipelineContext) -> None:
     """Execute planning logic (standalone helper)."""
     step = PlanStep()
-    step.run(ctx)
+    step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -267,7 +267,7 @@ def main(runner: CommandRunner | None = None) -> None:
 
         try:
             step = PlanStep()
-            step.run(ctx)
+            step._execute(ctx)
         except Exception as e:
             print(f"    ❌  Error planning {rel_str}: {e}")
 

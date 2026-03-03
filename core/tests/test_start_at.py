@@ -40,7 +40,7 @@ def test_step_sequence_start_at():
     seq.add("step1", "Step 1", step1)
     seq.add("step2", "Step 2", step2)
     seq.add("step3", "Step 3", step3)
-    seq.run(ctx)
+    seq._execute(ctx)
     assert executed == ["step1", "step2", "step3"], f"Expected [step1, step2, step3], got {executed}"
 
     # Case 2: Start at step2
@@ -50,7 +50,7 @@ def test_step_sequence_start_at():
     seq.add("step1", "Step 1", step1)
     seq.add("step2", "Step 2", step2)
     seq.add("step3", "Step 3", step3)
-    seq.run(ctx)
+    seq._execute(ctx)
     assert executed == ["step2", "step3"], f"Expected [step2, step3], got {executed}"
 
 def test_nested_step_sequence_start_at():
@@ -84,7 +84,7 @@ def test_nested_step_sequence_start_at():
     seq.add("step3", "Step 3", step3)
 
     ctx = MockContext(start_at="step2_2")
-    seq.run(ctx)
+    seq._execute(ctx)
 
     assert executed == ["step2_2", "step3"], f"Expected [step2_2, step3], got {executed}"
 
@@ -108,7 +108,7 @@ def test_full_qa_sim():
 
     def tactical_iteration(ctx):
         ctx = replace(ctx, total_loops=ctx.total_loops + 1, tactical_loop=ctx.tactical_loop + 1)
-        ctx = get_tactical_sequence(ctx).run(ctx)
+        ctx = get_tactical_sequence(ctx)._execute(ctx)
         return ctx
 
     # Strategic sequence
@@ -124,17 +124,6 @@ def test_full_qa_sim():
     executed = []
     ctx = MockContext(start_at="implement", max_tactical_retries=1)
     seq = get_strategic_sequence(ctx)
-    seq.run(ctx)
+    seq._execute(ctx)
     assert executed == ["implement", "run_tests", "validate"], f"Expected [implement, run_tests, validate], got {executed}"
 
-if __name__ == "__main__":
-    try:
-        test_step_sequence_start_at()
-        print("test_step_sequence_start_at passed!")
-        test_nested_step_sequence_start_at()
-        print("test_nested_step_sequence_start_at passed!")
-        test_full_qa_sim()
-        print("test_full_qa_sim passed!")
-    except AssertionError as e:
-        print(f"Test failed: {e}")
-        sys.exit(1)

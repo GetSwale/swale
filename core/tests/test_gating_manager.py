@@ -103,7 +103,6 @@ class TestGatingManagerIntegration:
             rel_noext="Foo",
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
-            max_loops=3,
             start_at="implement",
             force=False,
             data_root=tmp_path
@@ -126,7 +125,6 @@ class TestGatingManagerIntegration:
             rel_noext="Foo",
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
-            max_loops=3,
             start_at="implement",
             force=False,
             data_root=tmp_path

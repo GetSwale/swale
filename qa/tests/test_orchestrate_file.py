@@ -180,7 +180,7 @@ def test_step_review_stops_on_human_review(tmp_dir, fake_runner):
     )
 
     with pytest.raises(m.HumanReviewRequired):
-        m.review.run(ctx)
+        m.review._execute(ctx)
 
 
 def test_step_review_allows_human_review_if_start_at_review(tmp_dir, fake_runner):
@@ -208,7 +208,7 @@ def test_step_review_allows_human_review_if_start_at_review(tmp_dir, fake_runner
     )
 
     # Should not raise HumanReviewRequired because start_at is "review"
-    m.review.run(ctx)
+    m.review._execute(ctx)
     # Verify it actually called the reviewer.
     reviewer_call_found = False
     for call in fake_runner.calls:

@@ -106,7 +106,7 @@ class TestSimpleStepExecution:
         
         ctx = MockContext()
         step = SimpleStep(name="Test", slug="test", fn=step_fn)
-        result = step.run(ctx)
+        result = step._execute(ctx)
         
         assert isinstance(result, StepResult), "run() should return StepResult"
         assert result.ctx is not None, "StepResult should contain context"
@@ -231,7 +231,7 @@ class TestIntegration:
         outer_seq.add_step("outer-2", "o2", make_step("outer-2"))
         
         ctx = MockContext()
-        result = outer_seq.run(ctx)
+        result = outer_seq._execute(ctx)
         
         # Verify execution order and StepResult wrapper
         assert isinstance(result, StepResult), "Should return StepResult"
@@ -258,13 +258,10 @@ class TestIntegration:
         outer_seq.add_step("outer-2", "o2", make_step("outer-2"))
         
         ctx = MockContext(start_at="i2")
-        result = outer_seq.run(ctx)
+        result = outer_seq._execute(ctx)
         
         # Should skip outer-1 and inner-1, only run i2 and o2
         assert executed == ["inner-2", "outer-2"], \
             f"Should start from i2: {executed}"
 
 
-if __name__ == "__main__":
-    import pytest
-    sys.exit(pytest.main([__file__, "-v"]))

@@ -65,8 +65,3 @@ def test_gate_function_none_handling():
     
     print("All gate() None handling tests passed!")
 
-if __name__ == "__main__":
-    test_gate_function_integer_handling()
-    test_gate_function_string_handling()
-    test_gate_function_none_handling()
-    print("All tests passed successfully!")

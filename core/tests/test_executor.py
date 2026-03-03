@@ -37,8 +37,6 @@ def test_executor_basic_execution():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
-        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -71,8 +69,6 @@ def test_executor_skips_before_start_at():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
-        tactical_max_loops=3,
         start_at="step2",
         force=False,
     )
@@ -107,8 +103,6 @@ def test_executor_nested_sequence_gating():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
-        tactical_max_loops=3,
         start_at="inner",
         force=False,
     )
@@ -133,8 +127,6 @@ def test_executor_exception_handling():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
-        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -162,8 +154,6 @@ def test_executor_pipeline_stop_propagation():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
-        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -198,8 +188,6 @@ def test_executor_with_simple_step():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
-        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -220,8 +208,6 @@ def test_executor_empty_sequence():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
-        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -255,8 +241,6 @@ def test_execution_trace_recording():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
-        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -295,8 +279,6 @@ def test_executor_index_based_start_at():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
-        tactical_max_loops=3,
         start_at=1,  # Start from index 1 (step1)
         force=False
     )
@@ -333,8 +315,6 @@ def test_executor_start_at_clearing_after_exact_match():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
-        tactical_max_loops=3,
         start_at="target_slug",
         force=False
     )
@@ -372,8 +352,6 @@ def test_executor_start_at_clearing_in_nested_sequence():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
-        tactical_max_loops=3,
         start_at="target",
         force=False
     )
@@ -396,7 +374,7 @@ def test_executor_start_at_clearing_across_loop_iterations():
                      lambda c: (execution_rounds.append(("implement", getattr(c, 'test_loop_iteration', 0))), c)[1])
         seq.add_step("run_tests", "run_tests",
                      lambda c: (execution_rounds.append(("run_tests", getattr(c, 'test_loop_iteration', 0))), c)[1])
-        result = seq.run(ctx_with_attr)
+        result = seq._execute(ctx_with_attr)
         return result.ctx if hasattr(result, 'ctx') else result
     
     def outer_iteration(ctx):
@@ -416,13 +394,12 @@ def test_executor_start_at_clearing_across_loop_iterations():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        strategic_max_loops=2,
         start_at="implement",
         force=False
     )
     
     seq = outer_iteration(ctx)
-    result = seq.run(ctx)
+    result = seq._execute(ctx)
     ctx = result.ctx if hasattr(result, 'ctx') else result
     
     # Should only execute implement and run_tests (not analyze/plan)
@@ -433,20 +410,3 @@ def test_executor_start_at_clearing_across_loop_iterations():
     non_tactical = [r for r in execution_rounds if r[0] not in ["implement", "run_tests"]]
     assert len(non_tactical) == 0, f"Should skip analyze/plan when start_at='implement', got {non_tactical}"
 
-if __name__ == "__main__":
-    test_executor_basic_execution()
-    print("test_executor_basic_execution passed!")
-    test_executor_skips_before_start_at()
-    print("test_executor_skips_before_start_at passed!")
-    test_executor_nested_sequence_gating()
-    print("test_executor_nested_sequence_gating passed!")
-    test_executor_exception_handling()
-    print("test_executor_exception_handling passed!")
-    test_executor_pipeline_stop_propagation()
-    print("test_executor_pipeline_stop_propagation passed!")
-    test_executor_with_simple_step()
-    print("test_executor_with_simple_step passed!")
-    test_executor_empty_sequence()
-    print("test_executor_empty_sequence passed!")
-    test_execution_trace_recording()
-    print("test_execution_trace_recording passed!")

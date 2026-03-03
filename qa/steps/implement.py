@@ -43,7 +43,7 @@ class ImplementStep(BasePipelineStep):
         """Determine if this step should run in the current context."""
         return True
 
-    def run(self, context: PipelineContext) -> None:
+    def _execute(self, context: PipelineContext) -> None:
         """Execute implementation logic (standalone)."""
         print("  ────────────────────────────────────")
         print("    Step 3: Implementing/Fixing")
@@ -123,7 +123,7 @@ class ImplementStep(BasePipelineStep):
 def run(ctx: PipelineContext) -> None:
     """Execute implementation logic (standalone)."""
     step = ImplementStep()
-    step.run(ctx)
+    step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -180,7 +180,7 @@ def main(runner: CommandRunner | None = None) -> None:
 
         try:
             step = ImplementStep()
-            step.run(ctx)
+            step._execute(ctx)
             implemented += 1
         except (PipelineStop, NonTestEditsDetected) as e:
             print(f"    ⚠️  Implementation failed for {plan}: {e}")

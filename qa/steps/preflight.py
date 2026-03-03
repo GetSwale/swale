@@ -32,7 +32,7 @@ class PreflightStep(BasePipelineStep):
         # Preflight should always run
         return True
 
-    def run(self, context: PipelineContext) -> None:
+    def _execute(self, context: PipelineContext) -> None:
         """Execute the preflight checks."""
         # docker
         if not shutil.which("docker"):
@@ -71,7 +71,7 @@ class PreflightStep(BasePipelineStep):
 def run(context: PipelineContext) -> None:
     """Execute preflight checks (standalone helper)."""
     step = PreflightStep()
-    step.run(context)
+    step._execute(context)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -98,7 +98,7 @@ def main(runner: CommandRunner | None = None) -> None:
     try:
         # Instantiate and run the class
         step = PreflightStep()
-        step.run(ctx)
+        step._execute(ctx)
     except PreflightFailed as e:
         print(f"Preflight failed: {e}", file=sys.stderr)
         sys.exit(1)
