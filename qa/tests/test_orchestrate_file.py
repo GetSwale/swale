@@ -200,6 +200,10 @@ def test_step_review_allows_human_review_if_start_at_review(tmp_dir, fake_runner
     run_dir = tmp_dir / "run"
     run_dir.mkdir()
 
+    from opencode_pipelines.core.gating import create_gating_manager_from_context
+    start_at = "review"
+    gating = create_gating_manager_from_context(start_at)
+
     ctx = m.PipelineContext(
         runner=fake_runner,
         php_file=Path("Foo.php"),
@@ -209,9 +213,10 @@ def test_step_review_allows_human_review_if_start_at_review(tmp_dir, fake_runner
         run_dir=run_dir,
         strategic_max_loops=3,
         tactical_max_loops=3,
-        start_at="review",
+        start_at=start_at,
         force=False,
         data_root=tmp_dir,
+        gating=gating,
     )
 
     # Should not raise HumanReviewRequired because start_at is "review"

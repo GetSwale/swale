@@ -59,7 +59,7 @@ def test_executor_skips_before_start_at():
     seq.add_step("Step 1", "step1", step1)
     seq.add_step("Step 2", "step2", step2)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",
@@ -93,7 +93,7 @@ def test_executor_nested_sequence_gating():
     outer_seq.add(inner_seq.slug, "Inner Sequence", inner_seq, child_slugs=["inner"])
     outer_seq.add_step("outer-after", "outer_after", lambda c: c)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",
@@ -269,7 +269,7 @@ def test_executor_index_based_start_at():
     seq.add_step("Step 1", "step1", step1)
     seq.add_step("Step 2", "step2", step2)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",
@@ -305,7 +305,7 @@ def test_executor_start_at_clearing_after_exact_match():
     seq.add_step("Step 1", "target_slug", step1)
     seq.add_step("Step 2", "step2", step2)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",
@@ -342,7 +342,7 @@ def test_executor_start_at_clearing_in_nested_sequence():
     outer_seq.add(inner_seq.slug, "Inner Sequence", inner_seq, child_slugs=["target"])
     outer_seq.add_step("outer_after", "after", lambda c: (executed.append("after"), c)[1])
 
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",
@@ -384,7 +384,7 @@ def test_executor_start_at_clearing_across_loop_iterations():
 
     # Test with start_at="implement" - should skip analyze/plan and run only implement/run_tests
     execution_rounds = []
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",

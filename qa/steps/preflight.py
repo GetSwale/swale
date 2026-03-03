@@ -100,6 +100,7 @@ def main(runner: CommandRunner | None = None) -> None:
         run_dir=Path("."),
         strategic_max_loops=1,
         start_at=None,
+        gating=None,
         force=True,
         data_root=Path(".")
     )

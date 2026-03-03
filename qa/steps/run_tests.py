@@ -245,6 +245,7 @@ def main(runner: CommandRunner | None = None) -> None:
         run_dir=run_dir,
         strategic_max_loops=1,
         start_at=None,
+        gating=None,
         force=False,
         data_root=run_dir.parent
     )

@@ -91,12 +91,12 @@ class TestGatingManagerIntegration:
     """Test GatingManager integration with PipelineContext."""
 
     def test_context_auto_initializes_gating(self, tmp_path):
-        """Verify PipelineContext creates GatingManager in __post_init__."""
+        """Verify PipelineContext creates GatingManager via with_gating factory."""
         from opencode_pipelines.core.models import PipelineContext
 
         runner = Mock()
 
-        ctx = PipelineContext(
+        ctx = PipelineContext.with_gating(
             runner=runner,
             php_file=tmp_path / "Foo.php",
             rel_path="Foo.php",
@@ -119,7 +119,7 @@ class TestGatingManagerIntegration:
 
         runner = Mock()
 
-        ctx = PipelineContext(
+        ctx = PipelineContext.with_gating(
             runner=runner,
             php_file=tmp_path / "Foo.php",
             rel_path="Foo.php",

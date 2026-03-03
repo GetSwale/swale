@@ -40,6 +40,7 @@ from opencode_pipelines.core.runner import CommandRunner, translate_args
 from opencode_pipelines.core.cli import parse_pipeline_args
 from opencode_pipelines.core.models import PipelineContext, PipelineState, Status, ReviewStatus
 from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan, plan_is_complete
+from opencode_pipelines.core.gating import create_gating_manager_from_context
 from opencode_pipelines.core.steps import StepSequence
 from opencode_pipelines.core.exceptions import PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed
 from opencode_pipelines.core.utils import enforce_tests_only_diff, in_git_repo
@@ -142,6 +143,8 @@ def run_pipeline(
     plan.parent.mkdir(parents=True, exist_ok=True)
     run_dir.mkdir(parents=True, exist_ok=True)
 
+    gating = create_gating_manager_from_context(start_at) if start_at else None
+
     ctx = PipelineContext(
         runner=runner,
         php_file=php_file,
@@ -150,6 +153,7 @@ def run_pipeline(
         plan=plan,
         analysis_file=analysis_file,
         run_dir=run_dir,
+        gating=gating,
         strategic_max_loops=strategic_max_loops,
         tactical_max_loops=tactical_max_loops,
         start_at=start_at,

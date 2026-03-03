@@ -67,3 +67,29 @@ class FakeRunner:
         stdout = self.return_codes.get(f"{cmd_key}:stdout", "")
         ec = self.return_codes.get(cmd_key, 0)
         return subprocess.CompletedProcess(cmd, ec, stdout, "")
+
+
+def create_test_context(
+    tmp_path: Path,
+    start_at: str | int | None = None,
+    gating=None  # Allow override for testing
+) -> "PipelineContext":
+    """Helper to create PipelineContext with proper gating injection."""
+    from opencode_pipelines.core.models import PipelineContext
+
+    runner = FakeRunner()
+
+    if gating is None:
+        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        gating = create_gating_manager_from_context(start_at)
+
+    return PipelineContext(
+        runner=runner,
+        php_file=tmp_path / "Foo.php",
+        rel_path="Foo.php",
+        rel_noext="Foo",
+        plan=tmp_path / "plan.md",
+        run_dir=tmp_path / "run",
+        gating=gating,  # Explicit injection
+        start_at=start_at,
+    )

@@ -425,7 +425,7 @@ class TestRehydrationIntegration:
 
         # Create new context with start_at to trigger rehydration
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
-        ctx = PipelineContext(
+        ctx = PipelineContext.with_gating(
             runner=runner,
             php_file=Path("/workspace/test.php"),
             rel_path="test.php" ,
@@ -449,7 +449,7 @@ class TestRehydrationIntegration:
         from opencode_pipelines.core.runner import CommandRunner
 
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
-        ctx = PipelineContext(
+        ctx = PipelineContext.with_gating(
             runner=runner,
             php_file=Path("/workspace/test.php"),
             rel_path="test.php" ,

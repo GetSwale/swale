@@ -29,6 +29,7 @@ from opencode_pipelines.core.plan import (
 )
 from opencode_pipelines.qa.plan_validator import validate_qa_plan_features, QASchema
 from opencode_pipelines.core.exceptions import PipelineStop
+from opencode_pipelines.core.gating import create_gating_manager_from_context
 
 
 def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
@@ -277,6 +278,7 @@ def main(runner: CommandRunner | None = None) -> None:
             run_dir=DATA_ROOT / "runs" / rel_noext / datetime.now().strftime("%Y%m%d_%H%M%S"),
             strategic_max_loops=1,
             start_at=None,
+            gating=None,
             force=False,
             data_root=DATA_ROOT
         )

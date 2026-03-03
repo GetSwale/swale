@@ -43,6 +43,11 @@ class MockPipelineContext(PipelineContext):
         # Extract known PipelineContext fields
         start_at = kwargs.pop('start_at', None)
         force = kwargs.pop('force', False)
+        gating = kwargs.pop('gating', None)
+
+        if start_at is not None and gating is None:
+            from opencode_pipelines.core.gating import create_gating_manager_from_context
+            gating = create_gating_manager_from_context(start_at)
 
         # Initialize base class first
         super().__init__(
@@ -54,6 +59,7 @@ class MockPipelineContext(PipelineContext):
             run_dir=kwargs.pop('run_dir', Path("/tmp/runs")),
             start_at=start_at,
             force=force,
+            gating=gating,
         )
 
         # Set MockPipelineContext-specific fields

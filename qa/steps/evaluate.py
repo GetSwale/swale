@@ -10,6 +10,7 @@ from typing import Optional, List, Any
 
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.gating import create_gating_manager_from_context
 
 __all__ = [
     "ResultRecord",
@@ -349,6 +350,8 @@ if __name__ == "__main__":
     runner = CommandRunner(project_root, Path(__file__).parent / "orchestrate_file.py" / ".." / ".." / "bin" / "oc-run.sh")
     php_file = run_dir.parent.parent / "web" / "modules" / "custom" / "qa_pipe_test" / "src" / "Service" / "Adder.php"
 
+    gating = create_gating_manager_from_context(None)
+
     ctx = PipelineContext(
         runner=runner,
         php_file=php_file,
@@ -356,6 +359,7 @@ if __name__ == "__main__":
         rel_noext=str(php_file.with_suffix('')),
         plan=run_dir / "plan.md",
         run_dir=run_dir,
+        gating=gating,
         strategic_max_loops=1,
         start_at=None,
         force=False,

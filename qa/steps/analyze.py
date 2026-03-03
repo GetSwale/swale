@@ -14,6 +14,7 @@ from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_a
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.gating import create_gating_manager_from_context
 
 
 def run(ctx: PipelineContext) -> None:
@@ -49,6 +50,8 @@ def main(runner: CommandRunner | None = None) -> None:
     analysis_file = DATA_ROOT / "analysis" / f"{rel_noext}.analysis.md"
     analysis_file.parent.mkdir(parents=True, exist_ok=True)
 
+    gating = create_gating_manager_from_context(None)
+
     ctx = PipelineContext(
         runner=runner,
         php_file=php_file,
@@ -56,6 +59,7 @@ def main(runner: CommandRunner | None = None) -> None:
         rel_noext=rel_noext,
         plan=Path(""),  # Not used in analysis
         run_dir=DATA_ROOT / "runs" / rel_noext,
+        gating=gating,
         start_at=None,
         force=False,
         data_root=DATA_ROOT

@@ -200,13 +200,14 @@ def main(runner: CommandRunner | None = None) -> None:
         # read tests.exitcode from it.
         ctx = PipelineContext(
             runner=runner,
-            php_file=Path(""),  # Not used by run()
-            rel_path="",
-            rel_noext="",
+            php_file=Path("unknown.php"),  # Not used by run()
+            rel_path="unknown.php",
+            rel_noext="unknown",
             plan=plan,
             run_dir=plan.parent,
             strategic_max_loops=0,
             start_at=None,
+            gating=None,
             force=False,
             data_root=Path(".")
         )

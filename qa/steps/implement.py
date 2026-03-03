@@ -27,6 +27,7 @@ from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.models import PipelineContext, Status
 from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan
 from opencode_pipelines.core.exceptions import PipelineStop, NonTestEditsDetected
+from opencode_pipelines.core.gating import create_gating_manager_from_context
 from opencode_pipelines.core.utils import enforce_tests_only_diff
 from opencode_pipelines.core.step_base import BasePipelineStep
 
@@ -171,13 +172,16 @@ def main(runner: CommandRunner | None = None) -> None:
 
         print(f"🔨  Implementing: {plan}")
 
+        gating = create_gating_manager_from_context(None)
+
         ctx = PipelineContext(
             runner=runner,
-            php_file=Path(""),
-            rel_path="",
-            rel_noext="",
+            php_file=Path("unknown.php"),
+            rel_path="unknown.php",
+            rel_noext="unknown",
             plan=plan,
             run_dir=plan.parent,
+            gating=gating,
             strategic_max_loops=0,
             start_at=None,
             force=False,

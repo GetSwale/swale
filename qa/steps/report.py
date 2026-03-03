@@ -626,12 +626,15 @@ def main() -> None:
 
     # Create a basic PipelineContext
     ctx = PipelineContext(
+        runner=runner,
+        php_file=Path("unknown.php"),  # Not used in report generation
+        rel_path="unknown.php",
+        rel_noext="unknown",
         plan=plan_path,
         run_dir=run_dir,
-        php_file=Path("unknown.php"),  # Not used in report generation
-        runner=runner,
         analysis_file=Path("unknown.analysis.md"),  # Not used in report generation
         start_at=None,
+        gating=None,
         strategic_loop=1,
         tactical_loop=1,
         force=False

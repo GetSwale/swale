@@ -182,10 +182,12 @@ class PipelineContext:
             if checkpoint_data:
                 self._rehydrate_from_checkpoint(checkpoint_data)
 
-        # Initialize gating manager from start_at if not injected
-        if self.gating is None and self.start_at is not None:
-            from opencode_pipelines.core.gating import create_gating_manager_from_context
-            self.gating = create_gating_manager_from_context(self.start_at)
+        # Validate that start_at requires explicit gating injection
+        if self.start_at is not None and self.gating is None:
+            raise ValueError(
+                "start_at specified but gating manager not provided. "
+                "Either provide gating explicitly or set start_at=None."
+            )
 
     def _rehydrate_from_checkpoint(self, checkpoint_data: Dict[str, Any]) -> None:
         """Restore state from a loaded checkpoint.
@@ -272,3 +274,51 @@ class PipelineContext:
             import traceback  # noqa: F401
             traceback.print_exc()
             return None
+
+    @staticmethod
+    def with_gating(
+        runner: "CommandRunnerProtocol",
+        php_file: Path,
+        rel_path: str,
+        rel_noext: str,
+        plan: Path,
+        run_dir: Path,
+        start_at: Optional[str | int] = None,
+        force: bool = False,
+        **kwargs: Any
+    ) -> "PipelineContext":
+        """Factory method that creates PipelineContext with auto-generated gating.
+
+        Use this method when you want the convenience of automatic gating creation.
+        For explicit control over dependencies, use __init__ directly.
+
+        Args:
+            runner: Command runner instance
+            php_file: Path to PHP file being processed
+            rel_path: Relative path string
+            rel_noext: Relative path without extension
+            plan: Path to plan file
+            run_dir: Directory for runtime artifacts
+            start_at: Optional start point (slug or index)
+            force: Force execution flag
+            **kwargs: Additional context attributes
+
+        Returns:
+            PipelineContext with gating manager created from start_at
+        """
+        from opencode_pipelines.core.gating import create_gating_manager_from_context
+
+        gating = create_gating_manager_from_context(start_at) if start_at else None
+
+        return PipelineContext(
+            runner=runner,
+            php_file=php_file,
+            rel_path=rel_path,
+            rel_noext=rel_noext,
+            plan=plan,
+            run_dir=run_dir,
+            start_at=start_at,
+            force=force,
+            gating=gating,
+            **kwargs
+        )

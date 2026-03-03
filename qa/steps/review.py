@@ -115,14 +115,15 @@ def main(runner: CommandRunner | None = None) -> None:
 
     for plan in plans:
         ctx = PipelineContext(
-            plan=plan,
-            run_dir=Path(args.directory),
             runner=runner,
-            php_file=Path(),
+            php_file=Path("unknown.php"),
             rel_path=str(plan).replace(".testing-plan.md", ".php"),
             rel_noext=str(plan).replace(".testing-plan.md", ""),
+            plan=plan,
+            run_dir=Path(args.directory),
             strategic_max_loops=1,
             start_at=None,
+            gating=None,
             force=args.force,
             data_root=PROJECT_ROOT
         )
