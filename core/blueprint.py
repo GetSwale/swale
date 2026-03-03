@@ -8,7 +8,7 @@ import shutil
 import re
 import os
 from datetime import datetime
-from typing import Protocol, Iterable, Callable, Optional, Union, Any
+from typing import Dict, Protocol, Iterable, Callable, Optional, Union, Any
 from .runner import CommandRunner
 from .step_base import BasePipelineStep
 from .pipeline_registry import PipelineRegistry
@@ -57,7 +57,7 @@ class PipelineState:
     requires_human_review: bool = False
     activity: str = ''
 
-@dataclass
+@dataclass(frozen=False)
 class PipelineContext:
     runner: CommandRunner
     php_file: Path
@@ -67,91 +67,177 @@ class PipelineContext:
     run_dir: Path
     start_at: str | int | None
     force: bool
+
+    # Computed state (persisted in checkpoints)
+    total_loops: int = 0
+    test_exit_code: Optional[int] = None
+
+    # Status tracking fields (for checkpoint persistence)
+    plan_status: str = "DRAFT"
+    implementation_status: str = "NOT_STARTED"
+    validation_status: str = "NOT_STARTED"
+
+    # Dynamic field storage for arbitrary loop slugs and iteration counters
+    dynamic_fields: dict = field(default_factory=dict)
+
+    # Configuration (CLI-configurable, not persisted in checkpoints)
     data_root: Optional[Path] = None
     strategic_max_loops: int = 2
     tactical_max_loops: int = 3
 
     analysis_file: Optional[Path] = None
-    ignored_paths: Optional[list[str]] = None
-    
+    ignored_paths: list[str] = field(default_factory=list)
+
     # Optional log file overrides for testing/debugging
     unit_log_override: Optional[Path] = None
     kernel_log_override: Optional[Path] = None
-    
+
     # Gating manager (replaces manual start_at clearing)
     gating: Optional[Any] = None
 
     def __post_init__(self):
         if self.ignored_paths is None:
             object.__setattr__(self, 'ignored_paths', [])
-        
+
         # Initialize gating manager from start_at
         if self.gating is None and self.start_at is not None:
             from opencode_pipelines.core.gating import create_gating_manager_from_context
             object.__setattr__(self, 'gating', create_gating_manager_from_context(self.start_at))
 
-    total_loops: int = 0
-    test_exit_code: Optional[int] = None
+        # Rehydrate state from checkpoint if run_dir exists and start_at is set
+        if self.run_dir and self.start_at is not None:
+            checkpoint_data = self._rehydrate_from_checkpoint_file()
+            if checkpoint_data:
+                self._rehydrate_from_checkpoint(checkpoint_data)
+
+    def _rehydrate_from_checkpoint(self, checkpoint_data: Dict[str, Any]) -> None:
+        """Restore state from a loaded checkpoint.
+
+This method merges checkpoint data back into the context after initialization when start_at is specified."""
+        ctx_dict = checkpoint_data.get("context", checkpoint_data)
+
+        # Restore core fields (convert strings back to Path where needed)
+        if 'php_file' in ctx_dict:
+            object.__setattr__(self, 'php_file', Path(ctx_dict['php_file']))
+
+        if 'plan' in ctx_dict:
+            object.__setattr__(self, 'plan', Path(ctx_dict['plan']))
+
+        # Restore computed state values
+        object.__setattr__(self, 'total_loops', ctx_dict.get('total_loops', 0))
+
+        # Use utility function to restore loop counters from dynamic_fields
+        from opencode_pipelines.core.checkpoint import apply_loop_counters_to_context
+        apply_loop_counters_to_context(self, ctx_dict.get('dynamic_fields', {}))
+
+        # Restore status tracking fields
+        if 'test_exit_code' in ctx_dict and ctx_dict['test_exit_code'] is not None:
+            object.__setattr__(self, 'test_exit_code', int(ctx_dict['test_exit_code']))
+
+        for field_name in ['plan_status', 'implementation_status', 'validation_status']:
+            if field_name in ctx_dict and isinstance(ctx_dict[field_name], str):
+                object.__setattr__(self, field_name, ctx_dict[field_name])
+
+    def _rehydrate_from_checkpoint_file(self) -> Optional[Dict[str, Any]]:
+        """Load checkpoint file and return deserialized data.
+
+Returns the raw JSON structure for manual merging into context."""
+        try:
+            if not self.run_dir or hasattr(self.start_at, '__iter__'):  # start_at is int (index skip)
+                return None
+
+            run_path = Path(self.run_dir) if isinstance(self.run_dir, str) else self.run_dir
+
+            # If we're starting at the beginning, we don't rehydrate
+            # But gating manager uses start_at as target.
+
+            from opencode_pipelines.core.checkpoint import StateCheckpoint
+            checkpoint_file = StateCheckpoint.load_latest(run_path)
+
+            if not checkpoint_file:
+                print(f"  ℹ️ No existing checkpoint found in {run_path}")
+                return None
+
+            loop_status = ", ".join(
+                f"{k}={v}" for k, v in checkpoint_file.dynamic_fields.items()
+            )
+
+            print(f"  ℹ️ Rehydrating from checkpoint: {checkpoint_file.metadata.created_at}")
+            print(f"      Total loops: {checkpoint_file.total_loops}, Test exit code: {checkpoint_file.test_exit_code}")
+            if loop_status:
+                print(f"      Loop counters: [{loop_status}]")
+
+            return checkpoint_file.to_dict()
+
+        except Exception as e:
+            print(f"  ⚠️ Checkpoint rehydration failed (non-fatal): {e}")
+            import traceback
+            traceback.print_exc()
+            return None
+
+
+# Add helper imports at module level for _rehydrate_from_checkpoint to work
+from opencode_pipelines.core.checkpoint import StateCheckpoint, extract_loop_counters_from_context  # noqa: E402
 
 
 class StepResult:
     """Wrapper for step execution results containing the updated context."""
-    
+
     __slots__ = ('ctx',)
-    
+
     def __init__(self, ctx: PipelineContext):
         self.ctx: PipelineContext = ctx
 
 
 class BaseStep(ABC):
     """Abstract base class for all pipeline step types.
-    
+
     This formalizes what a 'step' is in the pipeline system, providing a unified
     inheritance hierarchy that replaces the current mix of protocols and inline wrappers.
     """
-    
+
     __slots__ = ('name', 'slug')
-    
+
     name: str
     slug: str
-    
+
     def __init__(self, name: str, slug: str):
         self.name = name
         self.slug = slug
-    
+
     @abstractmethod
     def run(self, ctx: PipelineContext) -> StepResult:
         """Execute the step logic and return a StepResult containing the updated context.
-        
+
         Args:
             ctx: The current pipeline context
-            
+
         Returns:
             StepResult: Wrapper containing the updated context after execution
         """
         pass
-    
+
     @abstractmethod
     def contains_slug(self, slug: str) -> bool:
         """Recursively check if this step or any nested steps contain the given slug.
-        
+
         Args:
             slug: The slug to search for
-            
+
         Returns:
             True if the slug is found in this step or any nested steps
         """
         pass
-    
+
     def should_run(self, ctx: PipelineContext) -> bool:
         """Determine if this step should run in the current context.
-        
+
         This is an optional override for step-level gating logic. Defaults to True.
         Override in subclasses to add custom conditions.
-        
+
         Args:
             ctx: The current pipeline context
-            
+
         Returns:
             True if the step should execute, False otherwise
         """
@@ -182,23 +268,23 @@ def gate(start_at: Optional[str], step_slug: str, step_slugs: list[str]) -> bool
 @dataclass(frozen=False)
 class LoopIterationContext:
     """Local context for loop iterations that reduces global state pollution.
-    
+
     This class encapsulates iteration-specific state so that steps inside
     loops don't need to modify the global PipelineContext for loop tracking.
-    
+
     Attributes:
         iteration_count: Current iteration number (1-indexed)
         is_retry: True if this is a retry iteration (iteration > 1)
         max_retries: Maximum allowed retries for this loop
     """
-    
+
     iteration_count: int = 0
     is_retry: bool = False
     max_retries: int = 0
-    
+
     def increment(self) -> 'LoopIterationContext':
         """Return a new context with incremented iteration count.
-        
+
         Returns:
             New LoopIterationContext instance with iteration_count + 1
         """
@@ -212,20 +298,20 @@ class LoopIterationContext:
 @dataclass(frozen=False)
 class SimpleStep(BaseStep):
     """A simple step that wraps a callable function.
-    
+
     This provides backward compatibility with the old Step API while using
     the new BaseStep inheritance hierarchy.
-    
+
     Attributes:
         name: Human-readable name for the step
         slug: Machine-readable identifier
         fn: Callable that executes the step logic
         child_slugs: Optional list of nested slugs for gating
     """
-    
+
     fn: Callable[[PipelineContext], PipelineContext]
     child_slugs: list[str] = field(default_factory=list)
-    
+
     def __init__(
         self,
         name: str,
@@ -236,19 +322,19 @@ class SimpleStep(BaseStep):
         super().__init__(name=name, slug=slug)
         self.fn = fn
         self.child_slugs = child_slugs or []
-    
+
     def run(self, ctx: PipelineContext) -> StepResult:
         """Execute the wrapped function and return result.
-        
+
         Args:
             ctx: The current pipeline context
-            
+
         Returns:
             StepResult containing the updated context
         """
         new_ctx = self.fn(ctx)
         return StepResult(new_ctx)
-    
+
     def contains_slug(self, slug: str) -> bool:
         """Check if this step's slug or child slugs match."""
         return self.slug == slug or slug in self.child_slugs
@@ -257,18 +343,18 @@ class SimpleStep(BaseStep):
 @dataclass(frozen=False)
 class CompositeStep(BaseStep):
     """Abstract base class for steps that contain other steps.
-    
+
     Implements the composite pattern, allowing sequences and loops to be
     treated uniformly with simple steps.
     """
-    
+
     def __init__(self, name: str = "CompositeStep", slug: str = "composite"):
         super().__init__(name=name, slug=slug)
         self.steps: list[BaseStep] = []
-    
+
     # Note: Concrete implementations define their own add() signatures
     # This is intentionally left unimplemented as an abstract marker
-    
+
     def contains_slug(self, slug: str) -> bool:
         """Recursively check all child steps for the slug."""
         return any(step.contains_slug(slug) for step in self.steps)
@@ -277,15 +363,15 @@ class CompositeStep(BaseStep):
 @dataclass(frozen=False)
 class LoopSequence(CompositeStep):
     """A loop that repeats a sequence of steps based on a condition.
-    
+
     This class formalizes the loop pattern that was previously implemented
     via manual while-loops in QAPipeline. By making loops first-class citizens
     in the blueprint, we enable:
-    
+
     - Consistent gating behavior across all loop types
     - Better testability of loop logic
     - Clear separation between loop definition and execution
-    
+
     Attributes:
         name: Human-readable name for the loop (e.g., "Tactical Loop")
         slug: Machine-readable identifier for gating purposes (required)
@@ -293,18 +379,18 @@ class LoopSequence(CompositeStep):
         condition: Callable that determines if loop should continue early
         description: Optional metadata for debugging/logging
     """
-    
+
     name: str
     slug: str
     max_loops: int = 1
     condition: Callable[[PipelineContext], bool] | None = None
     description: Optional[str] = None
-    
+
     def __post_init__(self):
         """Ensure max_loops has minimum value of 1."""
         if self.max_loops is None or self.max_loops < 1:
             object.__setattr__(self, 'max_loops', 1)
-    
+
     def __init__(
         self,
         name: str,
@@ -320,7 +406,7 @@ class LoopSequence(CompositeStep):
         self.max_loops = max_loops or 1
         self.condition = condition
         self.description = description
-        
+
         # Add initial steps if provided
         if steps is not None:
             if isinstance(steps, StepSequence):
@@ -329,29 +415,29 @@ class LoopSequence(CompositeStep):
             elif isinstance(steps, list):
                 for step in steps:
                     self.add(step)
-    
+
     def should_run(self, ctx: PipelineContext) -> bool:
         """Determine if this loop should execute based on current state.
-        
+
         Uses dynamic attribute pattern to check iteration count against max_loops.
         """
         safe_slug = self.slug.replace('-', '_')
         iteration_attr = f"{safe_slug}_iteration"
         max_attr = f"max_{safe_slug}_loops"
-        
+
         # Get current iteration (0 if not set)
         current_iteration = getattr(ctx, iteration_attr, 0)
-        
+
         # Get configured max (use loop's max_loops as default if not in context)
         configured_max = getattr(ctx, max_attr, self.max_loops)
-        
+
         return current_iteration < configured_max
-    
+
     def add(self, step: BaseStep) -> 'LoopSequence':
         """Add a step to this loop's sequence."""
         self.steps.append(step)
         return self
-    
+
     def contains_slug(self, slug: str) -> bool:
         """Recursively check if this loop or any nested steps contain the slug."""
         # Check if loop's own slug matches first
@@ -366,21 +452,21 @@ class LoopSequence(CompositeStep):
                 except Exception:
                     pass
         return False
-    
+
     def run(self, ctx: PipelineContext) -> StepResult:
         """Execute the loop and return result.
-        
+
         DEPRECATED: This method is kept for backward compatibility but should not be used directly.
         Use PipelineExecutor.execute() instead which properly handles loop iteration logic.
-        
+
         Args:
             ctx: The current pipeline context
-            
+
         Returns:
             StepResult containing updated context after all iterations complete
         """
         from opencode_pipelines.core.executor import PipelineExecutor
-        
+
         executor = PipelineExecutor()
         result_ctx = executor.execute(self, ctx)
         return StepResult(result_ctx)
@@ -389,16 +475,16 @@ class LoopSequence(CompositeStep):
 # Backward compatibility wrapper classes for StepSequence.add() method
 class _SequenceStepWrapper(BaseStep):
     """Wrapper for nested sequences (backward compatible with old API)."""
-    
+
     def __init__(self, name: str, slug: str, seq: 'StepSequence', child_slugs: Optional[list[str]] = None):
         super().__init__(name=name, slug=slug)
         self.seq = seq
         self.child_slugs = child_slugs or []
-    
+
     def run(self, ctx: PipelineContext) -> StepResult:
         """Execute the wrapped sequence."""
         return self.seq.run(ctx)
-    
+
     def contains_slug(self, slug: str) -> bool:
         """Check if this wrapper's slug or child slugs match, or search in nested sequence."""
         if self.slug == slug or slug in self.child_slugs:
@@ -413,22 +499,22 @@ def _create_sequence_wrapper(name: str, slug: str, seq: 'StepSequence', child_sl
 
 class StepSequence(CompositeStep):
     """A sequence of steps to be run in order. Pure data container (no execution logic)."""
-    
+
     def __init__(self, start_at: Optional[str | int] = None):
         super().__init__(name="StepSequence", slug="sequence")
         self.start_at = start_at
         self.steps: list[BaseStep] = []
-    
+
     # Backward compatibility: old add() signature for existing code
     def add(self, slug: str, name: str, fn: Union[Callable[[PipelineContext], PipelineContext], 'StepSequence'], child_slugs: Optional[list[str]] = None) -> 'StepSequence':
         """Add a step to the sequence (backward compatible with old API).
-        
+
         Args:
             slug: The slug identifier for this step
             name: Human-readable name
             fn: Either a callable or nested StepSequence
             child_slugs: Optional list of child slugs for gating
-            
+
         Returns:
             self for method chaining
         """
@@ -439,16 +525,16 @@ class StepSequence(CompositeStep):
         else:
             step = SimpleStep(name=name, slug=slug, fn=fn, child_slugs=child_slugs or [])
             self.steps.append(step)
-        
+
         return self
-    
+
     # New clean API for programmatic construction
     def add_step(self, name: str, slug: str, fn: Callable[[PipelineContext], PipelineContext]) -> 'StepSequence':
         """Convenience method to add a SimpleStep."""
         step = SimpleStep(name=name, slug=slug, fn=fn)
         self.steps.append(step)
         return self
-    
+
     def add_sequence(self, sequence: 'StepSequence') -> 'StepSequence':
         """Convenience method to nest another sequence."""
         self.steps.append(sequence)
@@ -462,7 +548,7 @@ class StepSequence(CompositeStep):
 
     def run(self, ctx: PipelineContext) -> StepResult:
         """Execute the sequence of steps with gating logic.
-        
+
         DEPRECATED: This method will be removed in a future refactor when all
         callers are migrated to use PipelineExecutor.execute().
         Keep for backward compatibility with __main__ test runners.
@@ -499,11 +585,11 @@ class StepSequence(CompositeStep):
             # If we reach here, we are either at or after the start_at step
             result = step.run(ctx)
             ctx = result.ctx
-            
+
             # Clear start_at if it matches effective_start_at (exact match reached)
             if effective_start_at is not None and ctx.start_at == effective_start_at:
                 ctx = replace(ctx, start_at=None)
-            
+
             # Also clear if nested execution already cleared it
             elif effective_start_at is not None and ctx.start_at is None:
                 # Nested execution handled it - this is fine

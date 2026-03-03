@@ -166,14 +166,22 @@ def run_pipeline(
         ctx = replace(ctx, kernel_log_override=Path(kernel_log_override))
 
     print("════════════════════════════════════════")
-    print("  QA Pipeline")
-    print(f"  File: {ctx.rel_path}")
-    print(f"  Plan: {ctx.plan.relative_to(PROJECT_ROOT)}")
-    print(f"  Run:  {ctx.run_dir.relative_to(PROJECT_ROOT)}")
-    print(f"  Strategic max loops: {ctx.strategic_max_loops}")
-    print(f"  Tactical max loops: {ctx.tactical_max_loops}")
     print(f"  Start at: {ctx.start_at}")
     print("════════════════════════════════════════\n")
+
+    # Check for existing checkpoints before starting
+    if ctx.start_at is not None and hasattr(ctx, 'run_dir'):
+        from opencode_pipelines.core.checkpoint import StateCheckpoint
+        
+        checkpoint = StateCheckpoint.load_latest(Path(str(ctx.run_dir)))
+        if checkpoint:
+            loop_status = ", ".join(
+                f"{k}={v}" for k, v in checkpoint.dynamic_fields.items()
+            )
+            print(f"  ℹ️  Found existing checkpoint")
+            print(f"      Total loops: {checkpoint.total_loops}")
+            if loop_status:
+                print(f"      Loop counters: [{loop_status}]")
 
     # ── Pre-run checks ────────────────────────────────────────────────────────
     check_preexisting_diff(ctx.rel_path, ctx.runner)
