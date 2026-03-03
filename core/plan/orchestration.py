@@ -6,9 +6,6 @@ from __future__ import annotations
 
 from typing import Optional
 
-from opencode_pipelines.core.interfaces import PipelineRegistryInterface, PipelineStepInterface
-from opencode_pipelines.core.pipeline_registry import PipelineRegistry
-
 
 class BasePipeline:
     """Base class for all pipeline implementations that provides common functionality.
@@ -23,22 +20,23 @@ class BasePipeline:
         context: Current execution context (set during pipeline runs)
     """
 
-    def __init__(self, registry: Optional[PipelineRegistryInterface] = None):
+    def __init__(self, registry: Optional[object] = None, config: Optional[object] = None):
+        from opencode_pipelines.core.pipeline_registry import PipelineRegistry
         from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
         
         self.registry = registry or PipelineRegistry()
-        self.config = PipelineConfiguration("generic", [], {}, {})
-        self.context = None
+        self.config = config or PipelineConfiguration("generic", [], {}, {})
+        self.context: Optional[object] = None
 
-    def register_step(self, step: PipelineStepInterface) -> None:
+    def register_step(self, step: object) -> None:
         """Register a step with the pipeline.
 
         Args:
-            step: The PipelineStepInterface to register
+            step: The step to register (must have 'slug' attribute)
         """
         self.registry.register_step(step)
 
-    def run_pipeline(self, context: 'PipelineContext') -> None:
+    def run_pipeline(self, context: Optional[object] = None) -> None:
         """Run the pipeline using registered steps.
 
         This is a generic implementation that can be overridden by specific pipeline types.
@@ -53,22 +51,22 @@ class BasePipeline:
         # This is a generic implementation that can be overridden by specific pipeline types
         raise NotImplementedError("Subclasses must implement run_pipeline method")
 
-    def get_step(self, slug: str) -> Optional[PipelineStepInterface]:
+    def get_step(self, slug: str) -> Optional[object]:
         """Get a registered step by slug.
 
         Args:
             slug: The unique identifier for the step
 
         Returns:
-            The PipelineStepInterface if found, None otherwise
+            The step if found, None otherwise
         """
         return self.registry.get_step(slug)
 
-    def get_all_steps(self) -> list[PipelineStepInterface]:
+    def get_all_steps(self) -> list[object]:
         """Get all registered steps.
 
         Returns:
-            List of all registered PipelineStepInterface instances
+            List of all registered step objects
         """
         return self.registry.get_all_steps()
 

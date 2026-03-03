@@ -7,7 +7,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.interfaces import (
+        CommandRunnerProtocol,
+        GatingManagerProtocol,
+    )
 
 
 class Status(str, Enum):
@@ -93,7 +99,7 @@ class PipelineContext:
 
         Gating manager: Controls step execution based on start_at
     """
-    runner: Any  # CommandRunner
+    runner: "CommandRunnerProtocol"
     php_file: Path
     rel_path: str
     rel_noext: str
@@ -125,11 +131,11 @@ class PipelineContext:
     kernel_log_override: Optional[Path] = None
 
     # Gating manager (replaces manual start_at clearing)
-    gating: Optional[Any] = None  # GatingManager instance
+    gating: "GatingManagerProtocol | None" = None  # GatingManager instance
 
     def __init__(
         self,
-        runner: Any,
+        runner: "CommandRunnerProtocol",
         php_file: Path,
         rel_path: str,
         rel_noext: str,
@@ -137,7 +143,7 @@ class PipelineContext:
         run_dir: Path,
         start_at: Optional[str | int] = None,
         force: bool = False,
-        gating: Optional[Any] = None,
+        gating: "GatingManagerProtocol | None" = None,
         **kwargs: Any
     ):
         self.runner = runner

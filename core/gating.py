@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from typing import Optional, Set
 from enum import Enum
 
+from opencode_pipelines.core.interfaces import GatingManagerProtocol
+
 
 class GatingState(str, Enum):
     """Enum representing the current gating state."""
@@ -23,7 +25,7 @@ class GatingState(str, Enum):
 
 
 @dataclass(frozen=False)
-class GatingManager:
+class GatingManager(GatingManagerProtocol):
     """
     Centralized state manager for pipeline gating logic.
     

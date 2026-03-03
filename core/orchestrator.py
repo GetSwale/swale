@@ -1,14 +1,19 @@
 # Generic Pipeline Orchestrator
 
 from typing import Any, List, Optional
-from .interfaces import PipelineRegistryInterface, PipelineStepInterface
-from .pipeline_registry import PipelineRegistry
-from .pipeline_configuration import PipelineConfiguration
+
 
 class PipelineOrchestrator:
     """Generic pipeline orchestrator that works with registered steps."""
     
-    def __init__(self, registry: Optional[PipelineRegistryInterface] = None, config: Optional[PipelineConfiguration] = None):
+    def __init__(
+        self, 
+        registry: Optional[Any] = None, 
+        config: Optional[Any] = None
+    ):
+        from opencode_pipelines.core.pipeline_registry import PipelineRegistry
+        from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
+        
         self.registry = registry or PipelineRegistry()
         self.config = config or PipelineConfiguration("generic", [], {}, {})
     
@@ -20,10 +25,11 @@ class PipelineOrchestrator:
         
         for slug in step_slugs:
             step = self.registry.get_step(slug)
-            if step and step.should_run(context):
-                step.run(context)
+            if step and hasattr(step, 'should_run') and step.should_run(context):
+                if hasattr(step, 'run'):
+                    step.run(context)
     
-    def run_pipeline_with_config(self, context: Any, config: PipelineConfiguration) -> None:
+    def run_pipeline_with_config(self, context: Any, config: Any) -> None:
         """Run the pipeline with a specific configuration."""
         self.config = config
         self.run_pipeline(context, config.step_sequence)

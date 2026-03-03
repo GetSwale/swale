@@ -1,12 +1,15 @@
 """Pipeline execution engine that decouples gating logic from blueprint classes."""
 
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 import sys
 import os
 
 # Add source directory to path for imports
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.interfaces import CommandRunnerProtocol
 
 from opencode_pipelines.core.steps import (
     SimpleStep, StepSequence, LoopSequence, StepResult
