@@ -6,9 +6,8 @@ from pathlib import Path
 from unittest.mock import Mock, MagicMock
 
 from opencode_pipelines.core.blueprint import (
-    create_strategic_loop,
-    LoopSequence, StepSequence, SimpleStep, PipelineContext,
-    create_tactical_loop, LoopIterationContext, PlanFile
+    PipelineContext, StepSequence, LoopSequence, SimpleStep, BaseStep, 
+    PlanFile, ReviewStatus, Status, LoopIterationContext
 )
 from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.runner import CommandRunner
@@ -188,42 +187,6 @@ class TestLoopSequenceBasic:
         )
         
         assert loop.should_run(ctx) is True
-
-
-class TestCreateTacticalLoop:
-    """Test factory function for tactical loops."""
-    
-    def test_factory_creates_valid_loop(self):
-        """Verify create_tactical_loop produces correct configuration."""
-        inner_seq = StepSequence()
-        
-        loop = create_tactical_loop(
-            condition=lambda c: True,
-            steps=inner_seq
-        )
-        
-        assert loop.name == "Tactical Loop"
-        assert loop.slug == "tactical"
-        assert loop.max_retries_attr == "max_tactical_retries"
-        assert loop.description == "Iterative implement-test-validate cycle"
-
-
-class TestCreateStrategicLoop:
-    """Test factory function for strategic loops."""
-    
-    def test_factory_creates_valid_loop(self):
-        """Verify create_strategic_loop produces correct configuration."""
-        inner_seq = StepSequence()
-        
-        loop = create_strategic_loop(
-            condition=lambda c: True,
-            steps=inner_seq
-        )
-        
-        assert loop.name == "Strategic Loop"
-        assert loop.slug == "strategic"
-        assert loop.max_retries_attr == "max_strategic_loops"
-        assert loop.description == "Higher-level planning and review cycle"
 
 
 class TestLoopSequenceIntegration:

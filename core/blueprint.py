@@ -386,54 +386,6 @@ class LoopSequence(CompositeStep):
         return StepResult(result_ctx)
 
 
-def create_tactical_loop(
-    condition: Callable[[PipelineContext], bool],
-    steps: 'StepSequence'
-) -> 'LoopSequence':
-    """Factory function to create a tactical loop (implement → test → validate).
-    
-    This provides a consistent way to construct the common QA pipeline pattern.
-    
-    Args:
-        condition: Function that returns True if loop should continue
-        steps: The sequence of steps to run in each iteration
-        
-    Returns:
-        A configured LoopSequence ready for use
-    """
-    return LoopSequence(
-        name="Tactical Loop",
-        slug="tactical",
-        condition=condition,
-        max_retries_attr="max_tactical_retries",
-        steps=steps,
-        description="Iterative implement-test-validate cycle"
-    )
-
-
-def create_strategic_loop(
-    condition: Callable[[PipelineContext], bool],
-    steps: 'StepSequence'
-) -> 'LoopSequence':
-    """Factory function to create a strategic loop (analyze → plan → review).
-    
-    Args:
-        condition: Function that returns True if loop should continue
-        steps: The sequence of steps to run in each iteration
-        
-    Returns:
-        A configured LoopSequence ready for use
-    """
-    return LoopSequence(
-        name="Strategic Loop",
-        slug="strategic",
-        condition=condition,
-        max_retries_attr="max_strategic_loops",
-        steps=steps,
-        description="Higher-level planning and review cycle"
-    )
-
-
 # Backward compatibility wrapper classes for StepSequence.add() method
 class _SequenceStepWrapper(BaseStep):
     """Wrapper for nested sequences (backward compatible with old API)."""

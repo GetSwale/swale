@@ -238,9 +238,9 @@ class PipelineExecutor:
         1. Check if loop should run (max retries, condition)
         2. For first iteration only, respect start_at gating
         3. On each iteration:
-           - Increment iteration counter
-           - Execute inner sequence
-           - Check loop continuation condition
+            - Update global counters BEFORE executing steps so steps see correct count
+            - Execute inner sequence
+            - Check loop continuation condition
         4. Exit when condition is False or max retries exceeded
         
         Args:
@@ -256,7 +256,9 @@ class PipelineExecutor:
         max_retries = getattr(ctx, loop.max_retries_attr, 0)
         
         # Check if this specific step should run (step-level gating)
-        current_loop_count = getattr(ctx, f"{loop.slug}_loop", 0)
+        safe_slug = loop.slug.replace("-", "_")
+        current_loop_count = getattr(ctx, f"{safe_slug}_loop", 0)
+        
         if not loop.should_run(ctx):
             self._record_skip(loop.slug)
             return ctx
@@ -270,18 +272,34 @@ class PipelineExecutor:
             logical_iteration += 1
             
             try:
-                # Update iteration counter in context BEFORE executing steps so steps see correct count
-                loop_attr = f"{loop.slug}_loop"
+                # Map loop slug to valid PipelineContext field names
+                # Only 'strategic' and 'tactical' are predefined fields; others fall back gracefully
+                loop_attr_map = {
+                    "strategic": "strategic_loop",
+                    "tactical": "tactical_loop",
+                }
+                
+                # Try to map slug to a valid field name
+                valid_loop_field = loop_attr_map.get(safe_slug)
                 
                 if logical_iteration == 1 and ctx.start_at is not None:
-                    setattr(ctx, loop_attr, logical_iteration)
-                    ctx.total_loops += 1
-                    step_result = self._visit_sequence(loop.steps, ctx)
+                    # First iteration - keep start_at for gating, but update counters
+                    updates = {"total_loops": ctx.total_loops + 1}
+                    
+                    # Only set the specific loop counter if it's a predefined field
+                    if valid_loop_field:
+                        updates[valid_loop_field] = logical_iteration
+                    
+                    ctx_with_counters = replace(ctx, **updates)
+                    step_result = self._visit_sequence(loop.steps, ctx_with_counters)
                 else:
                     # Subsequent iterations don't use start_at gating  
-                    ctx_no_start = replace(ctx, start_at=None)
-                    setattr(ctx_no_start, loop_attr, logical_iteration)
-                    ctx_no_start.total_loops += 1
+                    updates = {"total_loops": ctx.total_loops + 1}
+                    
+                    if valid_loop_field:
+                        updates[valid_loop_field] = logical_iteration
+                    
+                    ctx_no_start = replace(ctx, start_at=None, **updates)
                     step_result = self._visit_sequence(loop.steps, ctx_no_start)
                 
                 # Apply updates to result_ctx from step execution

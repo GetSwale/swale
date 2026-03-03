@@ -3,7 +3,7 @@
 from typing import Any, Optional
 from dataclasses import replace
 from datetime import datetime
-from opencode_pipelines.core.blueprint import BasePipeline, PipelineContext, StepSequence, PlanFile, PipelineStop, MaxLoopsExceeded, HumanReviewRequired, PipelineState, Status, ReviewStatus, plan_is_complete, validate_plan_detailed, snapshot_plan, create_tactical_loop, create_strategic_loop
+from opencode_pipelines.core.blueprint import BasePipeline, PipelineContext, StepSequence, PlanFile, PipelineStop, MaxLoopsExceeded, HumanReviewRequired, PipelineState, Status, ReviewStatus, plan_is_complete, validate_plan_detailed, snapshot_plan, LoopSequence
 from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
 from opencode_pipelines.core.orchestrator import PipelineOrchestrator
@@ -117,6 +117,64 @@ class QAPipeline(BasePipeline):
 
         return ctx
 
+    def _build_pipeline_blueprint(self, ctx: PipelineContext) -> LoopSequence:
+        """Build the complete QA pipeline blueprint using LoopSequence.
+        
+        This replaces the manual while-loop in run_pipeline() with a declarative
+        loop abstraction that can be tested and reasoned about independently.
+        
+        Args:
+            ctx: Current pipeline context (used for plan path reference)
+            
+        Returns:
+            Configured strategic LoopSequence ready for execution
+        """
+        # Build tactical sequence (inner loop)
+        tactical_seq = self._tactical_sequence(ctx)
+        
+        # Create tactical loop using direct LoopSequence instantiation
+        tactical_loop = LoopSequence(
+            name="Tactical Loop",
+            slug="tactical",
+            condition=lambda c: not plan_is_complete(c.plan),
+            max_retries_attr="max_tactical_retries",
+            steps=tactical_seq,
+            description="Iterative implement-test-validate cycle"
+        )
+        
+        # Wrap tactical loop with state update step
+        def run_tactical_with_state(loop_ctx):
+            loop_ctx = self._update_tactical_state(loop_ctx)
+            from opencode_pipelines.core.executor import PipelineExecutor
+            executor = PipelineExecutor()
+            return executor.execute(tactical_loop, loop_ctx)
+
+        # Build strategic sequence containing analyze -> plan -> review -> tactical loop
+        analyze_step = self.get_step("analyze")
+        plan_step = self.get_step("plan")
+        review_step = self.get_step("review")
+        
+        if any(s is None for s in [analyze_step, plan_step, review_step]):
+            raise RuntimeError("Required steps not found in registry")
+
+        strategic_sequence = (StepSequence()
+                              .add("analyze", "Analyze", lambda c: (analyze_step.run(c), c)[1])
+                              .add("plan", "Plan", lambda c: (plan_step.run(c), c)[1])
+                              .add("review", "Review", lambda c: (review_step.run(c), c)[1])
+                              .add("tactical_loop_with_state", "Tactical Loop with State", run_tactical_with_state))
+
+        # Create strategic outer loop using direct LoopSequence instantiation
+        strategic_loop = LoopSequence(
+            name="Strategic Loop",
+            slug="strategic",
+            condition=lambda c: not plan_is_complete(c.plan),
+            max_retries_attr="max_strategic_loops",
+            steps=strategic_sequence,
+            description="Higher-level planning and review cycle"
+        )
+        
+        return strategic_loop
+
     def run_pipeline(self, context: PipelineContext) -> None:
         """Run the QA pipeline with nested loop structure using LoopSequence."""
         from opencode_pipelines.core.executor import PipelineExecutor
@@ -136,38 +194,11 @@ class QAPipeline(BasePipeline):
         result = executor.execute(preflight_seq, context)
         context = result
 
-        # Create tactical loop using factory function
-        tactical_loop = create_tactical_loop(
-            condition=lambda c: not plan_is_complete(c.plan),
-            steps=self._tactical_sequence(context)
-        )
+        # Build complete pipeline blueprint using LoopSequence abstractions
+        pipeline_blueprint = self._build_pipeline_blueprint(context)
         
-        # Wrap tactical loop with state update step
-        def run_tactical_with_state(ctx):
-            ctx = self._update_tactical_state(ctx)
-            return executor.execute(tactical_loop, ctx)
-
-        # Create strategic sequence containing analyze -> plan -> review
-        analyze_step = self.get_step("analyze")
-        plan_step = self.get_step("plan")
-        review_step = self.get_step("review")
-        
-        if any(s is None for s in [analyze_step, plan_step, review_step]):
-            raise RuntimeError("Required steps not found in registry")
-
-        strategic_sequence = (StepSequence()
-                              .add("analyze", "Analyze", lambda c: (analyze_step.run(c), c)[1])
-                              .add("plan", "Plan", lambda c: (plan_step.run(c), c)[1])
-                              .add("review", "Review", lambda c: (review_step.run(c), c)[1])
-                              .add("tactical_loop_with_state", "Tactical Loop with State", run_tactical_with_state))
-
-        strategic_loop = create_strategic_loop(
-            condition=lambda c: not plan_is_complete(c.plan),
-            steps=strategic_sequence
-        )
-
-        # Execute strategic loop (which contains tactical loops internally)
-        executor.execute(strategic_loop, context)
+        # Execute through executor (handles all gating and loops)
+        executor.execute(pipeline_blueprint, context)
 
         # Generate final report
         try:
