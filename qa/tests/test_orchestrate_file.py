@@ -79,6 +79,59 @@ def test_run_pipeline_calls_report(tmp_dir, fake_runner, monkeypatch):
     php_file.parent.mkdir(parents=True)
     php_file.write_text("<?php class Foo {}")
 
+    # Create analysis file so the analyze step doesn't fail
+    # Path matches what orchestrate_file.py generates: rel_noext.analysis.md
+    analysis_dir = data_root / "test-plans" / "web/modules/custom/my_module/src"
+    analysis_dir.mkdir(parents=True, exist_ok=True)
+    analysis_file = analysis_dir / "Foo.analysis.md"
+    # Must be >= 100 bytes to pass the analyzer check in analyze.py:93-95
+    analysis_content = """# Analysis for Foo
+
+This is a comprehensive analysis of the Foo class. The class has been analyzed
+and all methods have been reviewed. The following sections detail the findings:
+
+## Method Coverage
+
+All public methods have been identified and categorized. Each method requires
+appropriate test coverage based on its complexity and side effects.
+
+## Recommendations
+
+Based on the analysis, new unit tests should be created to ensure full coverage
+of the Foo class functionality.
+"""
+    analysis_file.write_text(analysis_content, encoding="utf-8")
+
+    # Create plan file so the plan step doesn't fail
+    plan_dir = data_root / "test-plans" / "web/modules/custom/my_module/src"
+    plan_dir.mkdir(parents=True, exist_ok=True)
+    plan_file = plan_dir / "Foo.testing-plan.md"
+    # Must have required sections and be >= 10 lines
+    plan_content = """# Testing Plan for Foo
+
+## Pipeline State
+- Plan status: `DRAFT`
+- Implementation status: `NOT_STARTED`
+- Validation status: `NOT_STARTED`
+- Loop count: 0
+- Last action: `planner`
+- Requires human review: `NO`
+
+## Summary
+- Total gaps identified: 1
+
+## Activity Log
+- 2026-01-01 00:00:00 — Planner: Initial draft generated
+
+---
+
+### Existing Tests
+None identified.
+
+- [ ] Task 1: Check Foo class functionality
+"""
+    plan_file.write_text(plan_content, encoding="utf-8")
+
     # Mock steps to avoid real execution
     with patch("opencode_pipelines.qa.steps.preflight.run"), \
          patch("opencode_pipelines.qa.steps.analyze.run"), \
@@ -94,8 +147,8 @@ def test_run_pipeline_calls_report(tmp_dir, fake_runner, monkeypatch):
         m.run_pipeline(
             runner=fake_runner,
             php_file=php_file,
-            max_strategic_loops=1,
-            max_tactical_retries=1,
+            strategic_max_loops=1,
+            tactical_max_loops=1,
             start_at=None
         )
 
@@ -119,8 +172,8 @@ def test_step_review_stops_on_human_review(tmp_dir, fake_runner):
         rel_noext="Foo",
         plan=plan,
         run_dir=run_dir,
-        max_strategic_loops=3,
-        max_tactical_retries=3,
+        strategic_max_loops=3,
+        tactical_max_loops=3,
         start_at=None,
         force=False,
         data_root=tmp_dir,
@@ -147,8 +200,8 @@ def test_step_review_allows_human_review_if_start_at_review(tmp_dir, fake_runner
         rel_noext="Foo",
         plan=plan,
         run_dir=run_dir,
-        max_strategic_loops=3,
-        max_tactical_retries=3,
+        strategic_max_loops=3,
+        tactical_max_loops=3,
         start_at="review",
         force=False,
         data_root=tmp_dir,
@@ -565,8 +618,8 @@ def diff_test_setup(mock_project_roots, fake_runner):
         rel_noext="Foo",
         plan=plan,
         run_dir=mock_project_roots / "run",
-        max_strategic_loops=1,
-        max_tactical_retries=1,
+        strategic_max_loops=1,
+        tactical_max_loops=1,
         start_at=None,
         force=False,
         data_root=mock_project_roots / ".opencode/data/qa",

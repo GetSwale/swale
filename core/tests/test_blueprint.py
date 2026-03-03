@@ -113,7 +113,7 @@ def test_pipeline_context_composition(tmp_dir):
         rel_noext="Foo",
         plan=tmp_dir / "Foo.plan.md",
         run_dir=tmp_dir / "run",
-        max_loops=3,
+        strategic_max_loops=2,
         start_at=None,
         force=False,
         data_root=tmp_dir
@@ -142,7 +142,7 @@ def test_step_sequence(tmp_dir):
         rel_noext="Foo",
         plan=tmp_dir / "Foo.plan.md",
         run_dir=tmp_dir / "run",
-        max_loops=3,
+        strategic_max_loops=2,
         start_at=None,
         force=False,
         data_root=tmp_dir
@@ -232,7 +232,7 @@ def test_step_sequence_tactical_mapping(tmp_dir):
         rel_noext="Foo",
         plan=tmp_dir / "Foo.plan.md",
         run_dir=tmp_dir / "run",
-        max_loops=3,
+        strategic_max_loops=2,
         start_at="implement",
         force=False,
         data_root=tmp_dir
@@ -258,7 +258,7 @@ def test_step_sequence_numeric_gating(tmp_dir):
         rel_noext="Foo",
         plan=tmp_dir / "Foo.plan.md",
         run_dir=tmp_dir / "run",
-        max_loops=3,
+        strategic_max_loops=2,
         start_at=1, # Skip first step (index 0)
         force=False,
         data_root=tmp_dir
@@ -401,7 +401,7 @@ def test_enforce_tests_only_diff_no_git(tmp_dir):
         rel_noext="Foo",
         plan=tmp_dir / "plan.md",
         run_dir=tmp_dir / "run",
-        max_loops=3,
+        strategic_max_loops=2,
         start_at=None,
         force=False,
         data_root=tmp_dir

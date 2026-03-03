@@ -21,10 +21,9 @@ Usage:
   python3 qa_orchestrate_file.py <path/to/ClassName.php> [options]
 
 Options:
-  --max-loops N          Total loops for summary display (default: 4)
-  --max-outer-loops N    Max strategic loops (default: 3)
-  --max-inner-loops N    Max tactical retries per strategic loop (default: 3)
-  --start-at N           Skip to step N (0–5)
+  --strategic-max-loops N     Max strategic loops (default: 2)
+  --tactical-max-loops N      Max tactical retries per strategic loop (default: 3)
+  --start-at N                Skip to step N (0–5)
 """
 
 import argparse
@@ -121,7 +120,8 @@ def _generate_report(ctx: PipelineContext, outcome: str) -> None:
 def run_pipeline(
     runner: CommandRunner,
     php_file: Path,
-    max_loops: int,
+    strategic_max_loops: int,
+    tactical_max_loops: int,
     start_at: int | str | None,
     force: bool = False,
 ) -> None:
@@ -151,7 +151,8 @@ def run_pipeline(
         plan=plan,
         analysis_file=analysis_file,
         run_dir=run_dir,
-        max_loops=max_loops,
+        strategic_max_loops=strategic_max_loops,
+        tactical_max_loops=tactical_max_loops,
         start_at=start_at,
         force=force,
         data_root=data_root,
@@ -169,7 +170,8 @@ def run_pipeline(
     print(f"  File: {ctx.rel_path}")
     print(f"  Plan: {ctx.plan.relative_to(PROJECT_ROOT)}")
     print(f"  Run:  {ctx.run_dir.relative_to(PROJECT_ROOT)}")
-    print(f"  Max loop iterations: {ctx.max_loops}")
+    print(f"  Strategic max loops: {ctx.strategic_max_loops}")
+    print(f"  Tactical max loops: {ctx.tactical_max_loops}")
     print(f"  Start at: {ctx.start_at}")
     print("════════════════════════════════════════\n")
 
@@ -225,7 +227,8 @@ def main(runner: CommandRunner | None = None) -> None:
     run_pipeline(
         runner=runner,
         php_file=php_file,
-        max_loops=args.max_outer_loops,
+        strategic_max_loops=args.strategic_max_loops,
+        tactical_max_loops=args.tactical_max_loops,
         start_at=args.start_at,
         force=args.force,
     )

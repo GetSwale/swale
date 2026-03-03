@@ -25,8 +25,8 @@ def test_analyze_step_run(tmp_path):
         plan=tmp_path / "Adder.plan.md",
         analysis_file=analysis_file,
         run_dir=tmp_path / "run",
-        max_strategic_loops=1,
-        max_tactical_retries=1,
+        strategic_max_loops=1,
+        tactical_max_loops=1,
         start_at=None,
         force=False,
         data_root=tmp_path / "data"

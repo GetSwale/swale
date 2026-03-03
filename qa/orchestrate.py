@@ -5,8 +5,15 @@ qa_orchestrate.py
 Runs the QA pipeline for a single PHP file or all PHP files in a directory.
 
 Usage:
-  python3 qa_orchestrate.py <path/to/ClassName.php> [--max-loops N]
-  python3 qa_orchestrate.py <directory> [--max-loops N]
+  python3 qa_orchestrate.py <path/to/ClassName.php> [options]
+  python3 qa_orchestrate.py <directory> [options]
+
+Options:
+  --max-loops N               Total loops for summary display (default: 4)
+  --strategic-max-loops N     Max strategic loops (default: 2)
+  --tactical-max-loops N      Max tactical retries per strategic loop (default: 3)
+  --start-at N                Skip to step N (0–5)
+  --force                     Force execution even if plan is complete
 """
 
 import argparse
@@ -65,9 +72,8 @@ def run_file_pipeline(php_file: Path, args: PipelineArgs, runner: CommandRunner)
         "-u",
         "-m", "opencode_pipelines.qa.orchestrate_file",
         str(php_file),
-        "--max-loops", str(args.max_loops),
-        "--max-outer-loops", str(args.max_outer_loops),
-        "--max-inner-loops", str(args.max_inner_loops),
+        "--strategic-max-loops", str(args.strategic_max_loops),
+        "--tactical-max-loops", str(args.tactical_max_loops),
     ]
     if args.start_at is not None:
         cmd.extend(["--start-at", str(args.start_at)])

@@ -65,10 +65,11 @@ class PipelineContext:
     rel_noext: str
     plan: Path
     run_dir: Path
-    max_loops: int
     start_at: str | int | None
     force: bool
     data_root: Optional[Path] = None
+    strategic_max_loops: int = 2
+    tactical_max_loops: int = 3
 
     analysis_file: Optional[Path] = None
     ignored_paths: Optional[list[str]] = None

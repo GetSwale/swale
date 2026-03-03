@@ -37,7 +37,8 @@ def test_executor_basic_execution():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=10,
+        strategic_max_loops=2,
+        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -70,7 +71,8 @@ def test_executor_skips_before_start_at():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=10,
+        strategic_max_loops=2,
+        tactical_max_loops=3,
         start_at="step2",
         force=False,
     )
@@ -105,7 +107,8 @@ def test_executor_nested_sequence_gating():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=10,
+        strategic_max_loops=2,
+        tactical_max_loops=3,
         start_at="inner",
         force=False,
     )
@@ -130,7 +133,8 @@ def test_executor_exception_handling():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=10,
+        strategic_max_loops=2,
+        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -158,7 +162,8 @@ def test_executor_pipeline_stop_propagation():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=10,
+        strategic_max_loops=2,
+        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -193,7 +198,8 @@ def test_executor_with_simple_step():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=10,
+        strategic_max_loops=2,
+        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -214,7 +220,8 @@ def test_executor_empty_sequence():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=10,
+        strategic_max_loops=2,
+        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -248,7 +255,8 @@ def test_execution_trace_recording():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=10,
+        strategic_max_loops=2,
+        tactical_max_loops=3,
         start_at=None,
         force=False
     )
@@ -287,7 +295,8 @@ def test_executor_index_based_start_at():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=10,
+        strategic_max_loops=2,
+        tactical_max_loops=3,
         start_at=1,  # Start from index 1 (step1)
         force=False
     )
@@ -324,7 +333,8 @@ def test_executor_start_at_clearing_after_exact_match():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=10,
+        strategic_max_loops=2,
+        tactical_max_loops=3,
         start_at="target_slug",
         force=False
     )
@@ -362,7 +372,8 @@ def test_executor_start_at_clearing_in_nested_sequence():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=10,
+        strategic_max_loops=2,
+        tactical_max_loops=3,
         start_at="target",
         force=False
     )
@@ -405,7 +416,7 @@ def test_executor_start_at_clearing_across_loop_iterations():
         rel_noext="",
         plan="test-plan",
         run_dir="/tmp/test",
-        max_loops=3,
+        strategic_max_loops=2,
         start_at="implement",
         force=False
     )

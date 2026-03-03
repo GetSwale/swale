@@ -356,7 +356,7 @@ if __name__ == "__main__":
         rel_noext=str(php_file.with_suffix('')),
         plan=run_dir / "plan.md",
         run_dir=run_dir,
-        max_loops=1,
+        strategic_max_loops=1,
         start_at=None,
         force=False,
         data_root=Path(".")

@@ -107,7 +107,7 @@ class QAPipeline(BasePipeline):
         loop abstraction that can be tested and reasoned about independently.
 
         Args:
-            ctx: Current pipeline context (used for plan path reference)
+            ctx: Current pipeline context (used for plan path reference and loop limits)
 
         Returns:
             Configured strategic LoopSequence ready for execution
@@ -115,11 +115,11 @@ class QAPipeline(BasePipeline):
         # Build tactical sequence (inner loop)
         tactical_seq = self._tactical_sequence(ctx)
 
-        # Create tactical loop using direct LoopSequence instantiation
+        # Create tactical loop using direct LoopSequence instantiation with override support
         tactical_loop = LoopSequence(
             name="Tactical Loop",
             slug="tactical",
-            max_loops=3,  # Runs exactly 3 times by default
+            max_loops=ctx.tactical_max_loops,  # Use context value (default: 3)
             condition=lambda c: not plan_is_complete(c.plan),
             steps=tactical_seq,
             description="Iterative implement-test-validate cycle"
@@ -146,11 +146,11 @@ class QAPipeline(BasePipeline):
                               .add("review", "Review", lambda c: (review_step.run(c), c)[1])
                               .add("tactical_loop_with_state", "Tactical Loop with State", run_tactical_with_state))
 
-        # Create strategic outer loop using direct LoopSequence instantiation
+        # Create strategic outer loop using direct LoopSequence instantiation with override support
         strategic_loop = LoopSequence(
             name="Strategic Loop",
             slug="strategic",
-            max_loops=2,  # Runs exactly 2 times by default
+            max_loops=ctx.strategic_max_loops,  # Use context value (default: 2)
             condition=lambda c: not plan_is_complete(c.plan),
             steps=strategic_sequence,
             description="Higher-level planning and review cycle"
