@@ -27,6 +27,7 @@ from opencode_pipelines.core.models import PipelineContext, Status, ReviewStatus
 from opencode_pipelines.core.plan import (
     PlanFile, validate_plan_detailed, snapshot_plan, plan_is_complete
 )
+from opencode_pipelines.qa.plan_validator import validate_qa_plan_features, QASchema
 from opencode_pipelines.core.exceptions import PipelineStop
 
 
@@ -46,7 +47,11 @@ def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
     # Find the most recent snapshot-planned.md in any run subdirectory
     snapshots = sorted(runs_dir.glob("*/plan-snapshot-planned.md"), reverse=True)
     for snapshot in snapshots:
-        ok, reasons = validate_plan_detailed(snapshot)
+        ok, reasons = validate_plan_detailed(
+            snapshot,
+            schema=QASchema(),
+            extra_validators=[validate_qa_plan_features]
+        )
 
         if ok:
             print(f"🔄  Restoring plan from snapshot: {snapshot.relative_to(DATA_ROOT)}")
@@ -95,7 +100,11 @@ class PlanStep(BasePipelineStep):
         print("──────────────────────────────────────")
 
         if ctx.plan.exists():
-            ok, reasons = validate_plan_detailed(ctx.plan)
+            ok, reasons = validate_plan_detailed(
+                ctx.plan,
+                schema=QASchema(),
+                extra_validators=[validate_qa_plan_features]
+            )
             if ok:
                 if ctx.start_at == self.slug:
                     print("📋  Forcing re-plan because start_at == 'plan'")
@@ -109,10 +118,11 @@ class PlanStep(BasePipelineStep):
                 if not restore_plan_from_snapshot(ctx.plan, ctx.rel_noext):
                     print("ℹ️  Starting fresh plan.")
 
-        activity_log = ""
         strat_iter = getattr(ctx, 'strategic_iteration', 1)
         if strat_iter > 1:
-            activity_log = PlanFile(ctx.plan).read_activity()
+            activity_log = PlanFile(ctx.plan, schema=QASchema()).read_activity()
+        else:
+            activity_log = ""
 
         analysis_arg = f", analysis: {ctx.analysis_file}" if ctx.analysis_file and ctx.analysis_file.exists() else ""
         prompt = (
@@ -130,7 +140,11 @@ class PlanStep(BasePipelineStep):
         max_retries = 3
         for attempt in range(1, max_retries + 1):
             run_oc(runner, "qa-planner", translated_prompt)
-            ok, reasons = validate_plan_detailed(ctx.plan)
+            ok, reasons = validate_plan_detailed(
+                ctx.plan,
+                schema=QASchema(),
+                extra_validators=[validate_qa_plan_features]
+            )
             if ok:
                 break
 
@@ -145,7 +159,7 @@ class PlanStep(BasePipelineStep):
                 translated_prompt = retry_prompt
             else:
                 failure_summary = "; ".join(reasons)
-                PlanFile(ctx.plan).append_activity(
+                PlanFile(ctx.plan, schema=QASchema()).append_activity(
                     f"Orchestrator: Plan validation failed after {max_retries} attempts — {failure_summary}",
                 )
                 raise PipelineStop(f"Planner produced an invalid plan after {max_retries} attempts: {failure_summary}")
@@ -162,7 +176,7 @@ class PlanStep(BasePipelineStep):
         if strat_iter > 1:
             action_msg = f"Planner: Strategic re-evaluation complete. Loop {strat_iter}."
 
-        PlanFile(ctx.plan).record_action(
+        PlanFile(ctx.plan, schema=QASchema()).record_action(
             agent_slug="planner",
             log_message=action_msg,
             loop_count=strat_iter

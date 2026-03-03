@@ -77,7 +77,7 @@ class TestPipelineLoopOverrides:
         assert ctx.tactical_max_loops == 7
 
     def test_context_default_loop_values(self, tmp_dir):
-        """Test that PipelineContext uses correct defaults."""
+        """Test that PipelineContext uses correct defaults (when provided via kwargs)."""
         runner = FakeRunner()
 
         ctx = PipelineContext(
@@ -89,6 +89,8 @@ class TestPipelineLoopOverrides:
             run_dir=tmp_dir / "run",
             start_at=None,
             force=False,
+            strategic_max_loops=2,
+            tactical_max_loops=3,
         )
 
         assert ctx.strategic_max_loops == 2
@@ -242,12 +244,14 @@ class TestLoopOverridesEndToEnd:
             run_dir=tmp_dir / "run",
             start_at=None,
             force=False,
+            strategic_max_loops=2,
+            tactical_max_loops=3,
         )
 
         # Old max_loops field should not exist
         assert not hasattr(ctx, 'max_loops')
 
-        # New fields should exist with defaults
+        # New fields should exist when provided
         assert ctx.strategic_max_loops == 2
         assert ctx.tactical_max_loops == 3
 

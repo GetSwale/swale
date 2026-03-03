@@ -7,30 +7,40 @@ from __future__ import annotations
 import re
 import shutil
 from pathlib import Path
-from typing import Tuple
+from typing import Tuple, Callable, List, Optional
 
 from opencode_pipelines.core.models import Status, ReviewStatus
+from opencode_pipelines.core.plan.schema import StateSchema, DefaultSchema
 
 
-def validate_plan_detailed(plan: Path) -> Tuple[bool, list[str]]:
-    """Validate a testing plan file for structural and semantic correctness.
+def validate_plan_detailed(
+    plan: Path,
+    schema: Optional[StateSchema] = None,
+    extra_validators: Optional[List[Callable[[Path, str], Tuple[bool, List[str]]]]] = None
+) -> Tuple[bool, list[str]]:
+    """Validate a pipeline plan file for structural and semantic correctness.
 
-    Performs comprehensive validation checks including:
+    Performs base validation checks common to all pipelines, plus
+    schema-specific checks and any registered extra validators.
+
+    Base checks:
       - File existence and minimum length
-      - Required sections present (Pipeline State, Summary, Activity Log)
+      - Required sections present (from schema)
       - Pipeline State fields populated with valid values
       - At least one checklist item (not a blank template)
-      - Summary gap count present
       - No planner refusal / conversational filler text
       - Plan references its own source class name
 
     Args:
         plan: Path to the markdown plan file
+        schema: Schema defining required sections and fields
+        extra_validators: List of additional validation functions to run
 
     Returns:
         Tuple of (is_valid, list_of_failure_reasons)
     """
     failures = []
+    schema = schema or DefaultSchema()
 
     if not plan.exists():
         return False, ["Plan file does not exist"]
@@ -42,40 +52,27 @@ def validate_plan_detailed(plan: Path) -> Tuple[bool, list[str]]:
     if len(lines) < 10:
         failures.append(f"Plan too short: {len(lines)} lines (minimum 10)")
 
-    # Required sections
-    for section in ("## Pipeline State", "## Summary", "## Activity Log"):
+    # Required sections from schema
+    for section in schema.required_sections:
         if section not in text:
             failures.append(f"Missing required section: '{section}'")
 
-    # Pipeline State fields are populated
-    for pattern in (
-        r"Plan status:\s*`\w+`",
-        r"Implementation status:\s*`\w+`",
-        r"Validation status:\s*`\w+`",
-        r"Loop count:\s*\d+",
-        r"Last action:\s*`?\w+`?",
-    ):
+    # Pipeline State fields are populated (using schema labels)
+    mapping = schema.field_mapping
+    patterns = [
+        rf"{mapping.get('plan_status', 'Plan status')}:\s*`\w+`",
+        rf"{mapping.get('implementation_status', 'Implementation status')}:\s*`\w+`",
+        rf"{mapping.get('validation_status', 'Validation status')}:\s*`\w+`",
+        rf"{mapping.get('loop_count', 'Loop count')}:\s*\d+",
+        rf"{mapping.get('last_action', 'Last action')}:\s*`?\w+`?",
+    ]
+    for pattern in patterns:
         if not re.search(pattern, text):
             failures.append(f"Pipeline State missing or malformed field matching: {pattern}")
 
     # Must have at least one checklist item — catches blank templates
     if not re.search(r"- \[[ xs]\]", text):
         failures.append("No checklist items found — plan appears to be an unfilled template")
-
-    # Summary gap count must be present
-    summary_match = re.search(r"Total gaps identified:\s*(\d+)", text)
-    if not summary_match:
-        failures.append("Summary is missing 'Total gaps identified' count")
-    elif int(summary_match.group(1)) == 0:
-        has_existing_tests = (
-            re.search(r"- \[[x]\]", text, re.IGNORECASE) is not None
-            or re.search(r"### Existing Tests\s*\n(?!.*None identified)", text) is not None
-        )
-        if not has_existing_tests:
-            failures.append(
-                "Summary reports 0 gaps and no existing tests were identified — "
-                "verify the planner did not skip analysis"
-            )
 
     # Detect planner refusals / conversational filler text written into the plan file
     refusal_patterns = [
@@ -92,18 +89,11 @@ def validate_plan_detailed(plan: Path) -> Tuple[bool, list[str]]:
             )
 
     # Plan must reference its own source class name
-    # If this is a snapshot (e.g., plan-snapshot-planned.md), the stem is not the class name.
-    # Snapshots are always stored in a directory named after the class (no extension).
     class_stem = plan.stem.replace(".testing-plan", "")
     is_snapshot = class_stem.startswith("plan-snapshot-")
 
     if is_snapshot:
-        # For snapshots, we check the parent directory name as the class name
-        # snapshots are at <DATA_ROOT>/runs/<class_noext>/<timestamp>/plan-snapshot-<label>.md
-        # so plan.parent.parent.name should be the class name.
-        # But in some tests, it might be different.
         class_name = plan.parent.parent.name
-        # If class_name is 'runs' or empty or looks like a temp dir, we might be in a different structure
         is_temp_dir = "pytest" in class_name or "tmp" in class_name
         if class_name and class_name != "runs" and not is_temp_dir and class_name not in text:
              failures.append(
@@ -113,6 +103,13 @@ def validate_plan_detailed(plan: Path) -> Tuple[bool, list[str]]:
         failures.append(
             f"Plan does not appear to reference its source class '{class_stem}'"
         )
+
+    # Run extra validators
+    if extra_validators:
+        for validator in extra_validators:
+            success, extra_failures = validator(plan, text)
+            if not success:
+                failures.extend(extra_failures)
 
     return len(failures) == 0, failures
 
@@ -130,7 +127,7 @@ def plan_is_complete(plan: Path) -> bool:
         True if plan is complete (ALL_PASSED for both statuses), False otherwise
     """
     from opencode_pipelines.core.plan.file import PlanFile
-    
+
     try:
         pf = PlanFile(plan)
         state = pf.read_state()
@@ -153,8 +150,8 @@ def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
     """
     if not plan.exists():
         return
-    
+
     run_dir.mkdir(parents=True, exist_ok=True)
-    
+
     snapshot = run_dir / f"plan-snapshot-{label}.md"
     shutil.copy2(plan, snapshot)

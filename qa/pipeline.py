@@ -9,6 +9,7 @@ from opencode_pipelines.core.plan import (
 )
 from opencode_pipelines.core.models import PipelineContext, PipelineState, Status, ReviewStatus
 from opencode_pipelines.core.steps import StepSequence, LoopSequence
+from opencode_pipelines.qa.plan_validator import validate_qa_plan_features, QASchema
 from opencode_pipelines.core.exceptions import (
     PipelineStop, MaxLoopsExceeded, HumanReviewRequired
 )
@@ -68,11 +69,11 @@ class QAPipeline(BasePipeline):
 
     def _update_tactical_state(self, ctx: PipelineContext) -> PipelineContext:
         """Update tactical loop state and counters."""
-        pf = PlanFile(ctx.plan)
+        pf = PlanFile(ctx.plan, schema=QASchema())
         state = pf.read_state()
 
         tact_iter = getattr(ctx, 'tactical_iteration', 1)
-        tact_max = getattr(ctx, 'max_tactical_loops', 3)
+        tact_max = getattr(ctx, 'tactical_max_loops', 3)
 
         state = replace(
             state,
@@ -89,7 +90,7 @@ class QAPipeline(BasePipeline):
     def _update_strategic_state(self, ctx: PipelineContext) -> PipelineContext:
         """Update strategic loop state and counters."""
         strat_iter = getattr(ctx, 'strategic_iteration', 1)
-        strat_max = getattr(ctx, 'max_strategic_loops', 2)
+        strat_max = getattr(ctx, 'strategic_max_loops', 2)
 
         new_ctx = replace(ctx, strategic_iteration=strat_iter + 1)
         if strat_iter >= strat_max:
@@ -101,11 +102,11 @@ class QAPipeline(BasePipeline):
 
         # Read previous plan's activity log for parity
         try:
-            pf = PlanFile(ctx.plan)
+            pf = PlanFile(ctx.plan, schema=QASchema())
             state = pf.read_state()
             if state.activity:
                 strat_iter = getattr(ctx, 'strategic_iteration', 1)
-                PlanFile(ctx.plan).append_activity(f"[Recovering from strategic loop {strat_iter - 1}]\n{state.activity}")
+                PlanFile(ctx.plan, schema=QASchema()).append_activity(f"[Recovering from strategic loop {strat_iter - 1}]\n{state.activity}")
         except Exception:
             pass
 

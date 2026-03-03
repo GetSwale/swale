@@ -15,6 +15,7 @@ import pytest
 
 import opencode_pipelines.qa.orchestrate_file as m
 import opencode_pipelines.core.plan as p_plan
+import opencode_pipelines.qa.plan_validator as q_plan
 import opencode_pipelines.core.models as p_models
 import opencode_pipelines.core.utils as p_utils
 import opencode_pipelines.qa.steps.plan as qaplan
@@ -285,7 +286,7 @@ def test_too_short(tmp_dir):
 def test_missing_sections(tmp_dir):
     plan = tmp_dir / "Foo.testing-plan.md"
     plan.write_text("Line\n" * 15, encoding="utf-8")
-    ok, reasons = p_plan.validate_plan_detailed(plan)
+    ok, reasons = p_plan.validate_plan_detailed(plan, schema=q_plan.QASchema())
     assert ok is False
     assert "Missing required section: '## Pipeline State'" in reasons
     assert "Missing required section: '## Summary'" in reasons
@@ -305,7 +306,7 @@ Total gaps identified: 1
 - [ ] Item
 """ + "Line\n" * 5
     plan.write_text(content, encoding="utf-8")
-    ok, reasons = p_plan.validate_plan_detailed(plan)
+    ok, reasons = p_plan.validate_plan_detailed(plan, schema=q_plan.QASchema())
     assert ok is False
     assert any("Pipeline State missing or malformed field" in r for r in reasons)
 
@@ -323,7 +324,7 @@ def test_missing_total_gaps(tmp_dir):
     plan = tmp_dir / "Foo.testing-plan.md"
     content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Gaps: 1")
     plan.write_text(content, encoding="utf-8")
-    ok, reasons = p_plan.validate_plan_detailed(plan)
+    ok, reasons = p_plan.validate_plan_detailed(plan, extra_validators=[q_plan.validate_qa_plan_features])
     assert ok is False
     assert "Summary is missing 'Total gaps identified' count" in reasons
 
@@ -334,14 +335,14 @@ def test_zero_gaps_with_existing_tests_passes(tmp_dir):
     content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Total gaps identified: 0")
     content = content.replace("- [ ] Task 1: Check Foo class", "- [x] Existing test")
     plan.write_text(content, encoding="utf-8")
-    ok, _ = p_plan.validate_plan_detailed(plan)
+    ok, _ = p_plan.validate_plan_detailed(plan, extra_validators=[q_plan.validate_qa_plan_features])
     assert ok is True
 
     # Case 2: Existing Tests section
     content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Total gaps identified: 0")
     content = content.replace("## Summary", "### Existing Tests\n- SomeTest.php\n\n## Summary")
     plan.write_text(content, encoding="utf-8")
-    ok, _ = p_plan.validate_plan_detailed(plan)
+    ok, _ = p_plan.validate_plan_detailed(plan, extra_validators=[q_plan.validate_qa_plan_features])
     assert ok is True
 
 
@@ -349,7 +350,7 @@ def test_zero_gaps_without_existing_tests_fails(tmp_dir):
     plan = tmp_dir / "Foo.testing-plan.md"
     content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Total gaps identified: 0")
     plan.write_text(content, encoding="utf-8")
-    ok, reasons = p_plan.validate_plan_detailed(plan)
+    ok, reasons = p_plan.validate_plan_detailed(plan, extra_validators=[q_plan.validate_qa_plan_features])
     assert ok is False
     assert any("Summary reports 0 gaps and no existing tests were identified" in r for r in reasons)
 

@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional
 
 class Status(str, Enum):
     """Status enumeration for pipeline component states.
-    
+
     Used to track the completion status of implementation and validation phases.
     """
     NOT_STARTED = 'NOT_STARTED'
@@ -32,10 +32,10 @@ class ReviewStatus(str, Enum):
 @dataclass(frozen=True)
 class PipelineState:
     """Immutable snapshot of pipeline state at a given point in time.
-    
+
     This dataclass represents the persisted state of a pipeline execution,
     including plan approval status, implementation progress, and validation results.
-    
+
     Attributes:
         plan_status: Current review/approval status of the plan file
         implementation_status: Progress status of code implementation
@@ -57,14 +57,14 @@ class PipelineState:
 @dataclass(frozen=False)
 class PipelineContext:
     """Mutable execution context for pipeline step coordination.
-    
+
     This dataclass maintains the runtime state of a pipeline execution,
     including file paths, configuration options, computed values, and
     dynamic field storage for iteration-specific tracking.
-    
+
     The context is initialized with required parameters and rehydrated
     from checkpoints when resuming interrupted executions.
-    
+
     Attributes:
         runner: CommandRunner instance for shell command execution
         php_file: Path to the target PHP file being processed
@@ -74,25 +74,23 @@ class PipelineContext:
         run_dir: Directory for runtime artifacts and checkpoints
         start_at: Optional starting point (slug, index, or None for fresh start)
         force: Force execution flag bypassing certain checks
-        
+
         Computed state fields (persisted in checkpoints):
         total_loops: Total loop iterations configured
         test_exit_code: Exit code from last test execution
         plan_status: String representation of plan review status
         implementation_status: String representation of impl progress
         validation_status: String representation of validation progress
-        
+
         Configuration fields (not persisted in checkpoints):
         data_root: Optional custom data root directory
-        strategic_max_loops: Maximum loops for strategic iterations
-        tactical_max_loops: Maximum loops for tactical iterations
         analysis_file: Optional path to analysis output file
         ignored_paths: List of paths to exclude from processing
-        
+
         Debug/testing overrides:
         unit_log_override: Path override for PHPUnit log file
         kernel_log_override: Path override for PHPUnit Kernel log
-        
+
         Gating manager: Controls step execution based on start_at
     """
     runner: Any  # CommandRunner
@@ -103,132 +101,166 @@ class PipelineContext:
     run_dir: Path
     start_at: Optional[str | int] = None
     force: bool = False
-    
+
     # Computed state (persisted in checkpoints)
     total_loops: int = 0
     test_exit_code: Optional[int] = None
-    
+
     # Status tracking fields (for checkpoint persistence)
     plan_status: str = "DRAFT"
     implementation_status: str = "NOT_STARTED"
     validation_status: str = "NOT_STARTED"
-    
+
     # Dynamic field storage for arbitrary loop slugs and iteration counters
     dynamic_fields: dict = field(default_factory=dict)
-    
+
     # Configuration (CLI-configurable, not persisted in checkpoints)
     data_root: Optional[Path] = None
-    strategic_max_loops: int = 2
-    tactical_max_loops: int = 3
-    
+
     analysis_file: Optional[Path] = None
     ignored_paths: list[str] = field(default_factory=list)
-    
+
     # Optional log file overrides for testing/debugging
     unit_log_override: Optional[Path] = None
     kernel_log_override: Optional[Path] = None
-    
+
     # Gating manager (replaces manual start_at clearing)
     gating: Optional[Any] = None  # GatingManager instance
-    
-    def __post_init__(self) -> None:
-        """Initialize default values and rehydrate from checkpoint if applicable."""
-        if self.ignored_paths is None:
-            object.__setattr__(self, 'ignored_paths', [])
-        
+
+    def __init__(
+        self,
+        runner: Any,
+        php_file: Path,
+        rel_path: str,
+        rel_noext: str,
+        plan: Path,
+        run_dir: Path,
+        start_at: Optional[str | int] = None,
+        force: bool = False,
+        gating: Optional[Any] = None,
+        **kwargs: Any
+    ):
+        self.runner = runner
+        self.php_file = php_file
+        self.rel_path = rel_path
+        self.rel_noext = rel_noext
+        self.plan = plan
+        self.run_dir = run_dir
+        self.start_at = start_at
+        self.force = force
+        self.gating = gating
+
+        # Computed state (persisted in checkpoints)
+        self.total_loops = kwargs.get('total_loops', 0)
+        self.test_exit_code = kwargs.get('test_exit_code')
+        self.plan_status = kwargs.get('plan_status', "DRAFT")
+        self.implementation_status = kwargs.get('implementation_status', "NOT_STARTED")
+        self.validation_status = kwargs.get('validation_status', "NOT_STARTED")
+        self.dynamic_fields = kwargs.get('dynamic_fields', {})
+
+        # Configuration (CLI-configurable, not persisted in checkpoints)
+        self.data_root = kwargs.get('data_root')
+        self.analysis_file = kwargs.get('analysis_file')
+        self.ignored_paths = kwargs.get('ignored_paths', [])
+        self.unit_log_override = kwargs.get('unit_log_override')
+        self.kernel_log_override = kwargs.get('kernel_log_override')
+
+        # Store all other kwargs as attributes
+        for key, value in kwargs.items():
+            if not hasattr(self, key):
+                setattr(self, key, value)
+
         # Rehydrate state from checkpoint if run_dir exists and start_at is set
-        # This MUST happen before gating initialization so that rehydrated state
-        # can influence what steps are considered "already run"
         if self.run_dir and self.start_at is not None:
             checkpoint_data = self._rehydrate_from_checkpoint_file()
             if checkpoint_data:
                 self._rehydrate_from_checkpoint(checkpoint_data)
-        
-        # Initialize gating manager from start_at
+
+        # Initialize gating manager from start_at if not injected
         if self.gating is None and self.start_at is not None:
-            from opencode_pipelines.core.gating import create_gating_manager_from_context  # noqa: E402, F401
-            object.__setattr__(self, 'gating', create_gating_manager_from_context(self.start_at))
-    
+            from opencode_pipelines.core.gating import create_gating_manager_from_context
+            self.gating = create_gating_manager_from_context(self.start_at)
+
     def _rehydrate_from_checkpoint(self, checkpoint_data: Dict[str, Any]) -> None:
         """Restore state from a loaded checkpoint.
-        
+
         This method merges checkpoint data back into the context after initialization
         when start_at is specified. It handles path reconstruction and type conversion.
-        
+
         Args:
             checkpoint_data: Dictionary containing saved state from previous execution
         """
         ctx_dict = checkpoint_data.get("context", checkpoint_data)
-        
+
         # Restore core fields (convert strings back to Path where needed)
         if 'php_file' in ctx_dict:
             object.__setattr__(self, 'php_file', Path(ctx_dict['php_file']))
-        
+
         if 'plan' in ctx_dict:
             object.__setattr__(self, 'plan', Path(ctx_dict['plan']))
-        
+
         # Restore computed state values
         object.__setattr__(self, 'total_loops', ctx_dict.get('total_loops', 0))
-        
+
         # Restore loop counters by setting them as attributes on this object
         dynamic_fields = ctx_dict.get('dynamic_fields', {})
         for attr_name, value in dynamic_fields.items():
             object.__setattr__(self, attr_name, value)
-        
+
         # Restore status tracking fields
         if 'test_exit_code' in ctx_dict and ctx_dict['test_exit_code'] is not None:
             object.__setattr__(self, 'test_exit_code', int(ctx_dict['test_exit_code']))
-        
+
         for field_name in ['plan_status', 'implementation_status', 'validation_status']:
             if field_name in ctx_dict and isinstance(ctx_dict[field_name], str):
                 object.__setattr__(self, field_name, ctx_dict[field_name])
-    
+
     def _rehydrate_from_checkpoint_file(self) -> Optional[Dict[str, Any]]:
         """Load checkpoint file and return deserialized data.
-        
+
         Returns the raw JSON structure for manual merging into context.
         Handles graceful failure if checkpoint doesn't exist or is corrupted.
-        
+
         Returns:
             Dict containing checkpoint data, or None if no valid checkpoint found
         """
         try:
             if not self.run_dir:
                 return None
-            
+
             # check if start_at is iterable (like a list of slugs)
             if not isinstance(self.start_at, (str, int)) and self.start_at is not None:
                  return None
-            
+
             run_path = Path(self.run_dir) if isinstance(self.run_dir, str) else self.run_dir
-            
+
             # If we're starting at the beginning, we don't rehydrate
             # But gating manager uses start_at as target.
-            
+
             # Resolve checkpoint relative to run_dir's parent if it's a specific timestamped dir
             # The checkpoint system often saves to run_dir directly or one level up.
             from opencode_pipelines.core.checkpoint import StateCheckpoint  # noqa: E402
-            
+
             # Try run_dir first, then parent if run_dir ends with a timestamp
             checkpoint_file = StateCheckpoint.load_latest(run_path)
             if not checkpoint_file:
                  # Check parent directory in case run_dir is a new timestamped dir
                 checkpoint_file = StateCheckpoint.load_latest(run_path.parent)
-            
+
             if not checkpoint_file:
                 return None
-            
+
             loop_status = ", ".join(
                 f"{k}={v}" for k, v in checkpoint_file.dynamic_fields.items()
             )
-            
+
             print(f"  ℹ️ Rehydrating from checkpoint: {checkpoint_file.metadata.created_at}")  # noqa: T201
             print(f"      Total loops: {checkpoint_file.total_loops}, Test exit code: {checkpoint_file.test_exit_code}")  # noqa: T201
             if loop_status:
                 print(f"      Loop counters: [{loop_status}]")  # noqa: T201
-            
+
             return checkpoint_file.to_dict()
-        
+
         except Exception as e:
             print(f"  ⚠️ Checkpoint rehydration failed (non-fatal): {e}")  # noqa: T201
             import traceback  # noqa: F401

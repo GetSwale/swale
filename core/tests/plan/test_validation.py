@@ -19,6 +19,24 @@ from opencode_pipelines.core.plan.validation import (
 from opencode_pipelines.core.models import Status
 
 
+class TestSchema:
+    """Custom schema for testing."""
+    @property
+    def field_mapping(self):
+        return {
+            "plan_status": "Plan status",
+            "implementation_status": "Implementation status",
+            "validation_status": "Validation status",
+            "loop_count": "Loop count",
+            "last_action": "Last action",
+            "requires_human_review": "Requires human review",
+        }
+
+    @property
+    def required_sections(self):
+        return ["## Pipeline State", "## Summary", "## Activity Log"]
+
+
 @pytest.fixture
 def tmp_dir():
     """Create temporary directory for test files."""
@@ -52,17 +70,17 @@ class TestPlanIsComplete:
         """Test that a newly created plan is not complete."""
         plan_path = tmp_dir / "complete.testing-plan.md"
         plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
-        
+
         assert plan_is_complete(plan_path) is False
 
     def test_plan_complete_both_passed(self, tmp_dir):
         """Test that plan is complete when both statuses are ALL_PASSED."""
         plan_path = tmp_dir / "complete.testing-plan.md"
         plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
-        
+
         pf = PlanFile(plan_path)
         state = pf.read_state()
-        
+
         from dataclasses import replace
         state = replace(
             state,
@@ -70,21 +88,21 @@ class TestPlanIsComplete:
             validation_status=Status.ALL_PASSED
         )
         pf.write_state(state)
-        
+
         assert plan_is_complete(plan_path) is True
 
     def test_plan_incomplete_one_not_started(self, tmp_dir):
         """Test that plan is incomplete when one status is NOT_STARTED."""
         plan_path = tmp_dir / "complete.testing-plan.md"
         plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
-        
+
         pf = PlanFile(plan_path)
         state = pf.read_state()
-        
+
         from dataclasses import replace
         state = replace(state, validation_status=Status.NOT_STARTED)
         pf.write_state(state)
-        
+
         assert plan_is_complete(plan_path) is False
 
 
@@ -95,9 +113,9 @@ class TestValidatePlanDetailed:
         """Test validation of a properly structured plan."""
         plan_path = tmp_dir / "MyClass.testing-plan.md"
         plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
-        
-        ok, failures = validate_plan_detailed(plan_path)
-        
+
+        ok, failures = validate_plan_detailed(plan_path, schema=TestSchema())
+
         assert ok is True
         assert len(failures) == 0
 
@@ -106,9 +124,9 @@ class TestValidatePlanDetailed:
         plan_path = tmp_dir / "MyClass.testing-plan.md"
         content = VALID_PLAN_CONTENT.replace("## Summary", "## NotSummary")
         plan_path.write_text(content, encoding="utf-8")
-        
-        ok, failures = validate_plan_detailed(plan_path)
-        
+
+        ok, failures = validate_plan_detailed(plan_path, schema=TestSchema())
+
         assert ok is False
         assert any("Missing required section" in f for f in failures)
 
@@ -118,9 +136,9 @@ class TestValidatePlanDetailed:
         content = VALID_PLAN_CONTENT.replace("# MyClass Testing Plan", "# OtherClass Testing Plan")
         content = content.replace("- Source class: MyClass", "- Source class: OtherClass")
         plan_path.write_text(content, encoding="utf-8")
-        
+
         ok, failures = validate_plan_detailed(plan_path)
-        
+
         assert ok is False  # Should fail due to class name mismatch
         assert any("MyClass" in f for f in failures)
 
@@ -132,12 +150,12 @@ class TestSnapshotPlan:
         """Test that snapshot creates a copy of the plan file."""
         plan_path = tmp_dir / "orig.md"
         plan_path.write_text("original content", encoding="utf-8")
-        
+
         run_dir = tmp_dir / "run"
         run_dir.mkdir()
-        
+
         snapshot_plan(plan_path, run_dir, "test")
-        
+
         snapshot = run_dir / "plan-snapshot-test.md"
         assert snapshot.exists()
 
@@ -146,12 +164,12 @@ class TestSnapshotPlan:
         plan_path = tmp_dir / "orig.md"
         original_content = "test content to copy"
         plan_path.write_text(original_content, encoding="utf-8")
-        
+
         run_dir = tmp_dir / "run"
         run_dir.mkdir()
-        
+
         snapshot_plan(plan_path, run_dir, "snapshot-name")
-        
+
         snapshot = run_dir / "plan-snapshot-snapshot-name.md"
         assert snapshot.read_text(encoding="utf-8") == original_content
 
@@ -159,10 +177,10 @@ class TestSnapshotPlan:
         """Test that snapshot creates run directory if it doesn't exist."""
         plan_path = tmp_dir / "orig.md"
         plan_path.write_text("content", encoding="utf-8")
-        
+
         run_dir = tmp_dir / "new-run-dir"
         # Don't create the directory
-        
+
         snapshot_plan(plan_path, run_dir, "test")
-        
+
         assert run_dir.exists()
