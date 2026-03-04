@@ -87,7 +87,7 @@ class PipelineContext(Generic[T]):
         'runner', 'php_file', 'rel_path', 'rel_noext', 'plan', 'run_dir',
         'start_at', 'force', 'gating', 'total_loops', 'test_exit_code',
         'dynamic_fields', 'data_root', 'analysis_file', 'ignored_paths',
-        'unit_log_override', 'kernel_log_override', 'metadata', '__dict__'
+        'unit_log_override', 'kernel_log_override', 'metadata'
     )
 
     def __init__(
@@ -146,12 +146,8 @@ class PipelineContext(Generic[T]):
 
         # Store all other kwargs as attributes (for backward compatibility)
         for key, value in kwargs.items():
-            if not hasattr(self, key):
-                try:
-                    setattr(self, key, value)
-                except AttributeError:
-                    # In case of slots restriction, use dynamic_fields as fallback
-                    self.dynamic_fields[key] = value
+            # In case of slots restriction, use dynamic_fields as fallback
+            self.dynamic_fields[key] = value
 
         # Rehydrate state from checkpoint if run_dir exists and start_at is set
         if self.run_dir and self.start_at is not None:
@@ -188,13 +184,10 @@ class PipelineContext(Generic[T]):
         self.total_loops = ctx_dict.get('total_loops', 0)
         self.dynamic_fields = ctx_dict.get('dynamic_fields', {})
 
-        # Merge dynamic fields into context attributes
+        # Merge dynamic fields into context attributes (backward compatibility)
         for key, value in self.dynamic_fields.items():
-            try:
-                setattr(self, key, value)
-            except (AttributeError, TypeError):
-                # Fallback to dynamic_fields if attribute cannot be set
-                pass
+             # In case of slots restriction, use dynamic_fields (already updated above)
+             pass
 
         # Restore status tracking fields
         if 'test_exit_code' in ctx_dict and ctx_dict['test_exit_code'] is not None:
@@ -227,17 +220,15 @@ class PipelineContext(Generic[T]):
         # Get current fields from slots
         all_fields = {}
         for key in self.__slots__:
-            if key != '__dict__' and hasattr(self, key):
+            if hasattr(self, key):
                 all_fields[key] = getattr(self, key)
 
         # Overlay updates from kwargs
         all_fields.update(kwargs)
 
-        # Also include any other attributes from __dict__ not in slots
-        if hasattr(self, '__dict__'):
-            for key, value in self.__dict__.items():
-                if key not in all_fields:
-                    all_fields[key] = value
+        # Merge dynamic_fields correctly
+        # If dynamic_fields is in kwargs, it overrides.
+        # Otherwise it's already in all_fields.
 
         return PipelineContext(**all_fields)
 

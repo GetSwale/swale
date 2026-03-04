@@ -80,7 +80,7 @@ class CommandRunner:
     def run(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> int:
         """Run a command relative to project root, return exit code."""
         if log_file:
-            return self.run_captured(cmd, log_file=log_file, **kwargs).returncode
+            return self.run_captured(cmd, log_file=log_file, **kwargs)[0]
         # Ensure cwd is set if not provided
         if 'cwd' not in kwargs:
             kwargs['cwd'] = self.project_root
@@ -97,8 +97,8 @@ class CommandRunner:
         result = subprocess.run(cmd, **kwargs)
         return result.returncode
 
-    def run_captured(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        """Run a command relative to project root and return the completed process with output."""
+    def run_captured(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> tuple[int, str]:
+        """Run a command relative to project root and return (exit_code, stdout)."""
         if 'cwd' not in kwargs:
             kwargs['cwd'] = self.project_root
 
@@ -128,15 +128,15 @@ class CommandRunner:
                             clean_line = line.replace('\r\n', '\n').replace('\r', '')
                             sys.stdout.write(clean_line)
                             sys.stdout.flush()
-                            if log_file:
-                                fh.write(clean_line)
+                            fh.write(clean_line)
                             output.append(clean_line)
                     proc.wait()
-                    return subprocess.CompletedProcess(cmd, proc.returncode, "".join(output), "")
+                    return (proc.returncode, "".join(output))
 
         kwargs.setdefault('capture_output', True)
         kwargs.setdefault('text', True)
-        return subprocess.run(cmd, **kwargs)
+        result = subprocess.run(cmd, **kwargs)
+        return (result.returncode, result.stdout or "")
 
     def run_oc(self, agent: str, prompt: str, pipeline_name: Optional[str] = None, **kwargs: Any) -> int:
         """Run an opencode agent with a prompt."""
@@ -147,47 +147,27 @@ class CommandRunner:
         cmd.append(prompt)
         return self.run(cmd, **kwargs)
 
-    def run_ddev(self, cmd: list[str], log_file: Optional[Path] = None) -> int:
+    def run_ddev(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> tuple[int, str]:
         """Run a ddev command, optionally teeing output to a log file."""
         # If we are already inside ddev, just run the command
         if os.environ.get("IS_DDEV_PROJECT") == "true" or (Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists()):
             python_path = str(self.project_root / ".opencode/pipelines/src")
-            env = os.environ.copy()
+            env = kwargs.get('env', os.environ).copy()
             env["PYTHONPATH"] = f"{python_path}:{env.get('PYTHONPATH', '')}".strip(':')
+            kwargs['env'] = env
 
             # If the command starts with 'exec', we skip 'exec' because we are already in the container
             actual_cmd = cmd
             if actual_cmd and actual_cmd[0] == "exec":
                 actual_cmd = actual_cmd[1:]
 
-            if not log_file:
-                return self.run(actual_cmd, env=env)
-            return self.run_captured(actual_cmd, log_file=log_file, env=env).returncode
+            return self.run_captured(actual_cmd, log_file=log_file, **kwargs)
 
         # Otherwise, run via ddev exec from host
         python_path = "/var/www/html/.opencode/pipelines/src"
         ddev_cmd = ["ddev", "exec", f"PYTHONPATH={python_path}", *cmd]
 
-        if not log_file:
-            return self.run(ddev_cmd)
-
-        with open(log_file, "w", encoding="utf-8") as fh:
-            with subprocess.Popen(
-                ddev_cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                cwd=self.project_root,
-            ) as proc:
-                if proc.stdout:
-                    for line in proc.stdout:
-                        # Aggressively remove \r to prevent horizontal offsets/stair-stepping
-                        clean_line = line.replace('\r\n', '\n').replace('\r', '')
-                        sys.stdout.write(clean_line)
-                        sys.stdout.flush()
-                        fh.write(clean_line)
-                proc.wait()
-                return proc.returncode
+        return self.run_captured(ddev_cmd, log_file=log_file, **kwargs)
 
 
 def translate_args(args: list[str], project_root: Path) -> list[str]:

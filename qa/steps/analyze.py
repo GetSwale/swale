@@ -25,6 +25,7 @@ def run(ctx: PipelineContext) -> None:
 
 def main(runner: CommandRunner | None = None) -> None:
     import argparse
+    import sys
     parser = argparse.ArgumentParser()
     parser.add_argument("php_file")
     args = parser.parse_args()

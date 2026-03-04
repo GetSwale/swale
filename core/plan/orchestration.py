@@ -4,10 +4,18 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Generic, TypeVar, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.pipeline_registry import PipelineRegistry
+    from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
+    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.steps.base import BaseStep
+
+T = TypeVar("T")
 
 
-class BasePipeline:
+class BasePipeline(Generic[T]):
     """Base class for all pipeline implementations that provides common functionality.
 
     This class defines the common interface and behavior shared by all pipeline types.
@@ -20,15 +28,19 @@ class BasePipeline:
         context: Current execution context (set during pipeline runs)
     """
 
-    def __init__(self, registry: Optional[object] = None, config: Optional[object] = None):
+    registry: PipelineRegistry[T]
+    config: PipelineConfiguration
+    context: Optional[PipelineContext[T]]
+
+    def __init__(self, registry: Optional[PipelineRegistry[T]] = None, config: Optional[PipelineConfiguration] = None):
         from opencode_pipelines.core.pipeline_registry import PipelineRegistry
         from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
-        
-        self.registry = registry or PipelineRegistry()
-        self.config = config or PipelineConfiguration("generic", [], {}, {})
-        self.context: Optional[object] = None
 
-    def register_step(self, step: object) -> None:
+        self.registry = registry or PipelineRegistry[T]()
+        self.config = config or PipelineConfiguration("generic", [], {}, {})
+        self.context = None
+
+    def register_step(self, step: BaseStep[T]) -> None:
         """Register a step with the pipeline.
 
         Args:
@@ -36,7 +48,7 @@ class BasePipeline:
         """
         self.registry.register_step(step)
 
-    def run_pipeline(self, context: Optional[object] = None) -> None:
+    def run_pipeline(self, context: PipelineContext[T]) -> None:
         """Run the pipeline using registered steps.
 
         This is a generic implementation that can be overridden by specific pipeline types.
@@ -51,7 +63,7 @@ class BasePipeline:
         # This is a generic implementation that can be overridden by specific pipeline types
         raise NotImplementedError("Subclasses must implement run_pipeline method")
 
-    def get_step(self, slug: str) -> Optional[object]:
+    def get_step(self, slug: str) -> Optional[BaseStep[T]]:
         """Get a registered step by slug.
 
         Args:
@@ -62,7 +74,7 @@ class BasePipeline:
         """
         return self.registry.get_step(slug)
 
-    def get_all_steps(self) -> list[object]:
+    def get_all_steps(self) -> list[BaseStep[T]]:
         """Get all registered steps.
 
         Returns:
@@ -70,7 +82,7 @@ class BasePipeline:
         """
         return self.registry.get_all_steps()
 
-    def set_config(self, config: 'PipelineConfiguration') -> None:
+    def set_config(self, config: PipelineConfiguration) -> None:
         """Set the pipeline configuration.
 
         Args:

@@ -3,9 +3,9 @@ from opencode_pipelines.core.types import PlanStatus, ImplementationStatus, Vali
 
 @dataclass(frozen=False)
 class QAMetadata:
-    plan_status: PlanStatus = "DRAFT"
-    implementation_status: ImplementationStatus = "NOT_STARTED"
-    validation_status: ValidationStatus = "NOT_STARTED"
+    plan_status: PlanStatus = PlanStatus("DRAFT")
+    implementation_status: ImplementationStatus = ImplementationStatus("NOT_STARTED")
+    validation_status: ValidationStatus = ValidationStatus("NOT_STARTED")
     # Loop counters previously in dynamic_fields
     strategic_iteration: int = 1
     tactical_iteration: int = 1

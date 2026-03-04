@@ -59,11 +59,11 @@ class PreflightStep(BasePipelineStep):
             print(f"✅  Detected execution inside DDEV container.")
             status = "running"
         else:
-            result = context.runner.run_captured(
+            exit_code, stdout = context.runner.run_captured(
                 ["ddev", "status", "--json-output"]
             )
             try:
-                status = json.loads(result.stdout).get("raw", {}).get("status", "")
+                status = json.loads(stdout).get("raw", {}).get("status", "")
             except (json.JSONDecodeError, AttributeError):
                 status = ""
 
@@ -72,7 +72,7 @@ class PreflightStep(BasePipelineStep):
 
         # phpunit presence inside container
         # Use runner to execute ddev exec
-        ec = context.runner.run_ddev(["exec", "test", "-x", "vendor/bin/phpunit"])
+        ec, stdout = context.runner.run_ddev(["exec", "test", "-x", "vendor/bin/phpunit"])
         if ec != 0:
             raise PreflightFailed("vendor/bin/phpunit not found or not executable inside ddev container")
 

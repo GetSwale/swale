@@ -25,8 +25,10 @@ from opencode_pipelines.core.orchestrator import PipelineOrchestrator
 from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate, evaluate, report
 
 
-class QAPipeline(BasePipeline):
+class QAPipeline(BasePipeline[QASchema]):
     """QA-specific pipeline implementation that extends the base pipeline."""
+
+    executor: PipelineExecutor
 
     def __init__(
         self,
@@ -56,31 +58,31 @@ class QAPipeline(BasePipeline):
         self.register_step(validate.ValidateStep())
         self.register_step(evaluate.EvaluateStep())
 
-    def _tactical_sequence(self, ctx: PipelineContext) -> StepSequence:
+    def _tactical_sequence(self, ctx: PipelineContext[QASchema]) -> StepSequence[QASchema]:
         """Create the tactical sequence for implement -> run_tests -> validate."""
         implement_step = self.registry.get_step("implement")
         run_tests_step = self.registry.get_step("run_tests")
         evaluate_step = self.registry.get_step("evaluate")
         validate_step = self.registry.get_step("validate")
 
-        return (StepSequence()
-                .add("implement", "Implement", lambda c: (implement_step._execute(c), c)[1])
-                .add("run_tests", "Run Tests", lambda c: c.replace(test_exit_code=run_tests_step._execute(c)))
-                .add("evaluate", "Evaluate", lambda c: (evaluate_step._execute(c), c)[1])
-                .add("validate", "Validate", lambda c: (validate_step._execute(c), c)[1]))
+        return (StepSequence[QASchema]()
+                .add_step("implement", "Implement", lambda c: implement_step._execute(c))
+                .add_step("run_tests", "Run Tests", lambda c: c.replace(test_exit_code=run_tests_step._execute(c).test_exit_code))
+                .add_step("evaluate", "Evaluate", lambda c: evaluate_step._execute(c))
+                .add_step("validate", "Validate", lambda c: validate_step._execute(c)))
 
-    def _strategic_sequence(self, ctx: PipelineContext) -> StepSequence:
+    def _strategic_sequence(self, ctx: PipelineContext[QASchema]) -> StepSequence[QASchema]:
         """Create the strategic sequence for analyze -> plan -> review."""
         analyze_step = self.registry.get_step("analyze")
         plan_step = self.registry.get_step("plan")
         review_step = self.registry.get_step("review")
 
-        return (StepSequence()
-                .add("analyze", "Analyze", lambda c: (analyze_step._execute(c), c)[1])
-                .add("plan", "Plan", lambda c: (plan_step._execute(c), c)[1])
-                .add("review", "Review", lambda c: (review_step._execute(c), c)[1]))
+        return (StepSequence[QASchema]()
+                .add_step("analyze", "Analyze", lambda c: analyze_step._execute(c))
+                .add_step("plan", "Plan", lambda c: plan_step._execute(c))
+                .add_step("review", "Review", lambda c: review_step._execute(c)))
 
-    def _update_tactical_state(self, ctx: PipelineContext) -> PipelineContext:
+    def _update_tactical_state(self, ctx: PipelineContext[QASchema]) -> PipelineContext[QASchema]:
         """Update tactical loop state and counters."""
         pf = PlanFile(ctx.plan, schema=QASchema())
         state = pf.read_state()
@@ -101,7 +103,7 @@ class QAPipeline(BasePipeline):
         print("  ────────────────────────────────────")
         return ctx
 
-    def _update_strategic_state(self, ctx: PipelineContext) -> PipelineContext:
+    def _update_strategic_state(self, ctx: PipelineContext[QASchema]) -> PipelineContext[QASchema]:
         """Update strategic loop state and counters."""
         strat_iter = ctx.metadata.strategic_iteration if hasattr(ctx.metadata, 'strategic_iteration') else 1
         strat_max = getattr(ctx.metadata, 'strategic_max_loops', 2) if ctx.metadata else 2
@@ -131,7 +133,7 @@ class QAPipeline(BasePipeline):
 
         return ctx
 
-    def _build_pipeline_blueprint(self, ctx: PipelineContext) -> LoopSequence:
+    def _build_pipeline_blueprint(self, ctx: PipelineContext[QASchema]) -> LoopSequence[QASchema]:
         """Build the complete QA pipeline blueprint using LoopSequence.
 
         This replaces the manual while-loop in run_pipeline() with a declarative
@@ -147,7 +149,7 @@ class QAPipeline(BasePipeline):
         tactical_seq = self._tactical_sequence(ctx)
 
         # Create tactical loop using direct LoopSequence instantiation with override support
-        tactical_loop = LoopSequence(
+        tactical_loop = LoopSequence[QASchema](
             name="Tactical Loop",
             slug="tactical",
             max_loops=getattr(ctx, 'tactical_max_loops', getattr(ctx.metadata, 'tactical_max_loops', 3) if ctx.metadata else 3),
@@ -157,11 +159,9 @@ class QAPipeline(BasePipeline):
         )
 
         # Wrap tactical loop with state update step
-        def run_tactical_with_state(loop_ctx):
+        def run_tactical_with_state(loop_ctx: PipelineContext[QASchema]) -> PipelineContext[QASchema]:
             loop_ctx = self._update_tactical_state(loop_ctx)
-            from opencode_pipelines.core.executor import PipelineExecutor
-            executor = PipelineExecutor()
-            return executor.execute(tactical_loop, loop_ctx)
+            return tactical_loop._execute(loop_ctx)
 
         # Build strategic sequence containing analyze -> plan -> review -> tactical loop
         analyze_step = self.get_step("analyze")
@@ -171,14 +171,14 @@ class QAPipeline(BasePipeline):
         if any(s is None for s in [analyze_step, plan_step, review_step]):
             raise RuntimeError("Required steps not found in registry")
 
-        strategic_sequence = (StepSequence()
-                              .add("analyze", "Analyze", lambda c: (analyze_step._execute(c), c)[1])
-                              .add("plan", "Plan", lambda c: (plan_step._execute(c), c)[1])
-                              .add("review", "Review", lambda c: (review_step._execute(c), c)[1])
-                              .add("tactical_loop_with_state", "Tactical Loop with State", run_tactical_with_state))
+        strategic_sequence = (StepSequence[QASchema]()
+                              .add_step("analyze", "Analyze", lambda c: analyze_step._execute(c))
+                              .add_step("plan", "Plan", lambda c: plan_step._execute(c))
+                              .add_step("review", "Review", lambda c: review_step._execute(c))
+                              .add_step("tactical_loop_with_state", "Tactical Loop with State", run_tactical_with_state))
 
         # Create strategic outer loop using direct LoopSequence instantiation with override support
-        strategic_loop = LoopSequence(
+        strategic_loop = LoopSequence[QASchema](
             name="Strategic Loop",
             slug="strategic",
             max_loops=getattr(ctx, 'strategic_max_loops', getattr(ctx.metadata, 'strategic_max_loops', 2) if ctx.metadata else 2),
@@ -189,7 +189,7 @@ class QAPipeline(BasePipeline):
 
         return strategic_loop
 
-    def run_pipeline(self, context: PipelineContext) -> None:
+    def run_pipeline(self, context: PipelineContext[QASchema]) -> None:
         """Run the QA pipeline with nested loop structure using LoopSequence."""
         from opencode_pipelines.core.executor import PipelineExecutor
 
@@ -201,8 +201,8 @@ class QAPipeline(BasePipeline):
         if preflight_step is None:
             raise RuntimeError("Preflight step not found in registry")
 
-        preflight_seq = StepSequence(start_at=context.start_at)
-        preflight_seq = preflight_seq.add("preflight", "Preflight", lambda ctx: (preflight_step._execute(ctx), ctx)[1])
+        preflight_seq = StepSequence[QASchema](start_at=context.start_at)
+        preflight_seq = preflight_seq.add_step("preflight", "Preflight", lambda ctx: preflight_step._execute(ctx))
 
         executor = PipelineExecutor()
         result = executor.execute(preflight_seq, context)
@@ -221,7 +221,7 @@ class QAPipeline(BasePipeline):
         except Exception as e:
             print(f"  ⚠️  Report generation failed (non-fatal): {e}")
 
-    def run_pipeline_with_config(self, context: PipelineContext, config: PipelineConfiguration) -> None:
+    def run_pipeline_with_config(self, context: PipelineContext[QASchema], config: PipelineConfiguration) -> None:
         """Run the pipeline with a specific configuration."""
         orchestrator = PipelineOrchestrator(self.registry, config)
         orchestrator.run_pipeline_with_config(context, config)

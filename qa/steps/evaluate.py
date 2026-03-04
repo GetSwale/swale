@@ -240,7 +240,7 @@ class EvaluateStep(BasePipelineStep):
         run_dir = context.run_dir
         runner = context.runner
         php_file = Path(context.php_file)
-        project_root = Path(runner.project_root)
+        project_root = runner.project_root
 
         module_root = _module_root_from_php(php_file, project_root)
         if not module_root:

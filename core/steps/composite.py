@@ -6,11 +6,13 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from dataclasses import dataclass, field
-from typing import Callable, Optional, Union
+from typing import Callable, Optional, Union, Generic, TypeVar
 
 from opencode_pipelines.core.models import PipelineContext
 from .simple import SimpleStep, StepResult
 from .base import BaseStep
+
+T = TypeVar("T")
 
 
 @dataclass(frozen=False)
@@ -47,7 +49,7 @@ class LoopIterationContext:
 
 
 @dataclass(frozen=False)
-class CompositeStep(BaseStep):
+class CompositeStep(BaseStep[T], Generic[T]):
     """Abstract base class for steps that contain other steps.
 
     Implements the composite pattern, allowing sequences and loops to be
@@ -65,10 +67,10 @@ class CompositeStep(BaseStep):
 
     def __init__(self, name: str = "CompositeStep", slug: str = "composite"):
         super().__init__(name=name, slug=slug)
-        self.steps: list[BaseStep] = []
+        self.steps: list[BaseStep[T]] = []
 
     @abstractmethod
-    def add(self, step: BaseStep) -> 'CompositeStep':
+    def add(self, step: BaseStep[T]) -> CompositeStep[T]:
         """Add a child step to this composite.
 
         Must be implemented by subclasses with appropriate return type for chaining.
@@ -81,7 +83,7 @@ class CompositeStep(BaseStep):
 
 
 @dataclass(frozen=False)
-class LoopSequence(CompositeStep):
+class LoopSequence(CompositeStep[T], Generic[T]):
     """A loop that repeats a sequence of steps based on a condition.
 
     This class formalizes the loop pattern that was previously implemented
@@ -114,7 +116,7 @@ class LoopSequence(CompositeStep):
     name: str
     slug: str
     max_loops: int = 1
-    condition: Callable[[PipelineContext], bool] | None = None
+    condition: Callable[[PipelineContext[T]], bool] | None = None
     description: Optional[str] = None
 
     def __post_init__(self) -> None:
@@ -127,12 +129,12 @@ class LoopSequence(CompositeStep):
         name: str | None = None,
         slug: str | None = None,
         max_loops: int = 1,
-        condition: Callable[[PipelineContext], bool] | None = None,
-        steps: Optional[Union['StepSequence', list['BaseStep']]] = None,
+        condition: Callable[[PipelineContext[T]], bool] | None = None,
+        steps: Optional[Union['StepSequence[T]', list[BaseStep[T]]]] = None,
         description: Optional[str] = None,
         # Backward compatibility aliases
-        check_condition: Callable[[PipelineContext], bool] | None = None,
-        sequence: Optional[Union['StepSequence', list['BaseStep']]] = None,
+        check_condition: Callable[[PipelineContext[T]], bool] | None = None,
+        sequence: Optional[Union['StepSequence[T]', list[BaseStep[T]]]] = None,
         max_iterations: int | None = None
     ):
         # Use dataclass defaults if not provided
@@ -148,7 +150,7 @@ class LoopSequence(CompositeStep):
         self.max_loops = max_iterations if max_iterations is not None else (max_loops if max_loops is not None else 1)
         self.condition = check_condition if check_condition is not None else condition
         self.description = description
-        self.steps: list[BaseStep] = []
+        self.steps: list[BaseStep[T]] = []
 
         # Add initial steps from either 'steps' or 'sequence' parameter
         init_steps = sequence if sequence is not None else steps
@@ -160,7 +162,7 @@ class LoopSequence(CompositeStep):
                 for step in init_steps:
                     self.add(step)
 
-    def should_run(self, ctx: PipelineContext) -> bool:
+    def should_run(self, ctx: PipelineContext[T]) -> bool:
         """Determine if this loop should execute based on current state.
 
         Uses dynamic attribute pattern to check iteration count against max_loops.
@@ -183,7 +185,7 @@ class LoopSequence(CompositeStep):
 
         return current_iteration < configured_max
 
-    def add(self, step: BaseStep) -> 'LoopSequence':
+    def add(self, step: BaseStep[T]) -> LoopSequence[T]:
         """Add a step to this loop's sequence.
 
         Args:
@@ -217,11 +219,8 @@ class LoopSequence(CompositeStep):
                     pass
         return False
 
-    def _execute(self, ctx: PipelineContext) -> PipelineContext:
+    def _execute(self, ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Internal execution method. Called by executor or standalone runners.
-
-        DEPRECATED: This method is kept for backward compatibility but should not be used directly.
-        Use PipelineExecutor.execute() instead which properly handles loop iteration logic.
 
         Args:
             ctx: The current pipeline context
@@ -229,13 +228,30 @@ class LoopSequence(CompositeStep):
         Returns:
             PipelineContext: Updated context after all iterations complete
         """
-        from opencode_pipelines.core.executor import PipelineExecutor
+        safe_slug = self.slug.replace('-', '_')
+        iteration_attr = f"{safe_slug}_iteration"
 
-        executor = PipelineExecutor()
-        return executor.execute(self, ctx)
+        # Initialize iteration count in context if not present
+        if not hasattr(ctx, iteration_attr):
+            ctx.dynamic_fields[iteration_attr] = 0
+
+        # Run loop iterations
+        while self.should_run(ctx):
+            # Check custom termination condition if provided
+            if self.condition and not self.condition(ctx):
+                break
+
+            # Execute child steps in sequence
+            for step in self.steps:
+                ctx = step._execute(ctx)
+
+            # Increment iteration count
+            ctx.dynamic_fields[iteration_attr] = getattr(ctx, iteration_attr, 0) + 1
+
+        return ctx
 
 
-class StepSequence(CompositeStep):
+class StepSequence(CompositeStep[T], Generic[T]):
     """A sequence of steps to be run in order. Pure data container (no execution logic).
 
     StepSequence implements the composite pattern, allowing it to contain both
@@ -252,16 +268,16 @@ class StepSequence(CompositeStep):
     def __init__(self, start_at: Optional[Union[str, int]] = None):
         super().__init__(name="StepSequence", slug="sequence")
         self.start_at = start_at
-        self.steps: list[BaseStep] = []
+        self.steps: list[BaseStep[T]] = []
 
     # New clean API for programmatic construction
     def add_step(
         self,
         name: str,
         slug: str,
-        fn: Callable[[PipelineContext], PipelineContext],
+        fn: Callable[[PipelineContext[T]], PipelineContext[T]],
         child_slugs: Optional[list[str]] = None
-    ) -> 'StepSequence':
+    ) -> StepSequence[T]:
         """Add a SimpleStep to the sequence.
 
         Args:
@@ -277,7 +293,7 @@ class StepSequence(CompositeStep):
         self.steps.append(step)
         return self
 
-    def add_sequence(self, sequence: 'StepSequence') -> 'StepSequence':
+    def add_sequence(self, sequence: StepSequence[T]) -> StepSequence[T]:
         """Add a nested StepSequence to this sequence.
 
         Args:
@@ -292,11 +308,11 @@ class StepSequence(CompositeStep):
     # Backward compatibility: old add() signature for existing code
     def add(
         self,
-        slug_or_step: Union[str, BaseStep],
+        slug_or_step: Union[str, BaseStep[T]],
         name: Optional[str] = None,
-        fn: Optional[Union[Callable[[PipelineContext], PipelineContext], 'StepSequence']] = None,
+        fn: Optional[Union[Callable[[PipelineContext[T]], PipelineContext[T]], StepSequence[T]]] = None,
         child_slugs: Optional[list[str]] = None
-    ) -> 'StepSequence':
+    ) -> StepSequence[T]:
         """Add a step to the sequence (supports both new and old API).
 
         Args:
@@ -328,7 +344,7 @@ class StepSequence(CompositeStep):
             if child_slugs:
                 # We need a way to support child_slugs for StepSequence
                 # For now, let's just use a SimpleStep wrapper if child_slugs provided
-                step = SimpleStep(name=name or fn.name, slug=slug or fn.slug, fn=lambda c: fn._execute(c).ctx, child_slugs=child_slugs)
+                step = SimpleStep(name=name or fn.name, slug=slug or fn.slug, fn=lambda c: fn._execute(c), child_slugs=child_slugs)
                 self.steps.append(step)
             else:
                 self.steps.append(fn)
@@ -338,6 +354,19 @@ class StepSequence(CompositeStep):
             self.steps.append(step)
 
         return self
+
+    def _execute(self, ctx: PipelineContext[T]) -> PipelineContext[T]:
+        """Internal execution method. Called by executor or standalone runners.
+
+        Args:
+            ctx: The current pipeline context
+
+        Returns:
+            PipelineContext: Updated context after all steps in sequence execute
+        """
+        for step in self.steps:
+            ctx = step._execute(ctx)
+        return ctx
 
     def contains_slug(self, slug: str) -> bool:
         """Recursively check if this sequence or any nested steps contain the slug.
@@ -350,59 +379,3 @@ class StepSequence(CompositeStep):
         """
         return any(step.contains_slug(slug) for step in self.steps)
 
-    def _execute(self, ctx: PipelineContext) -> StepResult:
-        """Internal execution method. Called by executor or standalone runners.
-
-        DEPRECATED: This method will be removed in a future refactor when all
-        callers are migrated to use PipelineExecutor.execute().
-        Keep for backward compatibility with __main__ test runners.
-
-        Args:
-            ctx: The current pipeline context
-
-        Returns:
-            StepResult containing updated context after all steps execute
-        """
-        effective_start_at = self.start_at
-        if effective_start_at is None and ctx.start_at is not None:
-              effective_start_at = ctx.start_at
-
-        has_started = (effective_start_at is None)
-
-        # Special case: if effective_start_at is an index
-        if isinstance(effective_start_at, int):
-            for i, step in enumerate(self.steps):
-                if i >= effective_start_at:
-                    result = step._execute(ctx)
-                    ctx = result.ctx
-            return StepResult(ctx)
-
-        for step in self.steps:
-            # Skip steps until we reach start_at
-            if not has_started:
-                if effective_start_at is not None and step.slug == effective_start_at:
-                    has_started = True
-                elif effective_start_at is not None and step.contains_slug(effective_start_at):
-                    # It's inside this step (which is probably a nested sequence or loop)
-                    result = step._execute(ctx)
-                    ctx = result.ctx
-                    has_started = True
-                    continue
-                else:
-                    # Skip this step
-                    continue
-
-            # If we reach here, we are either at or after the start_at step
-            result = step._execute(ctx)
-            ctx = result.ctx
-
-            # Clear start_at if it matches effective_start_at (exact match reached)
-            if effective_start_at is not None and ctx.start_at == effective_start_at:
-                ctx = ctx.replace(start_at=None)
-
-            # Also clear if nested execution already cleared it
-            elif effective_start_at is not None and ctx.start_at is None:
-                # Nested execution handled it - this is fine
-                pass
-
-        return StepResult(ctx)

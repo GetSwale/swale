@@ -1,6 +1,7 @@
 """Core protocols for pipeline type safety."""
 
-from typing import Protocol, runtime_checkable, Optional
+from typing import Protocol, runtime_checkable, Optional, Any
+from pathlib import Path
 
 
 @runtime_checkable
@@ -11,9 +12,13 @@ class CommandRunnerProtocol(Protocol):
     Used for structural typing and mock-friendly testing.
     """
 
-    def run(self, cmd: list[str], **kwargs: any) -> int: ...
-    def run_captured(self, cmd: list[str], **kwargs: any) -> tuple[int, str]: ...
+    @property
+    def project_root(self) -> Path: ...
+
+    def run(self, cmd: list[str], **kwargs: Any) -> int: ...
+    def run_captured(self, cmd: list[str], **kwargs: Any) -> tuple[int, str]: ...
     def run_oc(self, agent: str, prompt: str) -> int: ...
+    def run_ddev(self, cmd: list[str], **kwargs: Any) -> tuple[int, str]: ...
 
 
 @runtime_checkable
@@ -37,5 +42,8 @@ class GatingManagerProtocol(Protocol):
         step_slug: str,
         unique_token: Optional[str] = None
     ) -> bool: ...
+
+    @property
+    def target(self) -> Optional[str | int]: ...
 
     def get_max_loops(self, step_slug: str) -> int: ...

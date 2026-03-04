@@ -55,7 +55,7 @@ class RunTestsStep(BasePipelineStep):
         Args:
             context: The current pipeline context
         """
-        return self._execute(context)
+        self._execute(context)
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
@@ -91,20 +91,10 @@ class RunTestsStep(BasePipelineStep):
             rel_unit_dir = os.path.relpath(unit_dir, root_path)
 
             # Run PHPUnit and capture JSON from stdout (extension writes to both file and stdout)
-            result = runner.run_ddev(
+            ec, stdout = runner.run_ddev(
                 ["exec", "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_unit_dir],
                 log_file=log_file
             )
-            ec = result
-            # Re-run to capture output since run_ddev with log_file returns exit code only
-            captured = runner.run_captured(
-                ["exec", "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_unit_dir]
-            )
-            stdout = captured.stdout
-
-            # Write text log
-            with open(log_file, 'w', encoding='utf-8') as f:
-                f.write(stdout)
 
             if ec != 0:
                 total_ec = 1
@@ -157,15 +147,8 @@ class RunTestsStep(BasePipelineStep):
                 "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_kernel_dir
             ]
 
-            # Run with logging
-            ec = runner.run_ddev(cmd, log_file=log_file)
-            # Capture output for JSON parsing
-            captured = runner.run_captured(cmd)
-            stdout = captured.stdout
-
-            # Write text log
-            with open(log_file, 'w', encoding='utf-8') as f:
-                f.write(stdout)
+            # Run with logging and capture output for JSON parsing
+            ec, stdout = runner.run_ddev(cmd, log_file=log_file)
 
             if ec != 0:
                 total_ec = 1

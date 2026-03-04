@@ -5,12 +5,15 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Optional, Callable
+from typing import Optional, Callable, TypeVar, Generic, TYPE_CHECKING
 
-from opencode_pipelines.core.models import PipelineContext
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models import PipelineContext
+
+T = TypeVar("T")
 
 
-class BaseStep(ABC):
+class BaseStep(ABC, Generic[T]):
     """Abstract base class for all pipeline step types.
 
     This formalizes what a 'step' is in the pipeline system, providing a unified
@@ -34,7 +37,7 @@ class BaseStep(ABC):
         self.slug = slug
 
     @abstractmethod
-    def _execute(self, ctx: PipelineContext) -> PipelineContext:
+    def _execute(self, ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -57,7 +60,7 @@ class BaseStep(ABC):
         """
         pass
 
-    def should_run(self, ctx: PipelineContext) -> bool:
+    def should_run(self, ctx: PipelineContext[T]) -> bool:
         """Determine if this step should run in the current context.
 
         This is an optional override for step-level gating logic. Defaults to True.

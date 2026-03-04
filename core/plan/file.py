@@ -6,13 +6,12 @@ from __future__ import annotations
 
 import re
 import shutil
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional, Dict
+from typing import Any, Optional, Dict, TYPE_CHECKING
 
-from opencode_pipelines.core.models import PipelineState, Status, ReviewStatus
-from opencode_pipelines.core.plan.schema import StateSchema, DefaultSchema
+if TYPE_CHECKING:
+    from opencode_pipelines.core.plan.schema import StateSchema
 
 
 class PlanFile:
@@ -28,6 +27,7 @@ class PlanFile:
     """
 
     def __init__(self, path: Path, schema: Optional[StateSchema] = None):
+        from opencode_pipelines.core.plan.schema import DefaultSchema
         self.path = path
         self.schema = schema or DefaultSchema()
 
@@ -66,6 +66,8 @@ class PlanFile:
 
         # Build state dict dynamically from schema mapping
         state_kwargs: Dict[str, Any] = {}
+
+        from opencode_pipelines.core.models import Status, ReviewStatus
 
         # Plan status
         plan_status = ReviewStatus.DRAFT
@@ -230,6 +232,7 @@ class PlanFile:
         if "last_action" in mapping:
              updates["last_action"] = f"{agent_slug}-orchestrator — {ts}"
 
+        from dataclasses import replace
         state = replace(state, **updates)
 
         self.write_state(state)
