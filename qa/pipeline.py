@@ -36,7 +36,7 @@ class QAPipeline(BasePipeline[QASchema]):
         registry: "PipelineRegistry[Any]" | None = None,
         config: "PipelineConfiguration" | None = None,
         executor: "PipelineExecutor" | None = None
-    ):
+    ) -> None:
         super().__init__(registry)
         from opencode_pipelines.core.executor import PipelineExecutor
         self.executor = executor or PipelineExecutor()

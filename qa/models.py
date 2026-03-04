@@ -2,12 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, Any, TYPE_CHECKING, TypeAlias
+from typing import Optional, Any, TypeAlias
 
 from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus, ValidationStatus
-
-if TYPE_CHECKING:
-    from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.models.models import PipelineContext
 
 @dataclass(frozen=False)
 class QAMetadata:

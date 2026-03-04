@@ -32,7 +32,7 @@ class BaseStep(ABC, Generic[T]):
     name: str
     slug: str
 
-    def __init__(self, name: str, slug: str):
+    def __init__(self, name: str, slug: str) -> None:
         self.name = name
         self.slug = slug
 

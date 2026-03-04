@@ -65,7 +65,7 @@ class CompositeStep(BaseStep[T], Generic[T]):
         steps: List of child steps contained within this composite
     """
 
-    def __init__(self, name: str = "CompositeStep", slug: str = "composite"):
+    def __init__(self, name: str = "CompositeStep", slug: str = "composite") -> None:
         super().__init__(name=name, slug=slug)
         self.steps: list[BaseStep[T]] = []
 
@@ -136,7 +136,7 @@ class LoopSequence(CompositeStep[T], Generic[T]):
         check_condition: Callable[[PipelineContext[T]], bool] | None = None,
         sequence: Optional[Union['StepSequence[T]', list[BaseStep[T]]]] = None,
         max_iterations: int | None = None
-    ):
+    ) -> None:
         # Use dataclass defaults if not provided
         actual_name = name if name is not None else ""
         actual_slug = slug if slug is not None else "loop"
@@ -285,7 +285,7 @@ class StepSequence(CompositeStep[T], Generic[T]):
         steps: List of BaseStep instances in execution order
     """
 
-    def __init__(self, start_at: Optional[Union[str, int]] = None):
+    def __init__(self, start_at: Optional[Union[str, int]] = None) -> None:
         super().__init__(name="StepSequence", slug="sequence")
         self.start_at = start_at
         self.steps: list[BaseStep[T]] = []

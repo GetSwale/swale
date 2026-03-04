@@ -13,7 +13,7 @@ class PipelineRegistry(Generic[T]):
 
     _steps: Dict[str, 'BaseStep[T]']
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._steps = {}
 
     def register_step(self, step: 'BaseStep[T]') -> None:

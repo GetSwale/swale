@@ -7,7 +7,7 @@ from dataclasses import dataclass
 class BasePipelineStep(ABC):
     """Base class for pipeline steps that provides common functionality."""
 
-    def __init__(self, slug: str, name: str):
+    def __init__(self, slug: str, name: str) -> None:
         self.slug = slug
         self.name = name
 

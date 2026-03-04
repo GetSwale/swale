@@ -47,7 +47,7 @@ from opencode_pipelines.core.gating import GatingManager, create_gating_manager_
 class QAGatingManager(GatingManager):
     """QA-specific gating manager that reads loop limits from metadata."""
 
-    def __init__(self, target: Optional[str | int] = None, metadata: Optional[QAMetadata] = None):
+    def __init__(self, target: Optional[str | int] = None, metadata: Optional[QAMetadata] = None) -> None:
         super().__init__(target=target)
         self.metadata = metadata
 

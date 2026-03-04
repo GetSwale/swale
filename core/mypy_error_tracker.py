@@ -20,7 +20,7 @@ from typing import Optional, Any
 class MypyErrorTracker:
     """Tracks MyPy errors and generates progress reports."""
 
-    def __init__(self, project_root: str = "/var/www/html"):
+    def __init__(self, project_root: str = "/var/www/html") -> None:
         self.project_root = Path(project_root)
         self.pipelines_dir = self.project_root / ".opencode/pipelines/src/opencode_pipelines"
 
@@ -98,6 +98,15 @@ class MypyErrorTracker:
                 # Pattern matches alphanumeric, underscores, and hyphens in brackets
                 bracket_matches = re.findall(r'\[([a-zA-Z0-9_-]+)\]', message)
                 error_type = bracket_matches[-1] if bracket_matches else "unknown"
+
+                # Check for specific error groups as per Task requirements
+                if "missing return type" in message.lower() or "has no return type" in message.lower() \
+                   or "is missing a return type annotation" in message.lower():
+                    error_type = "missing-return-type"
+                elif "cannot be assigned to parameter" in message.lower() or "incompatible type" in message.lower():
+                    error_type = "assignment-error"
+                elif "has no attribute" in message.lower() or "cannot access attribute" in message.lower():
+                    error_type = "attribute-error"
 
                 errors.append({
                     "file": file_path,

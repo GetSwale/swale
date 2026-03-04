@@ -140,7 +140,7 @@ class PipelineContext(Generic[T]):
         runner: "CommandRunnerProtocol",
         plan: Path,
         run_dir: Path,
-        metadata: T = None,  # type: ignore
+        metadata: T | None = None,
         start_at: Optional[str | int] = None,
         force: bool = False,
         gating: "GatingManagerProtocol | None" = None,

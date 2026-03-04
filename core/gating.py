@@ -30,7 +30,7 @@ class GatingManager(GatingManagerProtocol):
     state: GatingState = field(default=GatingState.LOCKED)
     _matched_tokens: Set[str] = field(default_factory=set, init=False)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Initialize matched tokens set if not provided."""
         if self._matched_tokens is None:
             object.__setattr__(self, '_matched_tokens', set())
@@ -117,7 +117,7 @@ class GatingManager(GatingManagerProtocol):
 
         return False
 
-    def reset(self):
+    def reset(self) -> None:
         """Reset gating state to locked with original target."""
         object.__setattr__(self, 'state', GatingState.LOCKED)
         object.__setattr__(self, '_matched_tokens', set())

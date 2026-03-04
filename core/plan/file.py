@@ -27,7 +27,7 @@ class PlanFile:
         schema: Schema defining how to map markdown fields to state
     """
 
-    def __init__(self, path: Path, schema: Optional[StateSchema] = None):
+    def __init__(self, path: Path, schema: Optional[StateSchema] = None) -> None:
         from opencode_pipelines.core.plan.schema import DefaultSchema
         self.path = path
         self.schema = schema or DefaultSchema()

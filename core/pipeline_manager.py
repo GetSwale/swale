@@ -8,7 +8,7 @@ from opencode_pipelines.core.plan import BasePipeline
 class PipelineManager:
     """Manages multiple pipeline types and their configurations."""
     
-    def __init__(self):
+    def __init__(self) -> None:
         self.pipelines: Dict[str, type] = {}
         self.configurations: Dict[str, PipelineConfiguration] = {}
     

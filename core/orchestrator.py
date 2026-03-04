@@ -17,7 +17,7 @@ class PipelineOrchestrator:
         registry: Optional[Any] = None,
         config: Optional[Any] = None,
         runner: Optional["CommandRunnerProtocol"] = None
-    ):
+    ) -> None:
         from opencode_pipelines.core.pipeline_registry import PipelineRegistry
         from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
 

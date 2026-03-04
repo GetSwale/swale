@@ -45,7 +45,7 @@ class PipelineExecutor:
         result = executor.execute(blueprint, context)
     """
 
-    def __init__(self, trace_enabled: bool = False):
+    def __init__(self, trace_enabled: bool = False) -> None:
         self._trace_enabled = trace_enabled
         self._trace: ExecutionTrace | None = ExecutionTrace() if trace_enabled else None
 

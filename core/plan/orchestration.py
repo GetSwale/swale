@@ -32,7 +32,7 @@ class BasePipeline(Generic[T]):
     config: PipelineConfiguration
     context: Optional[PipelineContext[T]]
 
-    def __init__(self, registry: Optional[PipelineRegistry[T]] = None, config: Optional[PipelineConfiguration] = None):
+    def __init__(self, registry: Optional[PipelineRegistry[T]] = None, config: Optional[PipelineConfiguration] = None) -> None:
         from opencode_pipelines.core.pipeline_registry import PipelineRegistry
         from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
 

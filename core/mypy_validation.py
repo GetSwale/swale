@@ -10,13 +10,13 @@ Usage:
 
 import subprocess
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Any
 
 
 class MypyValidator:
     """Validates MyPy strict mode compliance."""
 
-    def __init__(self, project_root: str = "/var/www/html"):
+    def __init__(self, project_root: str = "/var/www/html") -> None:
         self.project_root = Path(project_root)
         self.pipelines_dir = self.project_root / ".opencode/pipelines/src/opencode_pipelines"
 

@@ -31,7 +31,7 @@ class SimpleStep(BaseStep[T], Generic[T]):
         slug: str,
         fn: Callable[[PipelineContext[T]], PipelineContext[T]],
         child_slugs: Optional[list[str]] = None
-    ):
+    ) -> None:
         super().__init__(name=name, slug=slug)
         self.fn = fn
         self.child_slugs = child_slugs or []
