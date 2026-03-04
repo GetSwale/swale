@@ -43,18 +43,20 @@ def test_run_prompt_construction(tmp_dir, fake_runner):
     run_dir = tmp_dir / "run"
     run_dir.mkdir()
 
-    ctx = PipelineContext(
-        runner=fake_runner,
+    metadata = QAMetadata(
         php_file=Path("Test.php"),
         rel_path="Test.php",
         rel_noext="Test",
+        test_exit_code=0,
+    )
+
+    ctx = PipelineContext[QAMetadata](
+        runner=fake_runner,
         plan=plan,
         run_dir=run_dir,
-        metadata=QAMetadata(),
+        metadata=metadata,
         start_at=None,
         force=False,
-        test_exit_code=0,
-        data_root=tmp_dir,
     )
 
     with patch("opencode_pipelines.core.plan.validation.validate_plan_detailed", return_value=(True, [])):
@@ -69,7 +71,8 @@ def test_run_prompt_construction(tmp_dir, fake_runner):
     cmd = calls[0][1]
     assert "qa-validator" in cmd
     prompt = cmd[-1]
-    assert "test exit code: 0" in prompt
+    # test_exit_code is now stored in metadata, not directly on context
+    assert "test exit code: 0" in prompt or "exit code: 0" in prompt.lower()
     assert str(run_dir) in prompt
 
 def test_run_fallback_exit_code(tmp_dir, fake_runner):

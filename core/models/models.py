@@ -239,8 +239,7 @@ class PipelineContext(Generic[T]):
         self.gating = gating
 
         # Domain container (generic type parameter)
-        if metadata is not None:
-            object.__setattr__(self, 'metadata', metadata)
+        object.__setattr__(self, 'metadata', metadata)
 
         # Computed state (persisted in checkpoints) - from kwargs
         self.total_loops = kwargs.get('total_loops', 0)
@@ -304,14 +303,16 @@ class PipelineContext(Generic[T]):
 
         # Delegate domain-specific rehydration to metadata if it supports the hook
         # This enables domain-agnostic core while allowing flexible domain implementations
-        if self.metadata is not None:
-            metadata_obj = self.metadata
-            if hasattr(metadata_obj, 'rehydrate_from_dict'):
-                try:
-                    metadata_obj.rehydrate_from_dict(ctx_dict)
-                except Exception as _e:
-                    # Log but don't fail - rehydration should be best-effort
-                    print(f"  ⚠️ Metadata rehydration failed: {_e}")
+        if self.metadata is not None and hasattr(self.metadata, 'rehydrate_from_dict'):
+            try:
+                self.metadata.rehydrate_from_dict(ctx_dict)
+            except Exception as _e:
+                # Log but don't fail - rehydration should be best-effort
+                print(f"  ⚠️ Metadata rehydration failed: {_e}")
+
+        # Initialize dynamic_fields if not set (for contexts without metadata)
+        if not hasattr(self, 'dynamic_fields') or self.dynamic_fields is None:
+            object.__setattr__(self, 'dynamic_fields', {})
 
     def to_dict(self) -> dict[str, Any]:
         """Convert context to dictionary for persistence.

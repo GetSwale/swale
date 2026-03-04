@@ -77,6 +77,7 @@ def create_test_context(
 ) -> "PipelineContext":
     """Helper to create PipelineContext with proper gating injection."""
     from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.qa.models import QAMetadata
 
     runner = FakeRunner()
 
@@ -84,13 +85,17 @@ def create_test_context(
         from opencode_pipelines.core.gating import create_gating_manager_from_context
         gating = create_gating_manager_from_context(start_at)
 
-    return PipelineContext(
-        runner=runner,
+    metadata = QAMetadata(
         php_file=tmp_path / "Foo.php",
         rel_path="Foo.php",
         rel_noext="Foo",
+    )
+
+    return PipelineContext[QAMetadata](
+        runner=runner,
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
         gating=gating,  # Explicit injection
         start_at=start_at,
+        metadata=metadata,
     )

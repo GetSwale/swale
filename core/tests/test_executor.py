@@ -6,6 +6,7 @@ from dataclasses import replace
 # Add source directory to path
 
 from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.core.steps import StepSequence, SimpleStep
 from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.executor import PipelineExecutor
@@ -27,7 +28,7 @@ def test_executor_basic_execution():
     seq.add_step("step1", "Step 1", step1)
     seq.add_step("step2", "Step 2", step2)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -35,8 +36,8 @@ def test_executor_basic_execution():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor(trace_enabled=True)
     result = executor.execute(seq, ctx)
 
@@ -117,7 +118,7 @@ def test_executor_exception_handling():
     seq = StepSequence()
     seq.add_step("failing", "failing", failing_step)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -125,8 +126,8 @@ def test_executor_exception_handling():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor()
 
     try:
@@ -144,7 +145,7 @@ def test_executor_pipeline_stop_propagation():
     seq = StepSequence()
     seq.add_step("stop", "stop", stop_step)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -152,8 +153,8 @@ def test_executor_pipeline_stop_propagation():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor()
 
     try:
@@ -178,7 +179,7 @@ def test_executor_with_simple_step():
         child_slugs=[]
     )
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -186,8 +187,8 @@ def test_executor_with_simple_step():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor()
     result = executor.execute(simple_step, ctx)
 
@@ -198,7 +199,7 @@ def test_executor_empty_sequence():
     """Test executor with empty sequence."""
     seq = StepSequence()
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -206,8 +207,8 @@ def test_executor_empty_sequence():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor()
     result = executor.execute(seq, ctx)
 
@@ -231,7 +232,7 @@ def test_execution_trace_recording():
     seq.add_step("Step 1", "step1", step1)
     seq.add_step("Step 2", "step2", step2)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -239,8 +240,8 @@ def test_execution_trace_recording():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor(trace_enabled=True)
     result = executor.execute(seq, ctx)
 

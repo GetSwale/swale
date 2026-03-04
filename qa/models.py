@@ -99,13 +99,13 @@ class QAMetadata:
             data = data['metadata']
 
         field_mappings: dict[str, Any] = {
-            'php_file': lambda v: Path(v) if v else None,
+            'php_file': lambda v: Path(v) if v is not None else None,
             'rel_path': str,
             'rel_noext': str,
-            'test_exit_code': lambda v: int(v) if v else None,
-            'analysis_file': lambda v: Path(v) if v else None,
-            'unit_log_override': lambda v: Path(v) if v else None,
-            'kernel_log_override': lambda v: Path(v) if v else None,
+            'test_exit_code': lambda v: int(v) if v is not None else None,
+            'analysis_file': lambda v: Path(v) if v is not None else None,
+            'unit_log_override': lambda v: Path(v) if v is not None else None,
+            'kernel_log_override': lambda v: Path(v) if v is not None else None,
         }
 
         for field_name, converter in field_mappings.items():

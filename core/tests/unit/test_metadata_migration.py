@@ -113,9 +113,9 @@ class TestMetadataMigration:
         new_ctx = ctx.replace(total_loops=10)
         assert new_ctx.total_loops == 10
 
-        # Invalid field should be ignored (not raise error, but not set)
-        new_ctx2 = ctx.replace(fake_field="value")
-        assert not hasattr(new_ctx2, 'fake_field')
+        # Invalid field should raise TypeError
+        with pytest.raises(TypeError):
+            ctx.replace(fake_field="value")
 
 
 if __name__ == "__main__":

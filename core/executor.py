@@ -620,7 +620,11 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
         from pathlib import Path
 
         # Unwrap context if StepResult passed or BaseStep
-        ctx = getattr(ctx_or_result, 'metadata', ctx_or_result)
+        # PipelineContext has 'runner' attribute; metadata objects don't
+        if hasattr(ctx_or_result, 'runner'):
+            ctx = ctx_or_result
+        else:
+            ctx = getattr(ctx_or_result, 'metadata', ctx_or_result)
 
         try:
             # Import here to avoid circular dependency issues
@@ -635,6 +639,49 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
 
             loop_counters = extract_loop_counters_from_context(ctx)
 
+            # Get domain-specific fields from metadata container (for TypedContext patterns)
+            test_exit_code = None
+            plan_status = 'DRAFT'
+            implementation_status = 'NOT_STARTED'
+            validation_status = 'NOT_STARTED'
+            analysis_file = ''
+
+            if hasattr(ctx, 'metadata') and ctx.metadata is not None:
+                # Try to get from metadata first (new pattern)
+                test_exit_code = getattr(ctx.metadata, 'test_exit_code', None)
+                plan_status = str(getattr(ctx.metadata, 'plan_status', 'DRAFT'))
+                implementation_status = str(getattr(
+                    ctx.metadata,
+                    'implementation_status',
+                    'NOT_STARTED'
+                ))
+                validation_status = str(getattr(
+                    ctx.metadata,
+                    'validation_status',
+                    'NOT_STARTED'
+                ))
+                analysis_file = str(getattr(ctx.metadata, 'analysis_file', ''))
+
+            # Fallback to direct context attributes for backward compatibility
+            if test_exit_code is None:
+                test_exit_code = getattr(ctx, 'test_exit_code', None)
+            if plan_status == 'DRAFT':
+                plan_status = str(getattr(ctx, 'plan_status', 'DRAFT'))
+            if implementation_status == 'NOT_STARTED':
+                implementation_status = str(getattr(
+                    ctx,
+                    'implementation_status',
+                    'NOT_STARTED'
+                ))
+            if validation_status == 'NOT_STARTED':
+                validation_status = str(getattr(
+                    ctx,
+                    'validation_status',
+                    'NOT_STARTED'
+                ))
+            if not analysis_file:
+                analysis_file = str(getattr(ctx, 'analysis_file', ''))
+
             checkpoint = StateCheckpoint(
                 php_file=str(getattr(ctx, 'php_file', '')),
                 rel_path=getattr(ctx, 'rel_path', ''),
@@ -643,22 +690,14 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
                 run_dir=str(getattr(ctx, 'run_dir', '')),
                 total_loops=getattr(ctx, 'total_loops', 0),
                 dynamic_fields=loop_counters,
-                test_exit_code=getattr(ctx, 'test_exit_code', None),
-                plan_status=getattr(ctx, 'plan_status', 'DRAFT'),
-                implementation_status=getattr(
-                    ctx,
-                    'implementation_status',
-                    'NOT_STARTED'
-                ),
-                validation_status=getattr(
-                    ctx,
-                    'validation_status',
-                    'NOT_STARTED'
-                ),
+                test_exit_code=test_exit_code,
+                plan_status=plan_status,
+                implementation_status=implementation_status,
+                validation_status=validation_status,
                 start_at=getattr(ctx, 'start_at', None),
                 force=getattr(ctx, 'force', False),
                 data_root=str(getattr(ctx, 'data_root', '')) if getattr(ctx, 'data_root', None) else None,
-                analysis_file=str(getattr(ctx, 'analysis_file', '')),
+                analysis_file=analysis_file,
                 ignored_paths=getattr(ctx, 'ignored_paths', [])
             )
 
@@ -666,11 +705,15 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
 
             run_dir_val = getattr(ctx, 'run_dir', None)
             if run_dir_val:
-                saved_path = checkpoint.save(Path(run_dir_val))
+                run_dir_path = Path(run_dir_val)
+                run_dir_path.mkdir(parents=True, exist_ok=True)
+                saved_path = checkpoint.save(run_dir_path)
 
         except Exception as e:
             # Log checkpoint creation failures but don't break pipeline execution
+            import traceback
             print(f"  ⚠️  Checkpoint save failed for step '{step_slug}': {e}")
+            print(f"     Traceback: {traceback.format_exc()}")
 
     def _visit_generic(self, step: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         self._record_run(step.slug)

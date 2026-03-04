@@ -31,6 +31,7 @@ class BaseStep(ABC, Generic[T]):
 
     name: str
     slug: str
+    metadata: Optional[Any] = None
 
     def __init__(self, name: str, slug: str) -> None:
         self.name = name
