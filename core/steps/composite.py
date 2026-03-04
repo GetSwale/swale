@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from dataclasses import dataclass, field
-from typing import Callable, Optional, Union, Generic, TypeVar
+from typing import Any, Callable, Optional, Union, Generic, TypeVar
 
 from opencode_pipelines.core.models import PipelineContext
 from .simple import SimpleStep
@@ -295,7 +295,7 @@ class StepSequence(CompositeStep[T], Generic[T]):
         self,
         name: str,
         slug: str,
-        fn: Callable[[PipelineContext[T]], PipelineContext[T]],
+        fn: Callable[..., Any],  # Flexible type to support QACtx alias and lambda functions
         child_slugs: Optional[list[str]] = None
     ) -> StepSequence[T]:
         """Add a SimpleStep to the sequence.

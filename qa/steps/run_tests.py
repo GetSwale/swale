@@ -59,11 +59,22 @@ class RunTestsStep(BaseStep[QAMetadata]):
         """
         return self._execute(context)
 
-    def should_run(self, context: QACtx) -> bool:
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step contains the given slug.
+        
+        Args:
+            slug: The slug to search for
+            
+        Returns:
+            True if this step's slug matches
+        """
+        return self.slug == slug
+
+    def should_run(self, ctx: QACtx) -> bool:  # type: ignore[override]
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: QACtx) -> QACtx:
+    def _execute(self, ctx: QACtx) -> QACtx:
         php_file = ctx.metadata.php_file
         run_dir = ctx.run_dir
         runner = ctx.runner
@@ -75,7 +86,7 @@ class RunTestsStep(BaseStep[QAMetadata]):
         if not module_root:
             print(f"Error: Could not infer module root from {php_file}")
             ctx.metadata.test_exit_code = 1
-            return context
+            return ctx
 
         # Ensure we use the full path for existence checks.
         # runner.project_root might be a string or Path.
@@ -187,7 +198,7 @@ class RunTestsStep(BaseStep[QAMetadata]):
 
         (run_dir / "tests.exitcode").write_text(str(total_ec))
         ctx.metadata.test_exit_code = total_ec
-        return context
+        return ctx
 
 
 def run(ctx: QACtx) -> QACtx:

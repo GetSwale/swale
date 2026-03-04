@@ -134,7 +134,7 @@ class ImplementStep(BaseStep[QAMetadata]):
         print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
 
         # Diff gate enforcement
-        if not enforce_tests_only_diff(context):
+        if not enforce_tests_only_diff(ctx):
             PlanFile(ctx.plan).record_action(
                 agent_slug="implementer",
                 log_message="Orchestrator: Non-test edits detected. Marked plan for human review.",
@@ -143,7 +143,7 @@ class ImplementStep(BaseStep[QAMetadata]):
             print("⛔  Non-test edits detected. Marked plan for human review.")
             raise NonTestEditsDetected("Non-test edits detected in module root")
 
-        return context
+        return ctx
 
 
 def run(ctx: QACtx) -> QACtx:

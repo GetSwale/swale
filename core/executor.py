@@ -1,7 +1,9 @@
 """Pipeline execution engine that decouples gating logic from blueprint classes."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypeVar, Generic, Union, Any
 import sys
 import os
 
@@ -21,6 +23,8 @@ from opencode_pipelines.core.exceptions import (
 )
 from opencode_pipelines.core.gating import generate_step_token
 
+T = TypeVar("T")
+
 
 @dataclass
 class ExecutionTrace:
@@ -30,7 +34,7 @@ class ExecutionTrace:
     steps_skipped: list[str] = field(default_factory=list)
 
 
-class PipelineExecutor:
+class PipelineExecutor(Generic[T]):
     """Centralized execution engine that decouples gating/skipping logic from blueprint classes.
 
     This executor handles all step execution with proper support for:
@@ -63,11 +67,11 @@ class PipelineExecutor:
         """
         return slug.replace("-", "_")
 
-    def _get_iteration_value(self, ctx: "PipelineContext[Any]", iteration_attr: str) -> int:
+    def _get_iteration_value(self, ctx: PipelineContext[T], iteration_attr: str) -> int:
         """Get iteration value from context, supporting both dynamic_fields and direct attributes."""
         # Check dynamic_fields first
         if hasattr(ctx, "dynamic_fields") and iteration_attr in ctx.dynamic_fields:
-            return ctx.dynamic_fields[iteration_attr]
+            return int(ctx.dynamic_fields[iteration_attr])
 
         # Fallback to direct attribute (for mocks or legacy objects)
         try:
@@ -75,7 +79,7 @@ class PipelineExecutor:
         except (AttributeError, TypeError):
             return 0
 
-    def execute(self, blueprint: "BaseStep[Any]", ctx: "PipelineContext[Any]") -> Any:
+    def execute(self, blueprint: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute a blueprint (step or sequence) with the given context.
 
         Args:
@@ -100,8 +104,6 @@ class PipelineExecutor:
             # Wrap all other exceptions with context about which step failed
             if hasattr(blueprint, 'slug'):
                 slug = blueprint.slug
-            elif hasattr(blueprint, '_slug'):
-                slug = blueprint._slug
             else:
                 slug = "unknown"
 
@@ -110,7 +112,7 @@ class PipelineExecutor:
 
             raise RuntimeError(f"Step '{slug}' failed: {e}") from e
 
-    def _visit(self, step: Any, ctx: "PipelineContext[Any]") -> Any:
+    def _visit(self, step: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Dispatch to appropriate visitor method based on step type."""
         # Ensure step has required attributes or handle gracefully
         if not hasattr(step, 'slug'):
@@ -118,7 +120,7 @@ class PipelineExecutor:
              # For now, let's assume all steps should be BaseStep subclasses
              # but provide a fallback if possible.
              if callable(step):
-                  return step(ctx)
+                  return step(ctx)  # type: ignore
              raise ValueError(f"Visited object {type(step)} has no 'slug' attribute")
 
         # Check if this specific step should run (step-level gating)
@@ -132,28 +134,28 @@ class PipelineExecutor:
         # Check by concrete class name to be extra safe against multiple inheritance or stale imports
         type_name = type(step).__name__
 
-        if type_name == 'LoopSequence' or isinstance(step, LoopSequence):
+        if isinstance(step, LoopSequence):
             return self._visit_loop(step, ctx)
 
-        elif type_name == 'StepSequence' or isinstance(step, StepSequence):
+        elif isinstance(step, StepSequence):
             return self._visit_sequence(step, ctx)
 
-        elif type_name == 'SimpleStep' or isinstance(step, SimpleStep):
+        elif isinstance(step, SimpleStep):
             return self._visit_simple(step, ctx)
 
         else:
             # Fallback for custom step types
             return self._visit_generic(step, ctx)
 
-    def _visit_sequence(self, sequence: Any, ctx: "PipelineContext[Any]") -> Any:
+    def _visit_sequence(self, sequence: Union[StepSequence[T], list[BaseStep[T]]], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Visit a StepSequence with gating logic.
 
         Accepts either a StepSequence object or a plain list of BaseStep objects
         (for LoopSequence compatibility).
         """
         # Extract steps list from sequence or use directly if already a list
-        if hasattr(sequence, 'steps'):
-            steps: list["BaseStep[Any]"] = sequence.steps
+        if isinstance(sequence, StepSequence):
+            steps = sequence.steps  # type: ignore[arg-type]
         elif isinstance(sequence, list):
             steps = sequence
         else:
@@ -185,7 +187,7 @@ class PipelineExecutor:
 
         return ctx
 
-    def _execute_index_gated_for_steps(self, steps: list["BaseStep[Any]"], ctx: "PipelineContext[Any]") -> Any:
+    def _execute_index_gated_for_steps(self, steps: list[BaseStep[T]], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute starting from a specific index (for plain lists)."""
         start_idx = ctx.start_at
 
@@ -203,7 +205,7 @@ class PipelineExecutor:
 
         return ctx
 
-    def _execute_slug_gated_for_steps(self, steps: list["BaseStep[Any]"], ctx: "PipelineContext[Any]") -> Any:
+    def _execute_slug_gated_for_steps(self, steps: list[BaseStep[T]], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute starting from a specific slug using GatingManager (for plain lists)."""
 
         # Use GatingManager instead of local has_started flag
@@ -250,7 +252,7 @@ class PipelineExecutor:
 
         return ctx
 
-    def _execute_slug_gated_legacy_for_steps(self, steps: list["BaseStep[Any]"], ctx: "PipelineContext[Any]") -> Any:
+    def _execute_slug_gated_legacy_for_steps(self, steps: list[BaseStep[T]], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Legacy slug-based gating without GatingManager (fallback for plain lists)."""
         target_slug = ctx.start_at
 
@@ -301,7 +303,7 @@ class PipelineExecutor:
 
         return ctx
 
-    def _execute_slug_gated(self, sequence: "StepSequence[Any]", ctx: "PipelineContext[Any]") -> Any:
+    def _execute_slug_gated(self, sequence: StepSequence[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute starting from a specific slug using GatingManager."""
 
         # Use GatingManager instead of local has_started flag
@@ -344,7 +346,7 @@ class PipelineExecutor:
 
         return ctx
 
-    def _execute_slug_gated_legacy(self, sequence: "StepSequence[Any]", ctx: "PipelineContext[Any]") -> Any:
+    def _execute_slug_gated_legacy(self, sequence: StepSequence[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Legacy slug-based gating without GatingManager (fallback)."""
         target_slug = ctx.start_at
 
@@ -395,7 +397,7 @@ class PipelineExecutor:
 
         return ctx
 
-    def _execute_index_gated(self, sequence: "StepSequence[Any]", ctx: "PipelineContext[Any]") -> Any:
+    def _execute_index_gated(self, sequence: StepSequence[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute starting from a specific index."""
         start_idx = ctx.start_at
 
@@ -412,7 +414,7 @@ class PipelineExecutor:
 
         return ctx
 
-    def _visit_loop(self, loop: "LoopSequence[Any]", ctx: "PipelineContext[Any]") -> Any:
+    def _visit_loop(self, loop: LoopSequence[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute a loop sequence with proper gating and iteration tracking.
 
         Standard Semantics (Double-Gating):
@@ -497,7 +499,9 @@ class PipelineExecutor:
             # Prepare context for iteration
             # Ensure we reset gating for each iteration if we're not using start_at
             if ctx.start_at is None and ctx.gating is not None:
-                ctx.gating.reset()
+                gating_reset = getattr(ctx.gating, 'reset', None)
+                if gating_reset:
+                    gating_reset()
 
             print(f"\n    ▶ Iteration {logical_iteration}/{max_loops}")
 
@@ -548,7 +552,7 @@ class PipelineExecutor:
 
         return ctx
 
-    def _contains_slug(self, step: "BaseStep[Any]", slug: str) -> bool:
+    def _contains_slug(self, step: BaseStep[T], slug: str) -> bool:
         """Check if a step contains the given slug (for nested sequences)."""
         if slug is None:
             return False
@@ -578,7 +582,7 @@ class PipelineExecutor:
         return False
 
 
-    def _visit_simple(self, step: "SimpleStep[Any]", ctx: "PipelineContext[Any]") -> Any:
+    def _visit_simple(self, step: SimpleStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute a SimpleStep.
 
 Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline resilience and rehydration support."""
@@ -607,15 +611,15 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
     def _create_checkpoint_after_step(
         self,
         step_slug: str,
-        ctx_or_result: Any
+        ctx_or_result: PipelineContext[T] | BaseStep[T]
     ) -> None:
         """Create checkpoint after key steps for pipeline resilience.
 
         This method creates checkpoints only after meaningful state-changing operations to optimize performance while preserving execution state for rehydration scenarios."""
         from pathlib import Path
 
-        # Unwrap context if StepResult passed
-        ctx = ctx_or_result
+        # Unwrap context if StepResult passed or BaseStep
+        ctx = getattr(ctx_or_result, 'metadata', ctx_or_result)
 
         try:
             # Import here to avoid circular dependency issues
@@ -631,11 +635,11 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
             loop_counters = extract_loop_counters_from_context(ctx)
 
             checkpoint = StateCheckpoint(
-                php_file=str(ctx.php_file),
-                rel_path=ctx.rel_path,
-                rel_noext=ctx.rel_noext,
-                plan=str(ctx.plan),
-                run_dir=str(ctx.run_dir),
+                php_file=str(getattr(ctx, 'php_file', '')),
+                rel_path=getattr(ctx, 'rel_path', ''),
+                rel_noext=getattr(ctx, 'rel_noext', ''),
+                plan=str(getattr(ctx, 'plan', '')),
+                run_dir=str(getattr(ctx, 'run_dir', '')),
                 total_loops=getattr(ctx, 'total_loops', 0),
                 dynamic_fields=loop_counters,
                 test_exit_code=getattr(ctx, 'test_exit_code', None),
@@ -650,23 +654,24 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
                     'validation_status',
                     'NOT_STARTED'
                 ),
-                start_at=ctx.start_at,
-                force=ctx.force,
-                data_root=str(ctx.data_root) if ctx.data_root else None,
-                analysis_file=str(ctx.analysis_file) if ctx.analysis_file else None,
-                ignored_paths=ctx.ignored_paths
+                start_at=getattr(ctx, 'start_at', None),
+                force=getattr(ctx, 'force', False),
+                data_root=str(getattr(ctx, 'data_root', '')) if getattr(ctx, 'data_root', None) else None,
+                analysis_file=str(getattr(ctx, 'analysis_file', '')),
+                ignored_paths=getattr(ctx, 'ignored_paths', [])
             )
 
             checkpoint.metadata.step_slug = step_slug
 
-            if hasattr(ctx, 'run_dir') and ctx.run_dir:
-                saved_path = checkpoint.save(Path(ctx.run_dir))
+            run_dir_val = getattr(ctx, 'run_dir', None)
+            if run_dir_val:
+                saved_path = checkpoint.save(Path(run_dir_val))
 
         except Exception as e:
             # Log checkpoint creation failures but don't break pipeline execution
             print(f"  ⚠️  Checkpoint save failed for step '{step_slug}': {e}")
 
-    def _visit_generic(self, step: "BaseStep[Any]", ctx: "PipelineContext[Any]") -> Any:
+    def _visit_generic(self, step: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         self._record_run(step.slug)
 
         if isinstance(step, (LoopSequence, StepSequence)):
@@ -678,22 +683,22 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
         else:
             raise ValueError(f"Step '{step.slug}' has no _execute method")
 
-    def _record_run(self, slug: str):
+    def _record_run(self, slug: str) -> None:
         """Record that a step was executed."""
         if self._trace_enabled and self._trace is not None:
             self._trace.steps_run.append(slug)
 
-    def _record_skip(self, slug: str):
+    def _record_skip(self, slug: str) -> None:
         """Record that a step was skipped."""
         if self._trace_enabled and self._trace is not None:
             self._trace.steps_skipped.append(slug)
 
-    def _log_warning(self, message: str):
+    def _log_warning(self, message: str) -> None:
         """Log a warning message for debugging."""
         print(f"⚠️  Warning: {message}")
 
 
-def run_pipeline(blueprint: "BaseStep[Any]", ctx: "PipelineContext[Any]") -> Any:
+def run_pipeline(blueprint: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
     """Convenience function for running a pipeline with the executor.
 
     This provides backward compatibility for code that used to call .run() directly.
@@ -705,5 +710,5 @@ def run_pipeline(blueprint: "BaseStep[Any]", ctx: "PipelineContext[Any]") -> Any
     Returns:
         Updated context after execution completes
     """
-    executor = PipelineExecutor()
+    executor: PipelineExecutor[Any] = PipelineExecutor()
     return executor.execute(blueprint, ctx)

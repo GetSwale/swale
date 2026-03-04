@@ -230,11 +230,22 @@ class EvaluateStep(BaseStep[QAMetadata]):
         """
         return self._execute(context)
 
-    def should_run(self, context: QACtx) -> bool:
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step contains the given slug.
+        
+        Args:
+            slug: The slug to search for
+            
+        Returns:
+            True if this step's slug matches
+        """
+        return self.slug == slug
+
+    def should_run(self, ctx: PipelineContext[QAMetadata]) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: QACtx) -> QACtx:
+    def _execute(self, ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
         """Parse PHPUnit JSON results and generate normalized output.
 
         Args:
@@ -249,7 +260,7 @@ class EvaluateStep(BaseStep[QAMetadata]):
 
         run_dir = ctx.run_dir
         runner = ctx.runner
-        php_file = Path(ctx.metadata.php_file)
+        php_file = Path(ctx.metadata.php_file) if ctx.metadata.php_file else Path.cwd()
         project_root = runner.project_root
 
         module_root = _module_root_from_php(php_file, project_root)
@@ -332,7 +343,7 @@ class EvaluateStep(BaseStep[QAMetadata]):
         print(f"  Output: {json_path}")
         print(f"  Markdown: {markdown_path}")
 
-        return context
+        return ctx
 
 
 def _module_root_from_php(php_file: Path, project_root: Path) -> Optional[str]:

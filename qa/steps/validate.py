@@ -43,12 +43,23 @@ class ValidateStep(BaseStep[QAMetadata]):
         """
         return self._execute(context)
 
-    def should_run(self, context: QACtx) -> bool:
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step contains the given slug.
+        
+        Args:
+            slug: The slug to search for
+            
+        Returns:
+            True if this step's slug matches
+        """
+        return self.slug == slug
+
+    def should_run(self, ctx: QACtx) -> bool:  # type: ignore[override]
         """Determine if this step should run in the current context."""
         # Validate should run when plan is not complete
         return True
 
-    def _execute(self, context: QACtx) -> QACtx:
+    def _execute(self, ctx: QACtx) -> QACtx:
         """Runs the validator agent on a single testing plan."""
         print("──────────────────────────────────────")
         print("    Step 5: Validating")
@@ -122,7 +133,7 @@ class ValidateStep(BaseStep[QAMetadata]):
             raise PipelineStop("Validator corrupted the plan file")
 
         snapshot_plan(ctx.plan, ctx.run_dir, "validated")
-        return context
+        return ctx
 
 
 def run(ctx: QACtx) -> QACtx:

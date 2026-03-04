@@ -93,11 +93,22 @@ class PlanStep(BaseStep[QAMetadata]):
         """
         return self._execute(context)
 
-    def should_run(self, context: QACtx) -> bool:
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step contains the given slug.
+        
+        Args:
+            slug: The slug to search for
+            
+        Returns:
+            True if this step's slug matches
+        """
+        return self.slug == slug
+
+    def should_run(self, ctx: PipelineContext[QAMetadata]) -> bool:  # type: ignore[override]
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, ctx: QACtx) -> QACtx:
+    def _execute(self, ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
         """Execute plan generation step with parity fix for strategic loops."""
         print("──────────────────────────────────────")
         print("  Step 1: Planning")

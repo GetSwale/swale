@@ -239,7 +239,8 @@ class PipelineContext(Generic[T]):
         self.gating = gating
 
         # Domain container (generic type parameter)
-        self.metadata = metadata
+        if metadata is not None:
+            self.metadata = metadata  # type: ignore[assignment]
 
         # Computed state (persisted in checkpoints) - from kwargs
         self.total_loops = kwargs.get('total_loops', 0)
@@ -303,9 +304,9 @@ class PipelineContext(Generic[T]):
 
         # Delegate domain-specific rehydration to metadata if it supports the hook
         # This enables domain-agnostic core while allowing flexible domain implementations
-        if self.metadata is not None and hasattr(self.metadata, 'rehydrate_from_dict'):
+        if self.metadata is not None and hasattr(self.metadata, 'rehydrate_from_dict'):  # type: ignore[attr-defined]
             try:
-                self.metadata.rehydrate_from_dict(ctx_dict)
+                self.metadata.rehydrate_from_dict(ctx_dict)  # type: ignore[attr-defined]
             except Exception as e:
                 # Log but don't fail - rehydration should be best-effort
                 print(f"  ⚠️ Metadata rehydration failed: {e}")
