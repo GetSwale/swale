@@ -236,7 +236,7 @@ class LoopSequence(CompositeStep[T], Generic[T]):
         # If we have a PipelineExecutor, use it to handle gating and visiting
         try:
             from opencode_pipelines.core.executor import PipelineExecutor
-            executor = PipelineExecutor()
+            executor: PipelineExecutor[Any] = PipelineExecutor()
             return executor._visit_loop(self, ctx)
         except (ImportError, Exception):
             # Fallback for standalone execution
@@ -267,7 +267,8 @@ class LoopSequence(CompositeStep[T], Generic[T]):
 
     def _get_iteration_value(self, ctx: PipelineContext[T], iteration_attr: str) -> int:
         if hasattr(ctx, "dynamic_fields") and iteration_attr in ctx.dynamic_fields:
-            return ctx.dynamic_fields[iteration_attr]
+            value = ctx.dynamic_fields[iteration_attr]
+            return int(value) if isinstance(value, (int, float)) else 0
         return getattr(ctx, iteration_attr, 0)
 
 
@@ -388,8 +389,9 @@ class StepSequence(CompositeStep[T], Generic[T]):
         # This is the preferred way to execute sequences.
         try:
             from opencode_pipelines.core.executor import PipelineExecutor
-            executor = PipelineExecutor()
-            return executor._visit_sequence(self, ctx)
+
+            executor: PipelineExecutor[object] = PipelineExecutor()
+            return executor._visit_sequence(self, ctx)  # type: ignore[arg-type, return-value]
         except (ImportError, Exception):
             # Fallback for standalone execution without executor
             for step in self.steps:

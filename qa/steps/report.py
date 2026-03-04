@@ -16,7 +16,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from opencode_pipelines.core.step_base import BasePipelineStep
 from opencode_pipelines.core.models import PipelineContext
@@ -455,16 +455,10 @@ def run(context: "PipelineContext[Any]", pipeline_outcome: str = "complete") -> 
     return step._execute(context, pipeline_outcome)
 
 
-def _execute(context: "PipelineContext[Any]", pipeline_outcome: str = "complete") -> Path:
-    """Execute report step (legacy)."""
-    step = ReportStep()
-    return step.run(context, pipeline_outcome)
-
-
 class ReportStep(BasePipelineStep):
     """Report step that reviews testing plans."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(slug="report", name="Review")
 
     def should_run(self, context: "PipelineContext[Any]") -> bool:
@@ -596,12 +590,6 @@ class ReportStep(BasePipelineStep):
 
 # ── Main entry point ──────────────────────────────────────────────────────────
 
-def run(ctx, pipeline_outcome: str = "complete") -> Path:
-    """Execute report logic (standalone)."""
-    step = ReportStep()
-    return step._execute(ctx, pipeline_outcome)
-
-
 def main() -> None:
     """Main entry point for direct execution."""
     import argparse
@@ -625,7 +613,7 @@ def main() -> None:
     run_dir = Path(args.run_dir).resolve()
 
     # Create a basic PipelineContext
-    ctx = PipelineContext(
+    ctx: PipelineContext[object] = PipelineContext(
         runner=runner,
         php_file=Path("unknown.php"),  # Not used in report generation
         rel_path="unknown.php",

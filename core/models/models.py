@@ -240,7 +240,7 @@ class PipelineContext(Generic[T]):
 
         # Domain container (generic type parameter)
         if metadata is not None:
-            self.metadata = metadata  # type: ignore[assignment]
+            object.__setattr__(self, 'metadata', metadata)
 
         # Computed state (persisted in checkpoints) - from kwargs
         self.total_loops = kwargs.get('total_loops', 0)
@@ -304,12 +304,14 @@ class PipelineContext(Generic[T]):
 
         # Delegate domain-specific rehydration to metadata if it supports the hook
         # This enables domain-agnostic core while allowing flexible domain implementations
-        if self.metadata is not None and hasattr(self.metadata, 'rehydrate_from_dict'):  # type: ignore[attr-defined]
-            try:
-                self.metadata.rehydrate_from_dict(ctx_dict)  # type: ignore[attr-defined]
-            except Exception as e:
-                # Log but don't fail - rehydration should be best-effort
-                print(f"  ⚠️ Metadata rehydration failed: {e}")
+        if self.metadata is not None:
+            metadata_obj = self.metadata
+            if hasattr(metadata_obj, 'rehydrate_from_dict'):
+                try:
+                    metadata_obj.rehydrate_from_dict(ctx_dict)
+                except Exception as _e:
+                    # Log but don't fail - rehydration should be best-effort
+                    print(f"  ⚠️ Metadata rehydration failed: {_e}")
 
     def to_dict(self) -> dict[str, Any]:
         """Convert context to dictionary for persistence.
@@ -540,7 +542,7 @@ class PipelineContext(Generic[T]):
         runner: "CommandRunnerProtocol",
         plan: Path,
         run_dir: Path,
-        metadata: T = None,  # type: ignore
+        metadata: T | None = None,
         start_at: Optional[str | int] = None,
         force: bool = False,
         **kwargs: Any

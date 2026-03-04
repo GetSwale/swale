@@ -27,11 +27,11 @@ def in_git_repo(runner: Any) -> bool:  # CommandRunner type from .runner module
     """
     if not shutil.which("git"):
         return False
-    ec = runner.run(
+    result: int = runner.run(
         ["git", "rev-parse", "--is-inside-work-tree"],
         capture_output=True,
     )
-    return ec == 0
+    return result == 0
 
 
 def _module_root_from_rel(rel_path: str) -> str:

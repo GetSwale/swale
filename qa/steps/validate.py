@@ -22,6 +22,7 @@ from pathlib import Path
 from opencode_pipelines.core.models.models import Status
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.qa.models import QAMetadata, QACtx
+from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.plan import (
     PlanFile, validate_plan_detailed, snapshot_plan
 )
@@ -54,8 +55,15 @@ class ValidateStep(BaseStep[QAMetadata]):
         """
         return self.slug == slug
 
-    def should_run(self, ctx: QACtx) -> bool:  # type: ignore[override]
-        """Determine if this step should run in the current context."""
+    def should_run(self, ctx: PipelineContext[QAMetadata]) -> bool:
+        """Determine if this step should run in the current context.
+
+        Override of BaseStep.should_run with explicit type annotation to match base class signature.
+        QACtx is an alias for PipelineContext[QAMetadata].
+        
+        Returns:
+            True - validate step always runs unless explicitly gated by parent loop conditions
+        """
         # Validate should run when plan is not complete
         return True
 

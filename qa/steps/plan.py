@@ -73,11 +73,6 @@ def run_oc(runner: CommandRunner, agent: str, prompt: str) -> None:
     """Helper to run an agent via oc-run."""
     runner.run_oc(agent, prompt)
 
-def run(ctx: QACtx) -> QACtx:
-    """Execute plan generation logic (standalone)."""
-    step = PlanStep()
-    return step._execute(ctx)
-
 
 class PlanStep(BaseStep[QAMetadata]):
     """Plan generation step that creates testing plans."""
@@ -104,8 +99,14 @@ class PlanStep(BaseStep[QAMetadata]):
         """
         return self.slug == slug
 
-    def should_run(self, ctx: PipelineContext[QAMetadata]) -> bool:  # type: ignore[override]
-        """Determine if this step should run in the current context."""
+    def should_run(self, ctx: PipelineContext[QAMetadata]) -> bool:
+        """Determine if this step should run in the current context.
+
+        Override of BaseStep.should_run with explicit type annotation to match base class signature.
+        
+        Returns:
+            True - plan step always runs unless explicitly gated by parent loop conditions
+        """
         return True
 
     def _execute(self, ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
@@ -130,7 +131,10 @@ class PlanStep(BaseStep[QAMetadata]):
                 print("⚠️  Existing plan file is invalid or corrupted:")
                 for r in reasons:
                     print(f"    - {r}")
-                if not restore_plan_from_snapshot(ctx.plan, ctx.metadata.rel_noext):
+                rel_noext = ctx.metadata.rel_noext
+                if rel_noext is None:
+                    raise ValueError("rel_noext cannot be None")
+                if not restore_plan_from_snapshot(ctx.plan, rel_noext):
                     print("ℹ️  Starting fresh plan.")
 
         strat_iter = ctx.metadata.strategic_iteration
@@ -149,7 +153,7 @@ class PlanStep(BaseStep[QAMetadata]):
             prompt += f", previous activity log: {activity_log}"
 
         print("📋  Running planner")
-        runner = ctx.runner
+        runner: CommandRunner = ctx.runner  # type: ignore[assignment]
         translated_prompt = translate_args([prompt], runner.project_root)[0]
 
         max_retries = 3
@@ -234,12 +238,6 @@ def find_php_files(directory: Path) -> list[Path]:
             continue
         results.append(f)
     return results
-
-
-def run(ctx: QACtx) -> QACtx:
-    """Execute planning logic (standalone helper)."""
-    step = PlanStep()
-    return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:

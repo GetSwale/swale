@@ -138,9 +138,9 @@ class MypyValidator:
 
         return result.returncode, result.stdout + result.stderr
 
-    def run_validation(self, criteria: str = "all") -> "dict[str, Any]":
+    def run_validation(self, criteria: str = "all") -> dict[str, Any]:
         """Run validation suite and return results."""
-        results = {}
+        results: dict[str, Any] = {}
 
         if criteria in ["all", "A"]:
             results["AC-4.5.4.A"] = {
@@ -195,14 +195,25 @@ class MypyValidator:
 
         # Calculate overall pass rate
         total_checks = sum(1 for v in results.values() if isinstance(v, dict))
-        passed_checks = sum(
-            1 for v in results.values()
-            if isinstance(v, dict) and (
-                all(isinstance(k, str) and k.startswith("check_") and val is True
-                    for k, val in v.items()) or
-                (isinstance(list(v.values())[0], dict)  and "passed" in list(v.values())[0]  and list(v.values())[0]["passed"])
-            )
-        )
+        
+        def is_passed_check(result_dict: Any) -> bool:
+            """Check if a validation result passed."""
+            if not isinstance(result_dict, dict):
+                return False
+            
+            # Check for direct boolean checks (AC-A, AC-F)
+            if any(k.startswith("check_") and v is True for k, v in result_dict.items()):
+                return all(isinstance(k, str) and k.startswith("check_") and val is True 
+                          for k, val in result_dict.items())
+            
+            # Check for error-count based checks (AC-B through AC-E, AC-G)
+            if "passed" in result_dict:
+                passed_val = result_dict["passed"]
+                return bool(passed_val) if isinstance(passed_val, bool) else False
+            
+            return False
+        
+        passed_checks = sum(1 for v in results.values() if is_passed_check(v))
 
         results["_summary"] = {
             "total_checks": total_checks,
@@ -257,7 +268,7 @@ class MypyValidator:
             print("=" * 60)
 
 
-def main():
+def main() -> None:
     """CLI entry point."""
     import argparse
 
@@ -277,7 +288,7 @@ def main():
 
     args = parser.parse_args()
 
-    validator = MypyValidator()
+    validator: MypyValidator = MypyValidator()
     results = validator.run_validation(args.acceptance_criteria)
 
     if args.output_format == "json":

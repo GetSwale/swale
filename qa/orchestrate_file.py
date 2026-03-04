@@ -65,7 +65,7 @@ from opencode_pipelines.core.steps import StepSequence
 from opencode_pipelines.core.exceptions import PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed
 from opencode_pipelines.core.utils import enforce_tests_only_diff, in_git_repo
 from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate, evaluate
-from opencode_pipelines.qa.steps import report
+from opencode_pipelines.qa.steps.report import ReportStep
 from opencode_pipelines.qa.pipeline import QAPipeline
 
 
@@ -132,7 +132,8 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
 def _generate_report(ctx: QACtx, outcome: str) -> None:
     """Generate the human-readable report, silently skipping on errors."""
     try:
-        report._execute(ctx, pipeline_outcome=outcome)
+        step = ReportStep()
+        step._execute(ctx, pipeline_outcome=outcome)
     except Exception as e:
         print(f"  ⚠️  Report generation failed (non-fatal): {e}")
 
@@ -188,9 +189,17 @@ def run_pipeline(
 
     # Store log overrides in context if provided
     if unit_log_override:
-        ctx = replace(ctx, unit_log_override=Path(unit_log_override))
+        new_meta = replace(
+            ctx.metadata,
+            unit_log_override=Path(unit_log_override)
+        )
+        ctx = ctx.replace(metadata=new_meta)
     if kernel_log_override:
-        ctx = replace(ctx, kernel_log_override=Path(kernel_log_override))
+        new_meta = replace(
+            ctx.metadata,
+            kernel_log_override=Path(kernel_log_override)
+        )
+        ctx = ctx.replace(metadata=new_meta)
 
     print("════════════════════════════════════════")
     print(f"  Start at: {ctx.start_at}")
@@ -211,7 +220,8 @@ def run_pipeline(
                 print(f"      Loop counters: [{loop_status}]")
 
     # ── Pre-run checks ────────────────────────────────────────────────────────
-    check_preexisting_diff(ctx.metadata.rel_path or "", ctx.runner)
+    ctx_runner: CommandRunner = ctx.runner  # type: ignore[assignment]
+    check_preexisting_diff(ctx.metadata.rel_path or "", ctx_runner)
 
     # Create and run the QAPipeline
     pipeline = QAPipeline()

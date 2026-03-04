@@ -126,7 +126,7 @@ class MypyErrorTracker:
         errors = self.parse_errors(output)
 
         # Group errors by file
-        errors_by_file = {}
+        errors_by_file: dict[str, list[dict[str, Any]]] = {}
         for error in errors:
             file_path = error["file"]
             if file_path not in errors_by_file:
@@ -146,7 +146,7 @@ class MypyErrorTracker:
 """
 
         # Count by error type
-        error_types = {}
+        error_types: dict[str, int] = {}
         for error in errors:
             etype = error["type"]
             error_types[etype] = error_types.get(etype, 0) + 1
@@ -188,7 +188,7 @@ class MypyErrorTracker:
         }
 
 
-def main():
+def main() -> None:
     """CLI entry point."""
     import argparse
 
@@ -200,7 +200,7 @@ def main():
 
     args = parser.parse_args()
 
-    tracker = MypyErrorTracker()
+    tracker: MypyErrorTracker = MypyErrorTracker()
 
     if args.report:
         report = tracker.generate_report(args.report)
@@ -220,7 +220,7 @@ def main():
         print(f"Total Errors: {len(errors)}\n")
 
         # Count by type
-        error_types = {}
+        error_types: dict[str, int] = {}
         for error in errors:
             etype = error["type"]
             error_types[etype] = error_types.get(etype, 0) + 1

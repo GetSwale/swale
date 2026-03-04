@@ -1,7 +1,7 @@
 from __future__ import annotations
 # QA Pipeline Implementation
 
-from typing import Any, Optional, TYPE_CHECKING, TypeVar
+from typing import Any, Optional, TYPE_CHECKING, TypeVar, cast
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.executor import PipelineExecutor
@@ -28,7 +28,7 @@ from opencode_pipelines.core.orchestrator import PipelineOrchestrator
 from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate, evaluate, report
 
 
-class QAPipeline(BasePipeline):
+class QAPipeline(BasePipeline[QAMetadata]):
     """QA-specific pipeline implementation that extends the base pipeline.
 
     Note: QAPipeline does not use type parameter because it works with QACtx
@@ -38,17 +38,22 @@ class QAPipeline(BasePipeline):
     """
 
     executor: "PipelineExecutor[QAMetadata]"
-    registry: 'PipelineRegistry'  # Type intentionally not parameterized to avoid QASchema vs QAMetadata conflict
+    # registry intentionally not declared - inherited from BasePipeline with correct type
 
     def __init__(
         self,
-        registry: Optional['PipelineRegistry'] = None,
+        registry: Optional['PipelineRegistry[object]'] = None,
         config: Optional['PipelineConfiguration'] = None,
         executor: Optional['PipelineExecutor[QAMetadata]'] = None
     ) -> None:
-        super().__init__(registry)
         from opencode_pipelines.core.executor import PipelineExecutor
         self.executor = executor or PipelineExecutor[QAMetadata]()
+
+        if registry is not None:
+            # Cast to QAMetadata type - intentional due to registry parameter design
+            super().__init__(cast(PipelineRegistry[QAMetadata], registry))
+        else:
+            super().__init__()
 
         if config:
             self.set_config(config)
@@ -56,7 +61,7 @@ class QAPipeline(BasePipeline):
         # Initialize with default QA steps - these are BaseStep[QAMetadata]
         self._initialize_default_steps()
 
-    def _initialize_default_steps(self):
+    def _initialize_default_steps(self) -> None:
         """Initialize default QA steps."""
         # Register default QA steps as class instances
         self.register_step(preflight.PreflightStep())
@@ -70,37 +75,73 @@ class QAPipeline(BasePipeline):
 
     def _tactical_sequence(self, ctx: QACtx) -> StepSequence[QAMetadata]:
         """Create the tactical sequence for implement -> run_tests -> validate."""
-        implement_step = self.registry.get_step("implement")  # type: ignore
-        run_tests_step = self.registry.get_step("run_tests")  # type: ignore
-        evaluate_step = self.registry.get_step("evaluate")  # type: ignore
-        validate_step = self.registry.get_step("validate")  # type: ignore
+        implement_step = self.registry.get_step("implement")
+        if implement_step is None:
+            raise RuntimeError("Implement step not found in registry")
+        
+        run_tests_step = self.registry.get_step("run_tests")
+        if run_tests_step is None:
+            raise RuntimeError("Run tests step not found in registry")
+        
+        evaluate_step = self.registry.get_step("evaluate")
+        if evaluate_step is None:
+            raise RuntimeError("Evaluate step not found in registry")
+        
+        validate_step = self.registry.get_step("validate")
+        if validate_step is None:
+            raise RuntimeError("Validate step not found in registry")
 
         def execute_run_tests(c: QACtx) -> QACtx:
             """Execute run_tests step and capture exit code in metadata."""
-            result = run_tests_step._execute(c)  # type: ignore
-            # Update metadata with test results
+            assert run_tests_step is not None
+            result = run_tests_step._execute(c)
+            # Update metadata with test results (safely handle result type)
+            test_exit_code = None
+            if hasattr(result, 'metadata') and hasattr(result.metadata, 'test_exit_code'):
+                test_exit_code = result.metadata.test_exit_code
             new_metadata = replace(
                 c.metadata,
-                test_exit_code=result.metadata.test_exit_code if hasattr(result, 'metadata') else None
+                test_exit_code=test_exit_code
             )
             return c.replace(metadata=new_metadata)
 
-        return (StepSequence[QAMetadata]()  # type: ignore
-                .add_step("implement", "Implement", lambda c: implement_step._execute(c))  # type: ignore
+        implement_step_local = implement_step
+        evaluate_step_local = evaluate_step
+        validate_step_local = validate_step
+
+        def impl_execute(c: QACtx) -> QACtx:
+            return implement_step_local._execute(c)
+        
+        def eval_execute(c: QACtx) -> QACtx:
+            return evaluate_step_local._execute(c)
+        
+        def val_execute(c: QACtx) -> QACtx:
+            return validate_step_local._execute(c)
+
+        return (StepSequence[QAMetadata]()
+                .add_step("implement", "Implement", impl_execute)
                 .add_step("run_tests", "Run Tests", execute_run_tests)
-                .add_step("evaluate", "Evaluate", lambda c: evaluate_step._execute(c))  # type: ignore
-                .add_step("validate", "Validate", lambda c: validate_step._execute(c)))
+                .add_step("evaluate", "Evaluate", eval_execute)
+                .add_step("validate", "Validate", val_execute))
 
     def _strategic_sequence(self, ctx: QACtx) -> StepSequence[QAMetadata]:
         """Create the strategic sequence for analyze -> plan -> review."""
-        analyze_step = self.registry.get_step("analyze")  # type: ignore
-        plan_step = self.registry.get_step("plan")  # type: ignore
-        review_step = self.registry.get_step("review")  # type: ignore
+        analyze_step = self.registry.get_step("analyze")
+        if analyze_step is None:
+            raise RuntimeError("Analyze step not found in registry")
+        
+        plan_step = self.registry.get_step("plan")
+        if plan_step is None:
+            raise RuntimeError("Plan step not found in registry")
+        
+        review_step = self.registry.get_step("review")
+        if review_step is None:
+            raise RuntimeError("Review step not found in registry")
 
-        return (StepSequence[QAMetadata]()  # type: ignore
-                .add_step("analyze", "Analyze", lambda c: analyze_step._execute(c))  # type: ignore
-                .add_step("plan", "Plan", lambda c: plan_step._execute(c))  # type: ignore
-                .add_step("review", "Review", lambda c: review_step._execute(c)))  # type: ignore
+        return (StepSequence[QAMetadata]()
+                .add_step("analyze", "Analyze", lambda c: analyze_step._execute(c))
+                .add_step("plan", "Plan", lambda c: plan_step._execute(c))
+                .add_step("review", "Review", lambda c: review_step._execute(c)))
 
     def _update_tactical_state(self, ctx: QACtx) -> QACtx:
         """Update tactical loop state and counters.
@@ -202,9 +243,9 @@ class QAPipeline(BasePipeline):
             # Update metadata with latest plan status values
             new_metadata = replace(
                 ctx.metadata,
-                plan_status=state.plan_status,
-                implementation_status=state.implementation_status,
-                validation_status=state.validation_status
+                plan_status=state.plan_status,  # type: ignore[arg-type]
+                implementation_status=state.implementation_status,  # type: ignore[arg-type]
+                validation_status=state.validation_status  # type: ignore[arg-type]
             )
             
             return ctx.replace(metadata=new_metadata)
@@ -224,15 +265,18 @@ class QAPipeline(BasePipeline):
             Configured strategic LoopSequence ready for execution
         """
         # Build tactical sequence (inner loop)
-        tactical_seq = self._tactical_sequence(ctx)  # type: ignore
+        tactical_seq = self._tactical_sequence(ctx)
+
+        def tact_condition(c: QACtx) -> bool:
+            return not plan_is_complete(c.plan)
 
         # Create tactical loop using direct LoopSequence instantiation with override support
         tact_max = ctx.metadata.tactical_max_loops
-        tactical_loop = LoopSequence[QAMetadata](  # type: ignore
+        tactical_loop = LoopSequence[QAMetadata](
             name="Tactical Loop",
             slug="tactical",
             max_loops=tact_max,
-            condition=lambda c: not plan_is_complete(c.plan),  # type: ignore
+            condition=tact_condition,
             steps=tactical_seq,
             description="Iterative implement-test-validate cycle"
         )
@@ -240,17 +284,25 @@ class QAPipeline(BasePipeline):
         # Wrap tactical loop with state update step
         def run_tactical_with_state(loop_ctx: QACtx) -> QACtx:
             loop_ctx = self._update_tactical_state(loop_ctx)
-            return tactical_loop._execute(loop_ctx)  # type: ignore
+            return tactical_loop._execute(loop_ctx)
 
         # Build strategic sequence containing analyze -> plan -> review -> tactical loop
-        analyze_step = self.get_step("analyze")  # type: ignore[union-attr]
-        plan_step = self.get_step("plan")  # type: ignore[union-attr]
-        review_step = self.get_step("review")  # type: ignore[union-attr]
+        analyze_step = self.get_step("analyze")
+        if analyze_step is None:
+            raise RuntimeError("Analyze step not found in registry")
+        
+        plan_step = self.get_step("plan")
+        if plan_step is None:
+            raise RuntimeError("Plan step not found in registry")
+        
+        review_step = self.get_step("review")
+        if review_step is None:
+            raise RuntimeError("Review step not found in registry")
 
         if analyze_step is None or plan_step is None or review_step is None:
             raise RuntimeError("Required steps not found in registry")
 
-        strategic_sequence = (StepSequence[QAMetadata]()  # type: ignore
+        strategic_sequence = (StepSequence[QAMetadata]()
                               .add_step("analyze", "Analyze", lambda c: analyze_step._execute(c))
                               .add_step("plan", "Plan", lambda c: plan_step._execute(c))
                               .add_step("review", "Review", lambda c: review_step._execute(c))
@@ -258,11 +310,15 @@ class QAPipeline(BasePipeline):
 
         # Create strategic outer loop using direct LoopSequence instantiation with override support
         strat_max = ctx.metadata.strategic_max_loops
-        strategic_loop = LoopSequence[QAMetadata](  # type: ignore
+        
+        def plan_complete_check(c: QACtx) -> bool:
+            return not plan_is_complete(c.plan)
+
+        strategic_loop = LoopSequence[QAMetadata](
             name="Strategic Loop",
             slug="strategic",
             max_loops=strat_max,
-            condition=lambda c: not plan_is_complete(c.plan),  # type: ignore
+            condition=plan_complete_check,
             steps=strategic_sequence,
             description="Higher-level planning and review cycle"
         )
@@ -281,10 +337,15 @@ class QAPipeline(BasePipeline):
         if preflight_step is None:
             raise RuntimeError("Preflight step not found in registry")
 
-        preflight_seq = StepSequence[QACtx](start_at=context.start_at)
-        preflight_seq = preflight_seq.add_step("preflight", "Preflight", lambda ctx: preflight_step._execute(ctx))
+        def preflight_execute(ctx: QACtx) -> QACtx:
+            return preflight_step._execute(ctx)
 
-        executor = PipelineExecutor()
+        if context.start_at is not None:
+            preflight_seq = StepSequence[QAMetadata](start_at=context.start_at)
+        else:
+            preflight_seq = StepSequence[QAMetadata]()
+
+        executor = PipelineExecutor[QAMetadata]()
         result = executor.execute(preflight_seq, context)
         if result is None:
              print("  ⚠️  Preflight execution returned None, using original context.")

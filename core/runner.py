@@ -228,7 +228,7 @@ def common_flags(project_root: Path, pipeline_name: Optional[str] = None) -> lis
 
     # Inside DDEV, PROJECT_ROOT is usually /var/www/html (inside).
     # But for docker volume mounts, we need the path as seen by the docker daemon (host path).
-    host_root = Path(HOST_PROJECT_ROOT)
+    host_root = Path(str(HOST_PROJECT_ROOT))
 
     # If no pipeline specified, we can't mount its specific agents
     agent_volume = []

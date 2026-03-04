@@ -120,7 +120,8 @@ class PipelineExecutor(Generic[T]):
              # For now, let's assume all steps should be BaseStep subclasses
              # but provide a fallback if possible.
              if callable(step):
-                  return step(ctx)  # type: ignore
+                  result: PipelineContext[T] = step(ctx)
+                  return result
              raise ValueError(f"Visited object {type(step)} has no 'slug' attribute")
 
         # Check if this specific step should run (step-level gating)
@@ -155,7 +156,7 @@ class PipelineExecutor(Generic[T]):
         """
         # Extract steps list from sequence or use directly if already a list
         if isinstance(sequence, StepSequence):
-            steps = sequence.steps  # type: ignore[arg-type]
+            steps: list[BaseStep[T]] = sequence.steps
         elif isinstance(sequence, list):
             steps = sequence
         else:

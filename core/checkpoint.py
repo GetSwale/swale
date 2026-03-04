@@ -23,7 +23,7 @@ class CheckpointMetadata:
     step_slug: Optional[str] = None
     pipeline_run_id: Optional[str] = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.created_at:
             object.__setattr__(self, 'created_at', datetime.now().isoformat())
 
@@ -257,7 +257,7 @@ Raises:
         data = json.loads(json_data)
         return cls.from_dict(data)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Human-readable representation for debugging."""
         loop_info = ", ".join(f"{k}={v}" for k, v in self.dynamic_fields.items()) if self.dynamic_fields else "no loops"
         return (f"StateCheckpoint(step={self.metadata.step_slug}, total_loops={self.total_loops}, "

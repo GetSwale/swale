@@ -98,7 +98,7 @@ class QAMetadata:
         if 'metadata' in data and isinstance(data['metadata'], dict):
             data = data['metadata']
 
-        field_mappings = {
+        field_mappings: dict[str, Any] = {
             'php_file': lambda v: Path(v) if v else None,
             'rel_path': str,
             'rel_noext': str,
@@ -113,8 +113,8 @@ class QAMetadata:
                 try:
                     converted_value = converter(data[field_name])
                     setattr(self, field_name, converted_value)
-                except Exception as e:
-                    print(f"  ⚠️ Failed to convert {field_name}: {e}")
+                except Exception as _e:
+                    print(f"  ⚠️ Failed to convert {field_name}: {_e}")
 
 # Type alias for clarity when referencing QA-specific context
 QACtx: TypeAlias = PipelineContext[QAMetadata]

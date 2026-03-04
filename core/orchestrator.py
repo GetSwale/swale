@@ -62,8 +62,9 @@ class PipelineOrchestrator:
         )
 
         # Create context with metadata as generic parameter
+        assert self.runner is not None, "Runner must be provided to orchestrator"
         ctx = PipelineContext[QAMetadata](
-            runner=self.runner,  # type: ignore
+            runner=self.runner,
             plan=plan,
             run_dir=run_dir,
             metadata=metadata,

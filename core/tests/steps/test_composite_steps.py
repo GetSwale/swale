@@ -21,7 +21,8 @@ class MockPipelineContext(PipelineContext):
     """Mock PipelineContext for testing with additional test-specific fields."""
 
     # Required PipelineContext fields - exact types from base class
-    runner: Any = None  # type: ignore
+    # Using Any to allow mock flexibility in tests
+    runner: Any = None  # type: ignore[assignment]
     php_file: Path = field(default_factory=lambda: Path("/tmp/test.php"))
     rel_path: str = "test.php"
     rel_noext: str = "test"
