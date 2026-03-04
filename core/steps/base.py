@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Optional
+from typing import Optional, Callable
 
 from opencode_pipelines.core.models import PipelineContext
 
@@ -34,14 +34,14 @@ class BaseStep(ABC):
         self.slug = slug
 
     @abstractmethod
-    def _execute(self, ctx: PipelineContext) -> 'StepResult':
+    def _execute(self, ctx: PipelineContext) -> PipelineContext:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             ctx: The current pipeline context
 
         Returns:
-            StepResult: Wrapper containing the updated context after execution
+            PipelineContext: Updated context after execution
         """
         pass
 

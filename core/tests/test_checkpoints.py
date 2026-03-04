@@ -498,8 +498,7 @@ class TestExecutorCheckpointIntegration:
 
         # Create a simple step that sets test_exit_code and returns context directly
         def set_test_result(context):
-            from dataclasses import replace
-            return replace(context, test_exit_code=0)
+            return context.replace(test_exit_code=0)
 
         step = SimpleStep(
             name="Run Tests",

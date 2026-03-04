@@ -206,7 +206,7 @@ class PipelineExecutor:
             token = generate_step_token(step.slug, f"sequence-{id(steps)}")
             if step_contains_target:
                 gating.unlock_if_match(step.slug, token.unique_id)
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
             result_visit = self._visit(step, ctx)
 
@@ -219,7 +219,7 @@ class PipelineExecutor:
             # Check for unlock after step execution (for simple steps that match target)
             if gating.unlock_if_match(step.slug, token.unique_id):
                 # Gating unlocked - clear start_at from context for backward compatibility
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
         return ctx
 
@@ -260,13 +260,13 @@ class PipelineExecutor:
             # clear start_at and break to skip remaining steps in this sequence
             if has_started and target_slug is not None and step.slug != target_slug and self._contains_slug(step, target_slug):
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
                 break
 
             # If we just started and this was an exact match, clear start_at immediately
             elif has_started and target_slug is not None and step.slug == target_slug and ctx.start_at == target_slug:
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
             # Check if start_at was cleared by nested execution (for non-exact matches)
             elif has_started and target_slug is not None and ctx.start_at is None:
@@ -278,7 +278,7 @@ class PipelineExecutor:
                 # This indicates the slug was matched but state wasn't properly managed
                 # Force clear it to prevent repeated triggering
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
         return ctx
 
@@ -306,7 +306,7 @@ class PipelineExecutor:
             token = generate_step_token(step.slug, f"sequence-{id(sequence)}")
             if step_contains_target:
                 gating.unlock_if_match(step.slug, token.unique_id)
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
             result_visit = self._visit(step, ctx)
 
@@ -319,7 +319,7 @@ class PipelineExecutor:
             # Check for unlock after step execution (for simple steps that match target)
             if gating.unlock_if_match(step.slug, token.unique_id):
                 # Gating unlocked - clear start_at from context for backward compatibility
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
         return ctx
 
@@ -360,13 +360,13 @@ class PipelineExecutor:
             # clear start_at and break to skip remaining steps in this sequence
             if has_started and target_slug is not None and step.slug != target_slug and self._contains_slug(step, target_slug):
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
                 break
 
             # If we just started and this was an exact match, clear start_at immediately
             elif has_started and target_slug is not None and step.slug == target_slug and ctx.start_at == target_slug:
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
             # Check if start_at was cleared by nested execution (for non-exact matches)
             elif has_started and target_slug is not None and ctx.start_at is None:
@@ -378,7 +378,7 @@ class PipelineExecutor:
                 # This indicates the slug was matched but state wasn't properly managed
                 # Force clear it to prevent repeated triggering
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
         return ctx
 
@@ -433,16 +433,14 @@ class PipelineExecutor:
         # Sanitize slug for attribute names (hyphens → underscores)
         safe_slug = self._sanitize_slug(loop.slug)
 
-        # Get max_loops from context using sanitized attribute name, or use loop definition
-        stored_max = getattr(ctx, f"max_{safe_slug}_loops", None)
-        if stored_max is not None:
-            max_loops = stored_max
+        # Use GatingManager for loop limits if available
+        gating = ctx.gating
+        if gating is not None and hasattr(gating, 'get_max_loops'):
+            max_loops = gating.get_max_loops(loop.slug)
         else:
-            max_loops = loop.max_loops if loop.max_loops is not None else 1
-
-        # Set max_loops in context for the first time (idempotent) using sanitized name
-        if not hasattr(ctx, f"max_{safe_slug}_loops"):
-            object.__setattr__(ctx, f"max_{safe_slug}_loops", max_loops)
+            # Fallback to loop definition or context attributes (backward compatibility)
+            safe_slug = self._sanitize_slug(loop.slug)
+            max_loops = getattr(ctx, f"max_{safe_slug}_loops", loop.max_loops if loop.max_loops is not None else 1)
 
         print(f"\n  ────────────────────────────────────")
         print(f"    {loop.name} (max: {max_loops})")
@@ -451,13 +449,14 @@ class PipelineExecutor:
         iteration_attr = f"{safe_slug}_iteration"
 
         # RESET ITERATION COUNTER for fresh entry into this loop
-        # This ensures nested loops restart from 1 when their parent loop executes them again.
-        object.__setattr__(ctx, iteration_attr, 0)
+        # Use dynamic_fields for iteration tracking to avoid polluting context
+        ctx.dynamic_fields[iteration_attr] = 0
+        setattr(ctx, iteration_attr, 0)
 
         # Main loop execution
         while True:
             # 1. Check current iteration vs max_loops
-            current_iteration = getattr(ctx, iteration_attr, 0)
+            current_iteration = ctx.dynamic_fields.get(iteration_attr, 0)
 
             if current_iteration >= max_loops:
                 print(f"\n    Max loops reached ({max_loops}). Exiting '{loop.name}'.")
@@ -469,27 +468,29 @@ class PipelineExecutor:
             print(f"\n    ▶ Iteration {logical_iteration}/{max_loops}")
 
             # Prepare context for iteration
-            ctx_iter = ctx
-            object.__setattr__(ctx_iter, iteration_attr, logical_iteration)
+            ctx.dynamic_fields[iteration_attr] = logical_iteration
+            setattr(ctx, iteration_attr, logical_iteration)
 
             # Increment global counter BEFORE successful iteration
-            # (Matches legacy loop_count behavior)
-            object.__setattr__(ctx_iter, 'total_loops', ctx_iter.total_loops + 1)
+            ctx = ctx.replace(total_loops=ctx.total_loops + 1)
+
+            # Ensure logical_iteration is set on the NEW ctx after replace()
+            ctx.dynamic_fields[iteration_attr] = logical_iteration
+            setattr(ctx, iteration_attr, logical_iteration)
 
             try:
                 # Execute inner steps as a sequence
-                step_result = self._visit_sequence(loop.steps, ctx_iter)
+                step_result = self._visit_sequence(loop.steps, ctx)
 
-                # Apply updates to result_ctx from step execution
+                # Apply updates to ctx from step execution
                 if hasattr(step_result, 'ctx') and not hasattr(step_result, 'total_loops'):
                     ctx = getattr(step_result, 'ctx')
                 else:
                     ctx = step_result
 
-                # CRITICAL FIX: Ensure dynamic iteration attribute is preserved/updated on result_ctx
-                # When inner steps return new context objects via type(ctx)(**{...}),
-                # the iteration_attr set on ctx_iter would be lost. Must re-apply it here.
-                object.__setattr__(ctx, iteration_attr, logical_iteration)
+                # Ensure dynamic iteration attribute is preserved on ctx
+                ctx.dynamic_fields[iteration_attr] = logical_iteration
+                setattr(ctx, iteration_attr, logical_iteration)
 
             except PipelineStop as e:
                 # Handle pipeline stop exceptions (e.g., HumanReviewRequired)

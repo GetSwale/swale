@@ -65,7 +65,7 @@ class CompositeStep(BaseStep):
 
     def __init__(self, name: str = "CompositeStep", slug: str = "composite"):
         super().__init__(name=name, slug=slug)
-        self.steps: list[BaseStep] = field(default_factory=list)  # type: ignore
+        self.steps: list[BaseStep] = []
 
     @abstractmethod
     def add(self, step: BaseStep) -> 'CompositeStep':
@@ -117,7 +117,7 @@ class LoopSequence(CompositeStep):
     condition: Callable[[PipelineContext], bool] | None = None
     description: Optional[str] = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Ensure max_loops has minimum value of 1."""
         if self.max_loops is None or self.max_loops < 1:
             object.__setattr__(self, 'max_loops', 1)
@@ -217,7 +217,7 @@ class LoopSequence(CompositeStep):
                     pass
         return False
 
-    def _execute(self, ctx: PipelineContext) -> StepResult:
+    def _execute(self, ctx: PipelineContext) -> PipelineContext:
         """Internal execution method. Called by executor or standalone runners.
 
         DEPRECATED: This method is kept for backward compatibility but should not be used directly.
@@ -227,13 +227,12 @@ class LoopSequence(CompositeStep):
             ctx: The current pipeline context
 
         Returns:
-            StepResult containing updated context after all iterations complete
+            PipelineContext: Updated context after all iterations complete
         """
         from opencode_pipelines.core.executor import PipelineExecutor
 
         executor = PipelineExecutor()
-        result_ctx = executor.execute(self, ctx)
-        return StepResult(result_ctx)
+        return executor.execute(self, ctx)
 
 
 class StepSequence(CompositeStep):
@@ -399,8 +398,7 @@ class StepSequence(CompositeStep):
 
             # Clear start_at if it matches effective_start_at (exact match reached)
             if effective_start_at is not None and ctx.start_at == effective_start_at:
-                from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
             # Also clear if nested execution already cleared it
             elif effective_start_at is not None and ctx.start_at is None:

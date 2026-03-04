@@ -1,6 +1,12 @@
+from __future__ import annotations
 # QA Pipeline Implementation
 
-from typing import Any, Optional
+from typing import Any, Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.executor import PipelineExecutor
+    from opencode_pipelines.core.pipeline_registry import PipelineRegistry
+    from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
 from dataclasses import replace
 from datetime import datetime
 from opencode_pipelines.core.plan import (
@@ -22,8 +28,15 @@ from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implem
 class QAPipeline(BasePipeline):
     """QA-specific pipeline implementation that extends the base pipeline."""
 
-    def __init__(self, registry: Optional[PipelineRegistry] = None, config: Optional[PipelineConfiguration] = None):
+    def __init__(
+        self,
+        registry: "PipelineRegistry" | None = None,
+        config: "PipelineConfiguration" | None = None,
+        executor: "PipelineExecutor" | None = None
+    ):
         super().__init__(registry)
+        from opencode_pipelines.core.executor import PipelineExecutor
+        self.executor = executor or PipelineExecutor()
 
         if config:
             self.set_config(config)
@@ -52,7 +65,7 @@ class QAPipeline(BasePipeline):
 
         return (StepSequence()
                 .add("implement", "Implement", lambda c: (implement_step._execute(c), c)[1])
-                .add("run_tests", "Run Tests", lambda c: replace(c, test_exit_code=run_tests_step._execute(c)))
+                .add("run_tests", "Run Tests", lambda c: c.replace(test_exit_code=run_tests_step._execute(c)))
                 .add("evaluate", "Evaluate", lambda c: (evaluate_step._execute(c), c)[1])
                 .add("validate", "Validate", lambda c: (validate_step._execute(c), c)[1]))
 
@@ -72,9 +85,10 @@ class QAPipeline(BasePipeline):
         pf = PlanFile(ctx.plan, schema=QASchema())
         state = pf.read_state()
 
-        tact_iter = getattr(ctx, 'tactical_iteration', 1)
-        tact_max = getattr(ctx, 'tactical_max_loops', 3)
+        tact_iter = ctx.metadata.tactical_iteration if hasattr(ctx.metadata, 'tactical_iteration') else 1
+        tact_max = getattr(ctx.metadata, 'tactical_max_loops', 3) if ctx.metadata else 3
 
+        from dataclasses import replace
         state = replace(
             state,
             loop_count=ctx.total_loops,
@@ -89,10 +103,15 @@ class QAPipeline(BasePipeline):
 
     def _update_strategic_state(self, ctx: PipelineContext) -> PipelineContext:
         """Update strategic loop state and counters."""
-        strat_iter = getattr(ctx, 'strategic_iteration', 1)
-        strat_max = getattr(ctx, 'strategic_max_loops', 2)
+        strat_iter = ctx.metadata.strategic_iteration if hasattr(ctx.metadata, 'strategic_iteration') else 1
+        strat_max = getattr(ctx.metadata, 'strategic_max_loops', 2) if ctx.metadata else 2
 
-        new_ctx = replace(ctx, strategic_iteration=strat_iter + 1)
+        if not ctx.metadata:
+             return ctx
+
+        from dataclasses import replace
+        new_metadata = replace(ctx.metadata, strategic_iteration=strat_iter + 1)
+        new_ctx = ctx.replace(metadata=new_metadata)
         if strat_iter >= strat_max:
             raise MaxLoopsExceeded(f"Max strategic loops ({strat_max}) reached")
 
@@ -131,7 +150,7 @@ class QAPipeline(BasePipeline):
         tactical_loop = LoopSequence(
             name="Tactical Loop",
             slug="tactical",
-            max_loops=ctx.tactical_max_loops,  # Use context value (default: 3)
+            max_loops=getattr(ctx, 'tactical_max_loops', getattr(ctx.metadata, 'tactical_max_loops', 3) if ctx.metadata else 3),
             condition=lambda c: not plan_is_complete(c.plan),
             steps=tactical_seq,
             description="Iterative implement-test-validate cycle"
@@ -162,7 +181,7 @@ class QAPipeline(BasePipeline):
         strategic_loop = LoopSequence(
             name="Strategic Loop",
             slug="strategic",
-            max_loops=ctx.strategic_max_loops,  # Use context value (default: 2)
+            max_loops=getattr(ctx, 'strategic_max_loops', getattr(ctx.metadata, 'strategic_max_loops', 2) if ctx.metadata else 2),
             condition=lambda c: not plan_is_complete(c.plan),
             steps=strategic_sequence,
             description="Higher-level planning and review cycle"

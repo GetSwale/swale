@@ -1,7 +1,6 @@
 """Core protocols for pipeline type safety."""
 
-from typing import Protocol, runtime_checkable
-from pathlib import Path
+from typing import Protocol, runtime_checkable, Optional
 
 
 @runtime_checkable
@@ -12,8 +11,8 @@ class CommandRunnerProtocol(Protocol):
     Used for structural typing and mock-friendly testing.
     """
 
-    def run(self, cmd: list[str], **kwargs) -> int: ...
-    def run_captured(self, cmd: list[str], **kwargs) -> tuple[int, str]: ...
+    def run(self, cmd: list[str], **kwargs: any) -> int: ...
+    def run_captured(self, cmd: list[str], **kwargs: any) -> tuple[int, str]: ...
     def run_oc(self, agent: str, prompt: str) -> int: ...
 
 
@@ -25,29 +24,18 @@ class GatingManagerProtocol(Protocol):
     start_at conditions and gating state.
     """
 
-    target: str | int | None
-
     @property
     def is_locked(self) -> bool: ...
+
     @property
     def is_unlocked(self) -> bool: ...
 
     def should_skip_step(self, step_slug: str) -> bool: ...
+
     def unlock_if_match(
-        self, 
-        step_slug: str, 
-        unique_token: str | None = None
+        self,
+        step_slug: str,
+        unique_token: Optional[str] = None
     ) -> bool: ...
 
-
-@runtime_checkable
-class PlanManagerProtocol(Protocol):
-    """Protocol for plan file operations.
-
-    Defines the interface for reading/writing pipeline state
-    from plan files.
-    """
-
-    def read_state(self) -> object: ...
-    def write_state(self, state: object) -> None: ...
-    def append_activity(self, activity: str) -> None: ...
+    def get_max_loops(self, step_slug: str) -> int: ...

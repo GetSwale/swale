@@ -136,7 +136,7 @@ class TestGatingManagerIntegration:
         assert ctx.gating.is_unlocked is True
 
         # Replace context (simulating step execution)
-        new_ctx = replace(ctx, total_loops=ctx.total_loops + 1)
+        new_ctx = ctx.replace(total_loops=ctx.total_loops + 1)
 
         # Gating should persist through replacement
         assert new_ctx.gating.is_unlocked is True

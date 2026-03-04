@@ -23,6 +23,11 @@ class ExecutionContext:
     strategic_loop: int = 0
     total_loops: int = 0
     gating: Any = None
+    dynamic_fields: dict[str, Any] = field(default_factory=dict)
+
+    def replace(self, **kwargs):
+        from dataclasses import replace
+        return replace(self, **kwargs)
 
 
 class TestFullHierarchyExecution:
@@ -93,8 +98,7 @@ class TestFullHierarchyExecution:
 
         # Helper to create new ExecutionContext with updated total_loops
         def increment_loops(ctx):
-            from dataclasses import replace
-            return replace(ctx, total_loops=ctx.total_loops + 1)
+            return ctx.replace(total_loops=ctx.total_loops + 1)
 
         inner = StepSequence().add_step("increment", "inc", increment_loops)
 

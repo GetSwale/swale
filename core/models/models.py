@@ -7,13 +7,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional, Generic, TypeVar
+
+T = TypeVar("T")
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.interfaces import (
         CommandRunnerProtocol,
         GatingManagerProtocol,
     )
+    from opencode_pipelines.core.types import PlanStatus, ImplementationStatus, ValidationStatus
 
 
 class Status(str, Enum):
@@ -60,78 +63,32 @@ class PipelineState:
     activity: str = ''
 
 
-@dataclass(frozen=False)
-class PipelineContext:
-    """Mutable execution context for pipeline step coordination.
-
-    This dataclass maintains the runtime state of a pipeline execution,
-    including file paths, configuration options, computed values, and
-    dynamic field storage for iteration-specific tracking.
-
-    The context is initialized with required parameters and rehydrated
-    from checkpoints when resuming interrupted executions.
-
-    Attributes:
-        runner: CommandRunner instance for shell command execution
-        php_file: Path to the target PHP file being processed
-        rel_path: Relative path of the PHP file from project root
-        rel_noext: Relative path without file extension
-        plan: Path to the associated plan markdown file
-        run_dir: Directory for runtime artifacts and checkpoints
-        start_at: Optional starting point (slug, index, or None for fresh start)
-        force: Force execution flag bypassing certain checks
-
-        Computed state fields (persisted in checkpoints):
-        total_loops: Total loop iterations configured
-        test_exit_code: Exit code from last test execution
-        plan_status: String representation of plan review status
-        implementation_status: String representation of impl progress
-        validation_status: String representation of validation progress
-
-        Configuration fields (not persisted in checkpoints):
-        data_root: Optional custom data root directory
-        analysis_file: Optional path to analysis output file
-        ignored_paths: List of paths to exclude from processing
-
-        Debug/testing overrides:
-        unit_log_override: Path override for PHPUnit log file
-        kernel_log_override: Path override for PHPUnit Kernel log
-
-        Gating manager: Controls step execution based on start_at
-    """
+class PipelineContext(Generic[T]):
     runner: "CommandRunnerProtocol"
     php_file: Path
     rel_path: str
     rel_noext: str
     plan: Path
     run_dir: Path
-    start_at: Optional[str | int] = None
-    force: bool = False
+    start_at: Optional[str | int]
+    force: bool
+    gating: "GatingManagerProtocol | None"
+    total_loops: int
+    test_exit_code: Optional[int]
+    dynamic_fields: dict[str, Any]
+    data_root: Optional[Path]
+    analysis_file: Optional[Path]
+    ignored_paths: list[str]
+    unit_log_override: Optional[Path]
+    kernel_log_override: Optional[Path]
+    metadata: T
 
-    # Computed state (persisted in checkpoints)
-    total_loops: int = 0
-    test_exit_code: Optional[int] = None
-
-    # Status tracking fields (for checkpoint persistence)
-    plan_status: str = "DRAFT"
-    implementation_status: str = "NOT_STARTED"
-    validation_status: str = "NOT_STARTED"
-
-    # Dynamic field storage for arbitrary loop slugs and iteration counters
-    dynamic_fields: dict = field(default_factory=dict)
-
-    # Configuration (CLI-configurable, not persisted in checkpoints)
-    data_root: Optional[Path] = None
-
-    analysis_file: Optional[Path] = None
-    ignored_paths: list[str] = field(default_factory=list)
-
-    # Optional log file overrides for testing/debugging
-    unit_log_override: Optional[Path] = None
-    kernel_log_override: Optional[Path] = None
-
-    # Gating manager (replaces manual start_at clearing)
-    gating: "GatingManagerProtocol | None" = None  # GatingManager instance
+    __slots__ = (
+        'runner', 'php_file', 'rel_path', 'rel_noext', 'plan', 'run_dir',
+        'start_at', 'force', 'gating', 'total_loops', 'test_exit_code',
+        'dynamic_fields', 'data_root', 'analysis_file', 'ignored_paths',
+        'unit_log_override', 'kernel_log_override', 'metadata', '__dict__'
+    )
 
     def __init__(
         self,
@@ -141,11 +98,29 @@ class PipelineContext:
         rel_noext: str,
         plan: Path,
         run_dir: Path,
+        metadata: T = None,  # type: ignore
         start_at: Optional[str | int] = None,
         force: bool = False,
         gating: "GatingManagerProtocol | None" = None,
         **kwargs: Any
     ):
+        """Initialize pipeline execution context with explicit dependencies.
+
+        Args:
+            runner: CommandRunnerProtocol instance for executing commands
+            php_file: Path to the PHP file being processed
+            rel_path: Relative path string (e.g., 'src/Foo.php')
+            rel_noext: Relative path without extension (e.g., 'src/Foo')
+            plan: Path to the markdown plan file
+            run_dir: Directory for runtime artifacts and logs
+            start_at: Optional start point - either step slug or index
+            force: If True, ignore gating and execute all steps
+            gating: GatingManagerProtocol instance (required if start_at set)
+            **kwargs: Additional context attributes passed to steps
+
+        Raises:
+            ValueError: If start_at is specified but gating manager not provided
+        """
         self.runner = runner
         self.php_file = php_file
         self.rel_path = rel_path
@@ -155,13 +130,11 @@ class PipelineContext:
         self.start_at = start_at
         self.force = force
         self.gating = gating
+        self.metadata = metadata
 
         # Computed state (persisted in checkpoints)
         self.total_loops = kwargs.get('total_loops', 0)
         self.test_exit_code = kwargs.get('test_exit_code')
-        self.plan_status = kwargs.get('plan_status', "DRAFT")
-        self.implementation_status = kwargs.get('implementation_status', "NOT_STARTED")
-        self.validation_status = kwargs.get('validation_status', "NOT_STARTED")
         self.dynamic_fields = kwargs.get('dynamic_fields', {})
 
         # Configuration (CLI-configurable, not persisted in checkpoints)
@@ -171,10 +144,14 @@ class PipelineContext:
         self.unit_log_override = kwargs.get('unit_log_override')
         self.kernel_log_override = kwargs.get('kernel_log_override')
 
-        # Store all other kwargs as attributes
+        # Store all other kwargs as attributes (for backward compatibility)
         for key, value in kwargs.items():
             if not hasattr(self, key):
-                setattr(self, key, value)
+                try:
+                    setattr(self, key, value)
+                except AttributeError:
+                    # In case of slots restriction, use dynamic_fields as fallback
+                    self.dynamic_fields[key] = value
 
         # Rehydrate state from checkpoint if run_dir exists and start_at is set
         if self.run_dir and self.start_at is not None:
@@ -202,26 +179,67 @@ class PipelineContext:
 
         # Restore core fields (convert strings back to Path where needed)
         if 'php_file' in ctx_dict:
-            object.__setattr__(self, 'php_file', Path(ctx_dict['php_file']))
+            self.php_file = Path(ctx_dict['php_file'])
 
         if 'plan' in ctx_dict:
-            object.__setattr__(self, 'plan', Path(ctx_dict['plan']))
+            self.plan = Path(ctx_dict['plan'])
 
         # Restore computed state values
-        object.__setattr__(self, 'total_loops', ctx_dict.get('total_loops', 0))
+        self.total_loops = ctx_dict.get('total_loops', 0)
+        self.dynamic_fields = ctx_dict.get('dynamic_fields', {})
 
-        # Restore loop counters by setting them as attributes on this object
-        dynamic_fields = ctx_dict.get('dynamic_fields', {})
-        for attr_name, value in dynamic_fields.items():
-            object.__setattr__(self, attr_name, value)
+        # Merge dynamic fields into context attributes
+        for key, value in self.dynamic_fields.items():
+            try:
+                setattr(self, key, value)
+            except (AttributeError, TypeError):
+                # Fallback to dynamic_fields if attribute cannot be set
+                pass
 
         # Restore status tracking fields
         if 'test_exit_code' in ctx_dict and ctx_dict['test_exit_code'] is not None:
-            object.__setattr__(self, 'test_exit_code', int(ctx_dict['test_exit_code']))
+            self.test_exit_code = int(ctx_dict['test_exit_code'])
 
-        for field_name in ['plan_status', 'implementation_status', 'validation_status']:
-            if field_name in ctx_dict and isinstance(ctx_dict[field_name], str):
-                object.__setattr__(self, field_name, ctx_dict[field_name])
+    def to_dict(self) -> dict[str, Any]:
+        """Convert context to dictionary for persistence."""
+        return {
+            "php_file": str(self.php_file),
+            "rel_path": self.rel_path,
+            "rel_noext": self.rel_noext,
+            "plan": str(self.plan),
+            "run_dir": str(self.run_dir),
+            "start_at": self.start_at,
+            "force": self.force,
+            "total_loops": self.total_loops,
+            "test_exit_code": self.test_exit_code,
+            "dynamic_fields": self.dynamic_fields,
+            "data_root": str(self.data_root) if self.data_root else None,
+            "analysis_file": str(self.analysis_file) if self.analysis_file else None,
+            "ignored_paths": self.ignored_paths,
+            "metadata": self.metadata.to_dict() if hasattr(self.metadata, 'to_dict') else self.metadata
+        }
+
+    def replace(self, **kwargs: Any) -> PipelineContext[T]:
+        """Return a new instance with the specified fields updated.
+
+        This mimics dataclasses.replace() for our non-dataclass slotted object.
+        """
+        # Get current fields from slots
+        all_fields = {}
+        for key in self.__slots__:
+            if key != '__dict__' and hasattr(self, key):
+                all_fields[key] = getattr(self, key)
+
+        # Overlay updates from kwargs
+        all_fields.update(kwargs)
+
+        # Also include any other attributes from __dict__ not in slots
+        if hasattr(self, '__dict__'):
+            for key, value in self.__dict__.items():
+                if key not in all_fields:
+                    all_fields[key] = value
+
+        return PipelineContext(**all_fields)
 
     def _rehydrate_from_checkpoint_file(self) -> Optional[Dict[str, Any]]:
         """Load checkpoint file and return deserialized data.
@@ -275,6 +293,15 @@ class PipelineContext:
             traceback.print_exc()
             return None
 
+    def update_statuses(self) -> None:
+        """Update all status fields from plan file.
+
+        Note: In the new generic architecture, this should be moved to a domain-specific
+        orchestrator or a QAPipelineContext subclass.
+        """
+        pass
+
+
     @staticmethod
     def with_gating(
         runner: "CommandRunnerProtocol",
@@ -283,10 +310,11 @@ class PipelineContext:
         rel_noext: str,
         plan: Path,
         run_dir: Path,
+        metadata: T = None,  # type: ignore
         start_at: Optional[str | int] = None,
         force: bool = False,
         **kwargs: Any
-    ) -> "PipelineContext":
+    ) -> "PipelineContext[T]":
         """Factory method that creates PipelineContext with auto-generated gating.
 
         Use this method when you want the convenience of automatic gating creation.
@@ -299,6 +327,7 @@ class PipelineContext:
             rel_noext: Relative path without extension
             plan: Path to plan file
             run_dir: Directory for runtime artifacts
+            metadata: Domain-specific metadata
             start_at: Optional start point (slug or index)
             force: Force execution flag
             **kwargs: Additional context attributes
@@ -317,6 +346,7 @@ class PipelineContext:
             rel_noext=rel_noext,
             plan=plan,
             run_dir=run_dir,
+            metadata=metadata,
             start_at=start_at,
             force=force,
             gating=gating,

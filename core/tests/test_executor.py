@@ -365,8 +365,12 @@ def test_executor_start_at_clearing_across_loop_iterations():
     def create_tactical_sequence(ctx):
         seq = StepSequence()
         # Use object.__setattr__ to add dynamic attributes since dataclasses don't support them in replace()
-        ctx_with_attr = replace(ctx, total_loops=ctx.total_loops + 1)
-        object.__setattr__(ctx_with_attr, 'test_loop_iteration', getattr(ctx, 'test_loop_iteration', 0) + 1)
+        ctx_with_attr = ctx.replace(total_loops=ctx.total_loops + 1)
+        # Handle the fact that our manual replace() might already handle dynamic fields if they are in slots
+        if not hasattr(ctx_with_attr, 'test_loop_iteration'):
+            object.__setattr__(ctx_with_attr, 'test_loop_iteration', getattr(ctx, 'test_loop_iteration', 0) + 1)
+        else:
+             setattr(ctx_with_attr, 'test_loop_iteration', getattr(ctx, 'test_loop_iteration', 0) + 1)
         seq.add_step("implement", "implement",
                      lambda c: (execution_rounds.append(("implement", getattr(c, 'test_loop_iteration', 0))), c)[1])
         seq.add_step("run_tests", "run_tests",

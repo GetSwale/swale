@@ -39,8 +39,28 @@ from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner, translate_args
 from opencode_pipelines.core.cli import parse_pipeline_args
 from opencode_pipelines.core.models import PipelineContext, PipelineState, Status, ReviewStatus
+from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan, plan_is_complete
-from opencode_pipelines.core.gating import create_gating_manager_from_context
+from opencode_pipelines.core.gating import GatingManager, create_gating_manager_from_context
+
+
+class QAGatingManager(GatingManager):
+    """QA-specific gating manager that reads loop limits from metadata."""
+
+    def __init__(self, target: Optional[str | int] = None, metadata: Optional[QAMetadata] = None):
+        super().__init__(target=target)
+        self.metadata = metadata
+
+    def get_max_loops(self, step_slug: str) -> int:
+        if not self.metadata:
+            return 1
+
+        if step_slug == "strategic":
+            return self.metadata.strategic_max_loops
+        if step_slug == "tactical":
+            return self.metadata.tactical_max_loops
+
+        return 1
 from opencode_pipelines.core.steps import StepSequence
 from opencode_pipelines.core.exceptions import PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed
 from opencode_pipelines.core.utils import enforce_tests_only_diff, in_git_repo
@@ -143,7 +163,12 @@ def run_pipeline(
     plan.parent.mkdir(parents=True, exist_ok=True)
     run_dir.mkdir(parents=True, exist_ok=True)
 
-    gating = create_gating_manager_from_context(start_at) if start_at else None
+    metadata = QAMetadata(
+        strategic_max_loops=strategic_max_loops,
+        tactical_max_loops=tactical_max_loops,
+    )
+
+    gating = QAGatingManager(target=start_at, metadata=metadata) if start_at else None
 
     ctx = PipelineContext(
         runner=runner,
@@ -151,11 +176,10 @@ def run_pipeline(
         rel_path=rel_path,
         rel_noext=rel_noext,
         plan=plan,
+        metadata=metadata,
         analysis_file=analysis_file,
         run_dir=run_dir,
         gating=gating,
-        strategic_max_loops=strategic_max_loops,
-        tactical_max_loops=tactical_max_loops,
         start_at=start_at,
         force=force,
         data_root=data_root,

@@ -17,6 +17,9 @@ class MockContext:
     strategic_loop: int = 0
     total_loops: int = 0
 
+    def replace(self, **kwargs):
+        return replace(self, **kwargs)
+
 def test_step_sequence_start_at():
     """Test that StepSequence respects start_at."""
     executed = []
@@ -106,7 +109,7 @@ def test_full_qa_sim():
         return seq
 
     def tactical_iteration(ctx):
-        ctx = replace(ctx, total_loops=ctx.total_loops + 1, tactical_loop=ctx.tactical_loop + 1)
+        ctx = ctx.replace(total_loops=ctx.total_loops + 1, tactical_loop=ctx.tactical_loop + 1)
         ctx = get_tactical_sequence(ctx)._execute(ctx)
         return ctx
 

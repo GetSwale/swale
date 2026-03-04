@@ -212,7 +212,7 @@ class TestLoopSequenceBasic:
         assert loop.should_run(ctx) is True
 
         # Test 2: Set iteration to max (3) - should not run since 3 >= 3
-        ctx_base = replace(ctx)
+        ctx_base = ctx.replace()
         ctx_with_iter = ctx_base
         object.__setattr__(ctx_with_iter, 'test_loop_iteration', 3)
         assert loop.should_run(ctx_with_iter) is False
@@ -243,13 +243,13 @@ class TestLoopSequenceBasic:
         )
 
         # Should allow execution when iteration (2) < max_loops (3)
-        ctx_base = replace(ctx)
+        ctx_base = ctx.replace()
         ctx_with_2_iters = ctx_base
         object.__setattr__(ctx_with_2_iters, 'test_loop_iteration', 2)
         assert loop.should_run(ctx_with_2_iters) is True
 
         # Should NOT allow when iteration (3) >= max_loops (3)
-        ctx_at_max = replace(ctx)
+        ctx_at_max = ctx.replace()
         object.__setattr__(ctx_at_max, 'test_loop_iteration', 3)
         assert loop.should_run(ctx_at_max) is False
 
@@ -388,7 +388,7 @@ class TestLoopSequenceIntegration:
             current_iter = getattr(ctx, 'start_at_test_loop_iteration', 0)
             iterations.append(current_iter)
 
-            new_ctx_base = replace(ctx)
+            new_ctx_base = ctx.replace()
             new_ctx = new_ctx_base
             object.__setattr__(new_ctx, 'start_at_test_loop_iteration', current_iter + 1)
             return new_ctx
