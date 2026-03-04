@@ -146,17 +146,34 @@ class PipelineContext(Generic[T]):
             checkpoint_data: Dictionary containing saved state from previous execution
 
         Side Effects:
-            Updates self.total_loops, self.dynamic_fields, and calls metadata.rehydrate_from_dict() if available
+            Updates self.total_loops, self.dynamic_fields, and calls 
+            metadata.rehydrate_from_dict() if available
+            
+        Design Principle:
+            Core should not know about domain-specific fields like php_file, rel_path, etc.
+            All such logic is delegated to the metadata object's rehydration hook.
+
+        Example:
+            >>> ctx = PipelineContext(runner=None, plan=Path("plan.md"), run_dir=Path("./run"))
+            >>> checkpoint_data = {"context": {"total_loops": 5}}
+            >>> ctx._rehydrate_from_checkpoint(checkpoint_data)
+            >>> assert ctx.total_loops == 5
         """
+        # Extract context data (handle both nested and flat structures)
         ctx_dict = checkpoint_data.get("context", checkpoint_data)
 
         # Restore core computed state values (agnostic fields only)
         self.total_loops = ctx_dict.get('total_loops', 0)
         self.dynamic_fields = ctx_dict.get('dynamic_fields', {})
 
-        # Delegate domain-specific rehydration to metadata if it supports it
-        if hasattr(self.metadata, 'rehydrate_from_dict') and callable(getattr(self.metadata, 'rehydrate_from_dict')):
-            self.metadata.rehydrate_from_dict(ctx_dict)
+        # Delegate domain-specific rehydration to metadata if it supports the hook
+        # This enables domain-agnostic core while allowing flexible domain implementations
+        if self.metadata is not None and hasattr(self.metadata, 'rehydrate_from_dict'):
+            try:
+                self.metadata.rehydrate_from_dict(ctx_dict)
+            except Exception as e:
+                # Log but don't fail - rehydration should be best-effort
+                print(f"  ⚠️ Metadata rehydration failed: {e}")
 
     def to_dict(self) -> dict[str, Any]:
         """Convert context to dictionary for persistence.
@@ -258,10 +275,23 @@ class PipelineContext(Generic[T]):
     def update_statuses(self) -> None:
         """Update all status fields from plan file.
 
-        Note: In the new generic architecture, this should be moved to a domain-specific
-        orchestrator or a QAPipelineContext subclass.
+        DEPRECATED: This method has been moved to QA domain layer for domain-specific logic.
+        
+        The core layer should not parse markdown plan files or understand QA-specific
+        status transitions (DRAFT, REVIEW_COMPLETE, NOT_STARTED, etc.).
+        
+        To update statuses in the QA pipeline, call:
+            from opencode_pipelines.qa.pipeline import QAPipeline
+            pipeline = QAPipeline()
+            pipeline._update_plan_statuses(ctx)
+        
+        Raises:
+            NotImplementedError: Always raised to prevent misuse of this method.
         """
-        pass
+        raise NotImplementedError(
+            "Status tracking has been moved to the QA domain layer. "
+            "Use QAPipeline._update_plan_statuses() instead."
+        )
 
 
     @staticmethod

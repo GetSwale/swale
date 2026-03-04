@@ -69,5 +69,51 @@ class QAMetadata:
             kernel_log_override=Path(data["kernel_log_override"]) if data.get("kernel_log_override") else None,
         )
 
+    def rehydrate_from_dict(self, data: dict[str, Any]) -> None:
+        """Restore domain-specific fields from checkpoint data.
+
+        This method is called by PipelineContext._rehydrate_from_checkpoint()
+        to restore domain-specific state after loading a checkpoint.
+
+        Supports both new nested format and legacy flat format for backward compatibility.
+
+        Args:
+            data: Dictionary containing checkpoint context data with 
+                  php_file, rel_path, analysis_file, etc.
+
+        Side Effects:
+            Updates self.php_file, self.rel_path, self.analysis_file, 
+            self.unit_log_override, self.kernel_log_override in-place
+
+        Example with old format (flat):
+            >>> data = {"php_file": "/path.php", "rel_path": "src/File.php"}
+
+        Example with new format (nested in metadata section):
+            >>> data = {"metadata": {"php_file": "/path.php"}}
+
+        Raises:
+            Exception: Conversion errors are logged but do not fail rehydration
+        """
+        if 'metadata' in data and isinstance(data['metadata'], dict):
+            data = data['metadata']
+
+        field_mappings = {
+            'php_file': lambda v: Path(v) if v else None,
+            'rel_path': str,
+            'rel_noext': str,
+            'test_exit_code': lambda v: int(v) if v else None,
+            'analysis_file': lambda v: Path(v) if v else None,
+            'unit_log_override': lambda v: Path(v) if v else None,
+            'kernel_log_override': lambda v: Path(v) if v else None,
+        }
+
+        for field_name, converter in field_mappings.items():
+            if field_name in data and data[field_name] is not None:
+                try:
+                    converted_value = converter(data[field_name])
+                    object.__setattr__(self, field_name, converted_value)
+                except Exception as e:
+                    print(f"  ⚠️ Failed to convert {field_name}: {e}")
+
 # Type alias for clarity when referencing QA-specific context
 QACtx = "PipelineContext[QAMetadata]"

@@ -165,6 +165,46 @@ class QAPipeline(BasePipeline[QASchema]):
 
         return new_ctx
 
+    def _update_plan_statuses(self, ctx: QACtx) -> QACtx:
+        """Update QA-specific statuses from the plan file.
+        
+        This method parses the markdown plan to extract current status values
+        and updates the metadata accordingly. It is domain-specific logic that
+        should never be called from core.
+        
+        Args:
+            ctx: QA context with plan path available
+        
+        Returns:
+            Updated context with refreshed metadata statuses
+        
+        Example:
+            >>> pipeline = QAPipeline()
+            >>> new_ctx = pipeline._update_plan_statuses(ctx)
+            >>> assert new_ctx.metadata.plan_status == PlanStatus("REVIEW_COMPLETE")
+        """
+        from opencode_pipelines.core.plan import PlanFile
+        from dataclasses import replace
+        
+        try:
+            pf = PlanFile(ctx.plan, schema=QASchema())
+            state = pf.read_state()
+            
+            # Update metadata with latest plan status values
+            new_metadata = replace(
+                ctx.metadata,
+                plan_status=state.plan_status,
+                implementation_status=state.implementation_status,
+                validation_status=state.validation_status
+            )
+            
+            return ctx.replace(metadata=new_metadata)
+        
+        except Exception as e:
+            # Graceful degradation - if we can't read the plan, keep existing statuses
+            print(f"  ⚠️ Status update failed (non-fatal): {e}")
+            return ctx
+
     def _build_pipeline_blueprint(self, ctx: QACtx) -> LoopSequence[QACtx]:
         """Build the complete QA pipeline blueprint using LoopSequence.
 
