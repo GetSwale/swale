@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, Any, TYPE_CHECKING
+from typing import Optional, Any, TYPE_CHECKING, TypeAlias
+
 from opencode_pipelines.core.types import PlanStatus, ImplementationStatus, ValidationStatus
 
 if TYPE_CHECKING:
@@ -116,4 +119,4 @@ class QAMetadata:
                     print(f"  ⚠️ Failed to convert {field_name}: {e}")
 
 # Type alias for clarity when referencing QA-specific context
-QACtx = "PipelineContext[QAMetadata]"
+QACtx: TypeAlias = PipelineContext[QAMetadata]

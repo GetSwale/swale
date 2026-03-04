@@ -7,33 +7,40 @@ Reads a PHP class and produces a ClassName.analysis.md findings document
 for consumption by the QA Planner.
 """
 
-from dataclasses import dataclass
+from __future__ import annotations
+
+import argparse
+import sys
 from pathlib import Path
 
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args, PROJECT_ROOT
 from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.exceptions import PipelineStop
-from opencode_pipelines.core.step_base import BasePipelineStep
-from opencode_pipelines.core.gating import create_gating_manager_from_context
+from opencode_pipelines.core.steps.base import BaseStep
 
 
 def run(ctx: QACtx) -> QACtx:
-    """Execute analysis step."""
+    """Execute analysis step.
+
+    Args:
+        ctx: The current pipeline context
+
+    Returns:
+        Updated context after execution
+    """
     step = AnalyzeStep()
     return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
-    import argparse
-    import sys
     from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.gating import create_gating_manager_from_context
+
     parser = argparse.ArgumentParser()
     parser.add_argument("php_file")
     args = parser.parse_args()
 
     if runner is None:
-        from opencode_pipelines.core.runner import PROJECT_ROOT
-        # Resolve OC_RUN
         OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
 
@@ -63,7 +70,7 @@ def main(runner: CommandRunner | None = None) -> None:
 
     ctx = PipelineContext[QAMetadata](
         runner=runner,
-        plan=Path(""),  # Not used in analysis
+        plan=Path(""),
         run_dir=DATA_ROOT / "runs" / rel_noext,
         metadata=metadata,
         gating=gating,
@@ -76,23 +83,37 @@ def main(runner: CommandRunner | None = None) -> None:
     step._execute(ctx)
 
 
-class AnalyzeStep(BasePipelineStep):
+class AnalyzeStep(BaseStep[QAMetadata]):
     """Analysis step that analyzes PHP classes."""
 
-    def __init__(self):
-        super().__init__(slug="analyze", name="Analysis")
+    def __init__(self) -> None:
+        super().__init__(name="Analysis", slug="analyze")
 
-    def run(self, context: QACtx) -> QACtx:
+    def run(self, ctx: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
-            context: The current pipeline context
-        """
-        return self._execute(context)
+            ctx: The current pipeline context
 
-    def should_run(self, context: QACtx) -> bool:
+        Returns:
+            Updated context after execution
+        """
+        return self._execute(ctx)
+
+    def should_run(self, ctx: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
+
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step or any child steps contain the given slug.
+
+        Args:
+            slug: The slug to search for
+
+        Returns:
+            True if the slug is found in this step or any children
+        """
+        return self.slug == slug
 
     def _execute(self, ctx: QACtx) -> QACtx:
         print("──────────────────────────────────────")

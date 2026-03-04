@@ -59,7 +59,7 @@ class MypyErrorTracker:
 
         return result.returncode, result.stdout + result.stderr
 
-    def parse_errors(self, output: str) -> list[dict]:
+    def parse_errors(self, output: str) -> list[dict[str, Any]]:
         """Parse MyPy output into structured error objects."""
         errors = []
 
@@ -168,7 +168,7 @@ class MypyErrorTracker:
 
         return report
 
-    def compare_reports(self, baseline_file: str, current_file: Optional[str] = None) -> dict:
+    def compare_reports(self, baseline_file: str, current_file: Optional[str] = None) -> "dict[str, Any]":
         """Compare two error reports and calculate reduction."""
         # This would parse existing markdown files for comparison
         # For now, return structure for future implementation

@@ -16,41 +16,57 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
 from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.exceptions import PreflightFailed
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.steps.base import BaseStep
+
+if TYPE_CHECKING:
+    from typing import Any
 
 
-class PreflightStep(BasePipelineStep):
+class PreflightStep(BaseStep[QAMetadata]):
     """Preflight step that verifies prerequisites for the QA pipeline."""
 
-    def __init__(self):
-        super().__init__(slug="preflight", name="Preflight")
+    def __init__(self) -> None:
+        super().__init__(name="Preflight", slug="preflight")
 
-    def run(self, context: QACtx) -> None:
+    def run(self, ctx: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
-            context: The current pipeline context
+            ctx: The current pipeline context
         """
-        return self._execute(context)
+        return self._execute(ctx)
 
-    def should_run(self, context: QACtx) -> bool:
+    def should_run(self, ctx: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         # Preflight should always run
         return True
 
-    def _execute(self, context: QACtx) -> QACtx:
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step or any child steps contain the given slug.
+
+        Args:
+            slug: The slug to search for
+
+        Returns:
+            True if the slug is found in this step or any children
+        """
+        return self.slug == slug
+
+    def _execute(self, ctx: QACtx) -> QACtx:
         """Execute the preflight checks.
 
         Returns:
             Updated context (possibly modified by child steps)
         """
         # Check if PHP file exists
-        if not context.metadata.php_file or not context.metadata.php_file.exists():
+        if not ctx.metadata.php_file or not ctx.metadata.php_file.exists():
             raise FileNotFoundError(
-                f"PHP file not found: {context.metadata.php_file}"
+                f"PHP file not found: {ctx.metadata.php_file}"
             )
         # docker
         if not shutil.which("docker"):
@@ -68,7 +84,7 @@ class PreflightStep(BasePipelineStep):
             print(f"✅  Detected execution inside DDEV container.")
             status = "running"
         else:
-            exit_code, stdout = context.runner.run_captured(
+            exit_code, stdout = ctx.runner.run_captured(
                 ["ddev", "status", "--json-output"]
             )
             try:
@@ -81,17 +97,24 @@ class PreflightStep(BasePipelineStep):
 
         # phpunit presence inside container
         # Use runner to execute ddev exec
-        ec, stdout = context.runner.run_ddev(["exec", "test", "-x", "vendor/bin/phpunit"])
+        ec, stdout = ctx.runner.run_ddev(["exec", "test", "-x", "vendor/bin/phpunit"])
         if ec != 0:
             raise PreflightFailed("vendor/bin/phpunit not found or not executable inside ddev container")
 
-        return context
+        return ctx
 
 
-def run(context: QACtx) -> None:
-    """Execute preflight checks (standalone helper)."""
+def run(ctx: QACtx) -> QACtx:
+    """Execute preflight checks (standalone helper).
+
+    Args:
+        ctx: The current pipeline context
+
+    Returns:
+        Updated context after execution
+    """
     step = PreflightStep()
-    step._execute(context)
+    return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:

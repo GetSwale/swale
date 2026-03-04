@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 #!/usr/bin/env python3
 from __future__ import annotations
 
@@ -9,7 +11,7 @@ from pathlib import Path
 from typing import Optional, List, Any
 
 from opencode_pipelines.qa.models import QAMetadata, QACtx
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.core.gating import create_gating_manager_from_context
 
 __all__ = [
@@ -38,7 +40,7 @@ class ResultRecord:
     status: str
 
 
-def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int, int, List[ResultRecord]]:
+def parse_json_result(json_data: dict[str, Any], category: str = "Unit") -> tuple[int, int, int, List[ResultRecord]]:
     """Parse PHPUnit JSON result data into our ResultRecord format.
 
     Supports the dywm JsonResultPrinterExtension format (counts + separate status arrays)
@@ -186,7 +188,7 @@ def extract_filename_from_test_name(test_name: str) -> Optional[str]:
     return None
 
 
-def serialize_results(results: List[ResultRecord], exit_code: int) -> dict:
+def serialize_results(results: List[ResultRecord], exit_code: int) -> "dict[str, Any]":
     """Convert results to JSON-serializable dictionary."""
     class_name = "Unknown"
     if results:
@@ -214,11 +216,11 @@ def serialize_results(results: List[ResultRecord], exit_code: int) -> dict:
     return json_output
 
 
-class EvaluateStep(BasePipelineStep):
+class EvaluateStep(BaseStep[QAMetadata]):
     """Step to evaluate the current state and identify improvements."""
 
-    def __init__(self):
-        super().__init__(slug="evaluate", name="Evaluate")
+    def __init__(self) -> None:
+        super().__init__(name="Evaluate", slug="evaluate")
 
     def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
@@ -245,9 +247,9 @@ class EvaluateStep(BasePipelineStep):
         print("     Evaluating Test Output")
         print("────────────────────────────────────────")
 
-        run_dir = context.run_dir
-        runner = context.runner
-        php_file = Path(context.metadata.php_file)
+        run_dir = ctx.run_dir
+        runner = ctx.runner
+        php_file = Path(ctx.metadata.php_file)
         project_root = runner.project_root
 
         module_root = _module_root_from_php(php_file, project_root)
@@ -258,7 +260,7 @@ class EvaluateStep(BasePipelineStep):
         run_dir.mkdir(parents=True, exist_ok=True)
 
         # Look for JSON result file (new format) or fall back to text logs (legacy)
-        json_log_path = context.metadata.unit_log_override if context.metadata.unit_log_override else (run_dir / "phpunit-results.json")
+        json_log_path = ctx.metadata.unit_log_override if ctx.metadata.unit_log_override else (run_dir / "phpunit-results.json")
 
         exit_code_path = run_dir / "tests.exitcode"
         exit_code = -1

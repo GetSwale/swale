@@ -129,7 +129,7 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
 
 # ── Main Pipeline ─────────────────────────────────────────────────────────────
 
-def _generate_report(ctx: PipelineContext, outcome: str) -> None:
+def _generate_report(ctx: "PipelineContext[Any]", outcome: str) -> None:
     """Generate the human-readable report, silently skipping on errors."""
     try:
         report._execute(ctx, pipeline_outcome=outcome)
@@ -211,7 +211,7 @@ def run_pipeline(
                 print(f"      Loop counters: [{loop_status}]")
 
     # ── Pre-run checks ────────────────────────────────────────────────────────
-    check_preexisting_diff(ctx.rel_path, ctx.runner)
+    check_preexisting_diff(ctx.metadata.rel_path or "", ctx.runner)
 
     # Create and run the QAPipeline
     pipeline = QAPipeline()
@@ -235,7 +235,7 @@ def run_pipeline(
 
     print("════════════════════════════════════════")
     print("  ✅  Pipeline complete — passed")
-    print(f"  File: {ctx.rel_path}")
+    print(f"  File: {ctx.metadata.rel_path or ''}")
 
     # Use getattr for dynamic attributes (strategic_iteration, tactical_iteration)
     strat_iter = getattr(ctx, 'strategic_iteration', 1)

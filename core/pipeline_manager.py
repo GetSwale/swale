@@ -26,7 +26,7 @@ class PipelineManager:
         """Get configuration for a pipeline."""
         return self.configurations.get(name)
     
-    def create_pipeline(self, name: str, **kwargs) -> BasePipeline:
+    def create_pipeline(self, name: str, **kwargs) -> "BasePipeline[Any]":
         """Create an instance of a registered pipeline."""
         pipeline_class = self.get_pipeline(name)
         if not pipeline_class:

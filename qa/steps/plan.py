@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 #!/usr/bin/env python3
 """
 Plan.py
@@ -17,7 +19,7 @@ from datetime import datetime
 from typing import Any
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args, PROJECT_ROOT
 from opencode_pipelines.qa.models import QAMetadata, QACtx
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.steps.base import BaseStep
 
 # Resolve OC_RUN
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -77,11 +79,11 @@ def run(ctx: QACtx) -> QACtx:
     return step._execute(ctx)
 
 
-class PlanStep(BasePipelineStep):
+class PlanStep(BaseStep[QAMetadata]):
     """Plan generation step that creates testing plans."""
 
-    def __init__(self):
-        super().__init__(slug="plan", name="Planning")
+    def __init__(self) -> None:
+        super().__init__(name="Planning", slug="plan")
 
     def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.

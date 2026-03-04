@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 #!/usr/bin/env python3
 from __future__ import annotations
 """
@@ -40,14 +42,14 @@ if TYPE_CHECKING:
     from opencode_pipelines.core.runner import CommandRunner
 
 from opencode_pipelines.qa.models import QAMetadata, QACtx
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.steps.base import BaseStep
 
 
-class RunTestsStep(BasePipelineStep):
+class RunTestsStep(BaseStep[QAMetadata]):
     """Run tests step that executes PHPUnit tests."""
 
-    def __init__(self):
-        super().__init__(slug="run_tests", name="Run Tests")
+    def __init__(self) -> None:
+        super().__init__(name="Run Tests", slug="run_tests")
 
     def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
@@ -62,9 +64,9 @@ class RunTestsStep(BasePipelineStep):
         return True
 
     def _execute(self, context: QACtx) -> QACtx:
-        php_file = context.metadata.php_file
-        run_dir = context.run_dir
-        runner = context.runner
+        php_file = ctx.metadata.php_file
+        run_dir = ctx.run_dir
+        runner = ctx.runner
 
         print("──────────────────────────────────────")
         print("  ...Running tests")
@@ -72,7 +74,7 @@ class RunTestsStep(BasePipelineStep):
         module_root = _module_root_from_rel(str(php_file))
         if not module_root:
             print(f"Error: Could not infer module root from {php_file}")
-            context.metadata.test_exit_code = 1
+            ctx.metadata.test_exit_code = 1
             return context
 
         # Ensure we use the full path for existence checks.
@@ -184,7 +186,7 @@ class RunTestsStep(BasePipelineStep):
                 json_file.write_text('{"error":"Could not parse test results"}')
 
         (run_dir / "tests.exitcode").write_text(str(total_ec))
-        context.metadata.test_exit_code = total_ec
+        ctx.metadata.test_exit_code = total_ec
         return context
 
 

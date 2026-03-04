@@ -32,7 +32,7 @@ class GapResult:
     failure_note: Optional[str] = None
     phpunit_diff: Optional[str] = None
     loop_count: int = 0
-    test_result: Optional[dict] = None
+    test_result: Optional[dict[str, Any]] = None
 
 
 # ── Plan parsing ──────────────────────────────────────────────────────────────
@@ -290,7 +290,7 @@ def _format_failed_section(
     source_text: Optional[str],
     unit_log: Optional[str],
     kernel_log: Optional[str],
-    evaluate_data: Optional[dict] = None,
+    evaluate_data: Optional[dict[str, Any]] = None,
 ) -> str:
     failed = [g for g in gaps if g.state == "f"]
     if not failed:
@@ -449,13 +449,13 @@ def _format_activity_section(activity: str) -> str:
     return f"## Activity Log\n\n{activity}"
 
 
-def run(context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
+def run(context: "PipelineContext[Any]", pipeline_outcome: str = "complete") -> Path:
     """Execute report step."""
     step = ReportStep()
     return step._execute(context, pipeline_outcome)
 
 
-def _execute(context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
+def _execute(context: "PipelineContext[Any]", pipeline_outcome: str = "complete") -> Path:
     """Execute report step (legacy)."""
     step = ReportStep()
     return step.run(context, pipeline_outcome)
@@ -467,11 +467,11 @@ class ReportStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="report", name="Review")
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def should_run(self, context: "PipelineContext[Any]") -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
+    def _execute(self, context: "PipelineContext[Any]", pipeline_outcome: str = "complete") -> Path:
         """
         Generate report.md in ctx.run_dir.
 

@@ -33,7 +33,7 @@ class QAPipeline(BasePipeline[QASchema]):
 
     def __init__(
         self,
-        registry: "PipelineRegistry" | None = None,
+        registry: "PipelineRegistry[Any]" | None = None,
         config: "PipelineConfiguration" | None = None,
         executor: "PipelineExecutor" | None = None
     ):

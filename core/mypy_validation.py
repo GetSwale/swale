@@ -138,7 +138,7 @@ class MypyValidator:
 
         return result.returncode, result.stdout + result.stderr
 
-    def run_validation(self, criteria: str = "all") -> dict:
+    def run_validation(self, criteria: str = "all") -> "dict[str, Any]":
         """Run validation suite and return results."""
         results = {}
 
@@ -200,7 +200,7 @@ class MypyValidator:
             if isinstance(v, dict) and (
                 all(isinstance(k, str) and k.startswith("check_") and val is True
                     for k, val in v.items()) or
-                (isinstance(list(v.values())[0], dict) and list(v.values())[0].get("passed", False))
+                (isinstance(list(v.values())[0], dict)  and "passed" in list(v.values())[0]  and list(v.values())[0]["passed"])
             )
         )
 
@@ -212,7 +212,7 @@ class MypyValidator:
 
         return results
 
-    def print_results(self, results: dict) -> None:
+    def print_results(self, results: dict[str, Any]) -> None:
         """Print validation results in readable format."""
         print("\n" + "=" * 60)
         print("MyPy Validation Results")

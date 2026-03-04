@@ -99,7 +99,7 @@ This enables future pipelines to define their own loop types without schema chan
     force: bool = False
 
     # Dynamic fields storage for arbitrary loop slugs and iteration counters
-    dynamic_fields: dict = field(default_factory=dict)
+    dynamic_fields: "dict[str, Any]" = field(default_factory=dict)
 
     # Optional fields that may be None (converted from Path to string if needed)
     data_root: Optional[str] = None

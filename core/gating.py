@@ -137,7 +137,7 @@ class GatingManager(GatingManagerProtocol):
         """
         return 1
 
-    def get_status(self) -> dict:
+    def get_status(self) -> "dict[str, Any]":
         """Return current gating status as a dictionary for debugging."""
         return {
             "target": self.target,
