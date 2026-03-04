@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional, Any, TYPE_CHECKING, TypeAlias
 
-from opencode_pipelines.core.types import PlanStatus, ImplementationStatus, ValidationStatus
+from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus, ValidationStatus
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.models.models import PipelineContext
@@ -81,11 +81,11 @@ class QAMetadata:
         Supports both new nested format and legacy flat format for backward compatibility.
 
         Args:
-            data: Dictionary containing checkpoint context data with 
+            data: Dictionary containing checkpoint context data with
                   php_file, rel_path, analysis_file, etc.
 
         Side Effects:
-            Updates self.php_file, self.rel_path, self.analysis_file, 
+            Updates self.php_file, self.rel_path, self.analysis_file,
             self.unit_log_override, self.kernel_log_override in-place
 
         Example with old format (flat):

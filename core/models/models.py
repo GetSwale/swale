@@ -16,7 +16,7 @@ if TYPE_CHECKING:
         CommandRunnerProtocol,
         GatingManagerProtocol,
     )
-    from opencode_pipelines.core.types import PlanStatus, ImplementationStatus, ValidationStatus
+    from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus, ValidationStatus
 
 
 class Status(str, Enum):
@@ -155,32 +155,32 @@ class PipelineContext(Generic[T]):
             runner: CommandRunnerProtocol instance for executing shell commands
                 - Used by all steps to run php, phpunit, git, etc.
                 - Can be mocked in tests via MagicMock or TestCommandRunner
-            
+
             plan: Path to the markdown plan file defining pipeline workflow
                 - Must exist and be readable before context creation
                 - Parsed by PlanFile for step definitions and status tracking
-            
+
             run_dir: Directory for runtime artifacts, logs, and checkpoints
                 - Created automatically if it doesn't exist
                 - Checkpoints saved as JSON files for recovery
-            
+
             metadata: Domain-specific data container (Generic[T])
                 - For QA pipeline: QAMetadata with php_file, test results, etc.
                 - For other domains: Custom metadata class implementing to_dict()
-            
+
             start_at: Optional resume point - either step slug or index
                 - If None: execute from beginning
                 - If str: skip until matching slug found
                 - If int: skip N steps by index
-            
+
             force: Bypass gating for forced execution
                 - If True: ignore all gating conditions, run every step
                 - If False: respect gating manager's should_run() decisions
-            
+
             gating: GatingManagerProtocol instance (injected if start_at set)
                 - Manages which steps have already completed
                 - Required when start_at is specified to prevent state corruption
-            
+
             **kwargs: Additional configuration passed to dynamic_fields
                 - data_root: Override base directory (not persisted)
                 - ignored_paths: Paths to exclude from processing (not persisted)
@@ -191,7 +191,7 @@ class PipelineContext(Generic[T]):
             ValueError: If start_at is specified but gating manager not provided
                 - This prevents checkpoint recovery without proper state tracking
                 - Solution: Use PipelineContext.with_gating() factory method
-            
+
             TypeError: If any argument type doesn't match slot annotation
                 - Python will raise at attribute assignment time (enforced by slots)
 
@@ -206,7 +206,7 @@ class PipelineContext(Generic[T]):
             >>> plan_path = Path("tests/testing-plan.md")
             >>> run_dir = Path("./run/2024-01-15_10-30-00")
             >>> metadata = QAMetadata(php_file=Path("src/Foo.php"))
-            
+
             >>> ctx = PipelineContext[QAMetadata](
             ...     runner=runner,
             ...     plan=plan_path,
@@ -215,7 +215,7 @@ class PipelineContext(Generic[T]):
             ...     start_at="analyze",  # Resume from analyze step
             ...     data_root=Path("/custom/root")
             ... )
-            
+
             >>> ctx.total_loops = 5  # ✅ Valid - in __slots__
             >>> ctx.php_file = Path("bar.php")  # ❌ AttributeError - not in slots
 
@@ -225,7 +225,7 @@ class PipelineContext(Generic[T]):
             1. Loads latest checkpoint from run_dir
             2. Calls metadata.rehydrate_from_dict() for domain fields
             3. Restores total_loops and dynamic_fields
-            
+
             This enables seamless resume after crashes or manual intervention.
         """
         # Core dependencies (required for all pipelines)
@@ -281,9 +281,9 @@ class PipelineContext(Generic[T]):
             checkpoint_data: Dictionary containing saved state from previous execution
 
         Side Effects:
-            Updates self.total_loops, self.dynamic_fields, and calls 
+            Updates self.total_loops, self.dynamic_fields, and calls
             metadata.rehydrate_from_dict() if available
-            
+
         Design Principle:
             Core should not know about domain-specific fields like php_file, rel_path, etc.
             All such logic is delegated to the metadata object's rehydration hook.
@@ -319,7 +319,7 @@ class PipelineContext(Generic[T]):
 
         Returns:
             Dictionary containing all serializable state with the following structure:
-            
+
             {
                 "plan": str,                    # Path to plan file (stringified)
                 "run_dir": str,                 # Runtime directory (stringified)
@@ -347,7 +347,7 @@ class PipelineContext(Generic[T]):
         Checkpoint Format:
         -----------------
             The output is compatible with StateCheckpoint serialization:
-            
+
             {
                 "metadata": {...},                # CheckpointMetadata from checkpoint.py
                 "context": {                      # Output of this method
@@ -406,7 +406,7 @@ class PipelineContext(Generic[T]):
 
         Returns:
             New PipelineContext instance with updated values
-            
+
             Note: A new instance is created rather than modifying in-place to
             maintain immutability semantics for slot fields. This prevents
             accidental state mutations during pipeline execution.
@@ -415,14 +415,14 @@ class PipelineContext(Generic[T]):
             TypeError: If any kwarg key is not in __slots__
                 - This enforces schema compliance and prevents typos
                 - Example: replace(phf_file=...) would raise TypeError
-            
+
         Example Usage:
         -------------
             >>> ctx = PipelineContext(runner=None, plan=Path("plan.md"), run_dir=Path("./run"))
             >>> new_ctx = ctx.replace(total_loops=5)
             >>> assert new_ctx.total_loops == 5
             >>> assert ctx.total_loops == 0  # Original unchanged
-            
+
             >>> ctx.replace(fake_field="value")  # Raises TypeError immediately
 
         Design Rationale:
@@ -516,15 +516,15 @@ class PipelineContext(Generic[T]):
         """Update all status fields from plan file.
 
         DEPRECATED: This method has been moved to QA domain layer for domain-specific logic.
-        
+
         The core layer should not parse markdown plan files or understand QA-specific
         status transitions (DRAFT, REVIEW_COMPLETE, NOT_STARTED, etc.).
-        
+
         To update statuses in the QA pipeline, call:
             from opencode_pipelines.qa.pipeline import QAPipeline
             pipeline = QAPipeline()
             pipeline._update_plan_statuses(ctx)
-        
+
         Raises:
             NotImplementedError: Always raised to prevent misuse of this method.
         """
@@ -554,28 +554,28 @@ class PipelineContext(Generic[T]):
             runner: CommandRunnerProtocol instance for executing commands
                 - Required for all pipeline operations
                 - Can be a mock in test environments
-            
+
             plan: Path to the markdown plan file defining workflow
                 - Must exist and be readable
                 - Parsed by PlanFile for step definitions
-            
+
             run_dir: Directory for runtime artifacts and checkpoints
                 - Created automatically if it doesn't exist
                 - Checkpoints saved as JSON files here
-            
+
             metadata: Domain-specific data container (Generic[T])
                 - For QA pipeline: QAMetadata instance
                 - For other domains: Custom metadata implementing to_dict()
-            
+
             start_at: Optional resume point - either step slug or index
                 - If None: execute from beginning (no gating needed)
                 - If str: skip until matching slug found (gating auto-created)
                 - If int: skip N steps by index (gating auto-created)
-            
+
             force: Bypass gating for forced execution
                 - If True: ignore all gating conditions
                 - If False: respect gating manager's decisions
-            
+
             **kwargs: Additional configuration passed to dynamic_fields
                 - data_root: Override base directory
                 - ignored_paths: Paths to exclude from processing
@@ -584,13 +584,13 @@ class PipelineContext(Generic[T]):
 
         Returns:
             PipelineContext with gating manager created from start_at
-            
+
             Note: If start_at is None, gating will be None as well.
                   Gating is only auto-created when resume point is specified.
 
         Raises:
             ValueError: If gating creation fails (rare, indicates misconfiguration)
-            
+
         Example Usage:
         -------------
             >>> # Simple case: run from beginning
@@ -600,7 +600,7 @@ class PipelineContext(Generic[T]):
             ...     run_dir=Path("./run")
             ... )
             >>> assert ctx.gating is None  # No gating needed for fresh start
-            
+
             >>> # Resume case: auto-create gating from slug
             >>> ctx = PipelineContext.with_gating(
             ...     runner=runner,
@@ -609,12 +609,12 @@ class PipelineContext(Generic[T]):
             ...     start_at="implement"  # Skip until implement step
             ... )
             >>> assert ctx.gating is not None  # Gating auto-created for resume
-            
+
             >>> # Test case: mock runner with metadata
             >>> from unittest.mock import MagicMock
             >>> mock_runner = MagicMock()
             >>> metadata = QAMetadata(php_file=Path("src/Foo.php"))
-            
+
             >>> ctx = PipelineContext.with_gating(
             ...     runner=mock_runner,
             ...     plan=Path("plan.md"),
@@ -630,7 +630,7 @@ class PipelineContext(Generic[T]):
         ✅ You want quick setup without explicit gating injection
         ✅ Running tests with auto-generated gating
         ✅ Simple pipelines without complex resume logic
-        
+
         Avoid when:
         ❌ You need custom gating configuration
         ❌ Gating manager must be shared across multiple contexts
@@ -639,7 +639,7 @@ class PipelineContext(Generic[T]):
         Alternative:
         -----------
         For explicit control, use direct `__init__` instead:
-        
+
             >>> gating = create_gating_manager_from_context(start_at)
             >>> ctx = PipelineContext(
             ...     runner=runner,
