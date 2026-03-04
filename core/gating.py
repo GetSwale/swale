@@ -11,7 +11,7 @@ Design Principles:
 """
 
 from dataclasses import dataclass, field
-from typing import Optional, Set
+from typing import Any, Optional, Set
 from enum import Enum
 
 from opencode_pipelines.core.interfaces import GatingManagerProtocol

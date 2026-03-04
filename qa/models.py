@@ -112,7 +112,7 @@ class QAMetadata:
             if field_name in data and data[field_name] is not None:
                 try:
                     converted_value = converter(data[field_name])
-                    object.__setattr__(self, field_name, converted_value)
+                    setattr(self, field_name, converted_value)
                 except Exception as e:
                     print(f"  ⚠️ Failed to convert {field_name}: {e}")
 

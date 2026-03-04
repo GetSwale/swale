@@ -70,7 +70,7 @@ class RunTestsStep(BaseStep[QAMetadata]):
         """
         return self.slug == slug
 
-    def should_run(self, ctx: QACtx) -> bool:  # type: ignore[override]
+    def should_run(self, ctx: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
