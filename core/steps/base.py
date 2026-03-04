@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Optional, Callable, TypeVar, Generic, TYPE_CHECKING
+from typing import Any, Optional, Callable, TypeVar, Generic, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.models import PipelineContext

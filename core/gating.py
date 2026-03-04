@@ -26,6 +26,12 @@ class GatingState(str, Enum):
 
 @dataclass(frozen=False)
 class GatingManager(GatingManagerProtocol):
+    """Gating manager for controlling step execution based on start_at conditions.
+    
+    Dataclasses automatically generate efficient memory layouts without __dict__,
+    providing similar benefits to explicit __slots__ declarations.
+    """
+    
     target: Optional[str | int] = field(default=None)
     state: GatingState = field(default=GatingState.LOCKED)
     _matched_tokens: Set[str] = field(default_factory=set, init=False)
