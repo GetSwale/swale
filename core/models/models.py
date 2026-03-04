@@ -184,14 +184,21 @@ class PipelineContext(Generic[T]):
         self.total_loops = ctx_dict.get('total_loops', 0)
         self.dynamic_fields = ctx_dict.get('dynamic_fields', {})
 
-        # Merge dynamic fields into context attributes (backward compatibility)
-        for key, value in self.dynamic_fields.items():
-             # In case of slots restriction, use dynamic_fields (already updated above)
-             pass
-
         # Restore status tracking fields
         if 'test_exit_code' in ctx_dict and ctx_dict['test_exit_code'] is not None:
             self.test_exit_code = int(ctx_dict['test_exit_code'])
+
+        # Merge dynamic fields into context attributes (backward compatibility)
+        for key, value in self.dynamic_fields.items():
+             # In case of slots restriction, use dynamic_fields (already updated above)
+             # but we also want to set them as attributes if they are in slots
+             if key in self.__slots__ and key not in ('dynamic_fields', 'php_file', 'plan'):
+                 try:
+                     object.__setattr__(self, key, value)
+                 except (AttributeError, TypeError):
+                     pass
+             elif hasattr(self, '__dict__'):
+                 setattr(self, key, value)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert context to dictionary for persistence."""
@@ -218,7 +225,7 @@ class PipelineContext(Generic[T]):
         This mimics dataclasses.replace() for our non-dataclass slotted object.
         """
         # Get current fields from slots
-        all_fields = {}
+        all_fields: dict[str, Any] = {}
         for key in self.__slots__:
             if hasattr(self, key):
                 all_fields[key] = getattr(self, key)
@@ -230,7 +237,8 @@ class PipelineContext(Generic[T]):
         # If dynamic_fields is in kwargs, it overrides.
         # Otherwise it's already in all_fields.
 
-        return PipelineContext(**all_fields)
+        # type ignore because we are passing all fields by name
+        return PipelineContext(**all_fields)  # type: ignore
 
     def _rehydrate_from_checkpoint_file(self) -> Optional[Dict[str, Any]]:
         """Load checkpoint file and return deserialized data.

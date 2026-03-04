@@ -12,6 +12,7 @@ from typing import Any, Optional, Dict, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.plan.schema import StateSchema
+    from opencode_pipelines.core.models import PipelineState
 
 
 class PlanFile:
@@ -67,7 +68,7 @@ class PlanFile:
         # Build state dict dynamically from schema mapping
         state_kwargs: Dict[str, Any] = {}
 
-        from opencode_pipelines.core.models import Status, ReviewStatus
+        from opencode_pipelines.core.models import Status, ReviewStatus, PipelineState
 
         # Plan status
         plan_status = ReviewStatus.DRAFT

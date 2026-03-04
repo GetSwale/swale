@@ -220,18 +220,26 @@ class EvaluateStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="evaluate", name="Evaluate")
 
+    def run(self, context: PipelineContext) -> PipelineContext:
+        """Internal execution method. Called by executor or standalone runners.
+
+        Args:
+            context: The current pipeline context
+        """
+        return self._execute(context)
+
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext) -> Path:
+    def _execute(self, context: PipelineContext) -> PipelineContext:
         """Parse PHPUnit JSON results and generate normalized output.
 
         Args:
             context: PipelineContext containing runner, php_file, run_dir, etc.
 
         Returns:
-            Path to generated evaluate.json file
+            PipelineContext
         """
         print("────────────────────────────────────────")
         print("     Evaluating Test Output")
@@ -322,7 +330,7 @@ class EvaluateStep(BasePipelineStep):
         print(f"  Output: {json_path}")
         print(f"  Markdown: {markdown_path}")
 
-        return json_path
+        return context
 
 
 def _module_root_from_php(php_file: Path, project_root: Path) -> Optional[str]:

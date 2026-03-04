@@ -103,13 +103,13 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
     module_root = _module_root_from_rel(rel_path)
 
     # Check for changes outside the module root
-    result = runner.run_captured(
+    ec, stdout = runner.run_captured(
         ["git", "ls-files", "--modified", "--others",
          "--exclude-standard",
          f":(exclude){module_root}",
          ":(exclude).opencode/data/qa"]
     )
-    unrelated = [f for f in result.stdout.splitlines() if f]
+    unrelated = [f for f in stdout.splitlines() if f]
     if unrelated:
         print(f"⚠️  WARNING: There are uncommitted changes outside of the target module root ({module_root}):")
         for f in unrelated[:10]:

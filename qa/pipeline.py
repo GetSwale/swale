@@ -16,6 +16,7 @@ from opencode_pipelines.core.plan import (
 from opencode_pipelines.core.models import PipelineContext, PipelineState, Status, ReviewStatus
 from opencode_pipelines.core.steps import StepSequence, LoopSequence
 from opencode_pipelines.qa.plan_validator import validate_qa_plan_features, QASchema
+from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.core.exceptions import (
     PipelineStop, MaxLoopsExceeded, HumanReviewRequired
 )
@@ -87,8 +88,8 @@ class QAPipeline(BasePipeline[QASchema]):
         pf = PlanFile(ctx.plan, schema=QASchema())
         state = pf.read_state()
 
-        tact_iter = ctx.metadata.tactical_iteration if hasattr(ctx.metadata, 'tactical_iteration') else 1
-        tact_max = getattr(ctx.metadata, 'tactical_max_loops', 3) if ctx.metadata else 3
+        tact_iter = ctx.metadata.tactical_iteration if (ctx.metadata and hasattr(ctx.metadata, 'tactical_iteration')) else 1
+        tact_max = ctx.metadata.tactical_max_loops if (ctx.metadata and hasattr(ctx.metadata, 'tactical_max_loops')) else 1
 
         from dataclasses import replace
         state = replace(
@@ -105,8 +106,8 @@ class QAPipeline(BasePipeline[QASchema]):
 
     def _update_strategic_state(self, ctx: PipelineContext[QASchema]) -> PipelineContext[QASchema]:
         """Update strategic loop state and counters."""
-        strat_iter = ctx.metadata.strategic_iteration if hasattr(ctx.metadata, 'strategic_iteration') else 1
-        strat_max = getattr(ctx.metadata, 'strategic_max_loops', 2) if ctx.metadata else 2
+        strat_iter = ctx.metadata.strategic_iteration if (ctx.metadata and hasattr(ctx.metadata, 'strategic_iteration')) else 1
+        strat_max = ctx.metadata.strategic_max_loops if (ctx.metadata and hasattr(ctx.metadata, 'strategic_max_loops')) else 1
 
         if not ctx.metadata:
              return ctx
@@ -126,12 +127,11 @@ class QAPipeline(BasePipeline[QASchema]):
             pf = PlanFile(ctx.plan, schema=QASchema())
             state = pf.read_state()
             if state.activity:
-                strat_iter = getattr(ctx, 'strategic_iteration', 1)
                 PlanFile(ctx.plan, schema=QASchema()).append_activity(f"[Recovering from strategic loop {strat_iter - 1}]\n{state.activity}")
         except Exception:
             pass
 
-        return ctx
+        return new_ctx
 
     def _build_pipeline_blueprint(self, ctx: PipelineContext[QASchema]) -> LoopSequence[QASchema]:
         """Build the complete QA pipeline blueprint using LoopSequence.
@@ -149,10 +149,11 @@ class QAPipeline(BasePipeline[QASchema]):
         tactical_seq = self._tactical_sequence(ctx)
 
         # Create tactical loop using direct LoopSequence instantiation with override support
+        tact_max = ctx.metadata.tactical_max_loops if (ctx.metadata and hasattr(ctx.metadata, 'tactical_max_loops')) else 1
         tactical_loop = LoopSequence[QASchema](
             name="Tactical Loop",
             slug="tactical",
-            max_loops=getattr(ctx, 'tactical_max_loops', getattr(ctx.metadata, 'tactical_max_loops', 3) if ctx.metadata else 3),
+            max_loops=tact_max,
             condition=lambda c: not plan_is_complete(c.plan),
             steps=tactical_seq,
             description="Iterative implement-test-validate cycle"
@@ -178,10 +179,11 @@ class QAPipeline(BasePipeline[QASchema]):
                               .add_step("tactical_loop_with_state", "Tactical Loop with State", run_tactical_with_state))
 
         # Create strategic outer loop using direct LoopSequence instantiation with override support
+        strat_max = ctx.metadata.strategic_max_loops if (ctx.metadata and hasattr(ctx.metadata, 'strategic_max_loops')) else 1
         strategic_loop = LoopSequence[QASchema](
             name="Strategic Loop",
             slug="strategic",
-            max_loops=getattr(ctx, 'strategic_max_loops', getattr(ctx.metadata, 'strategic_max_loops', 2) if ctx.metadata else 2),
+            max_loops=strat_max,
             condition=lambda c: not plan_is_complete(c.plan),
             steps=strategic_sequence,
             description="Higher-level planning and review cycle"
@@ -206,6 +208,9 @@ class QAPipeline(BasePipeline[QASchema]):
 
         executor = PipelineExecutor()
         result = executor.execute(preflight_seq, context)
+        if result is None:
+             print("  ⚠️  Preflight execution returned None, using original context.")
+             result = context
         context = result
 
         # Build complete pipeline blueprint using LoopSequence abstractions

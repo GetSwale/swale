@@ -4,31 +4,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Callable, Optional, Generic, TypeVar
 
 from opencode_pipelines.core.models import PipelineContext
 from .base import BaseStep
 
 T = TypeVar("T")
-
-
-@dataclass(frozen=False)
-class StepResult(Generic[T]):
-    """Wrapper for step execution results containing the updated context.
-
-    This class encapsulates the result of executing any pipeline step,
-    providing a consistent interface for returning the modified state
-    after step execution.
-
-    Attributes:
-        ctx: The updated PipelineContext after step execution
-    """
-
-    __slots__ = ('ctx',)
-
-    def __init__(self, ctx: PipelineContext[T]):
-        self.ctx: PipelineContext[T] = ctx
 
 
 class SimpleStep(BaseStep[T], Generic[T]):

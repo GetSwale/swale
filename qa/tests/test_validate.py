@@ -1,6 +1,7 @@
 import pytest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.qa.steps.validate import run
 from opencode_pipelines.core.models import PipelineContext, Status
 from opencode_pipelines.core.exceptions import PipelineStop
@@ -49,8 +50,7 @@ def test_run_prompt_construction(tmp_dir, fake_runner):
         rel_noext="Test",
         plan=plan,
         run_dir=run_dir,
-        strategic_max_loops=1,
-        tactical_max_loops=1,
+        metadata=QAMetadata(),
         start_at=None,
         force=False,
         test_exit_code=0,
@@ -86,8 +86,7 @@ def test_run_fallback_exit_code(tmp_dir, fake_runner):
         rel_noext="Test",
         plan=plan,
         run_dir=run_dir,
-        strategic_max_loops=1,
-        tactical_max_loops=1,
+        metadata=QAMetadata(),
         start_at=None,
         force=False,
         test_exit_code=None, # Trigger fallback
@@ -116,8 +115,7 @@ def test_run_agent_failure(tmp_dir, fake_runner):
         rel_noext="Test",
         plan=plan,
         run_dir=run_dir,
-        strategic_max_loops=1,
-        tactical_max_loops=1,
+        metadata=QAMetadata(),
         start_at=None,
         force=False,
         test_exit_code=0,
@@ -143,8 +141,7 @@ def test_run_plan_corruption(tmp_dir, fake_runner):
         rel_noext="Test",
         plan=plan,
         run_dir=run_dir,
-        strategic_max_loops=1,
-        tactical_max_loops=1,
+        metadata=QAMetadata(),
         start_at=None,
         force=False,
         test_exit_code=0,

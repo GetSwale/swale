@@ -438,8 +438,8 @@ class TestRehydrationIntegration:
 
         # Verify loop counters were restored
         assert ctx.total_loops == 7
-        assert getattr(ctx, 'strategic_iteration', 0) == 2
-        assert getattr(ctx, 'tactical_iteration', 0) == 5
+        assert ctx.dynamic_fields.get('strategic_iteration') == 2
+        assert ctx.dynamic_fields.get('tactical_iteration') == 5
         assert ctx.test_exit_code == 0
 
     def test_context_preserves_start_at_when_no_checkpoint_exists(self, tmp_dir: Path) -> None:

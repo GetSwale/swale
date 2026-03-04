@@ -47,15 +47,16 @@ class FakeRunner:
         self.calls.append(("run_oc", agent, prompt))
         return self.return_codes.get(f"oc:{agent}", 0)
 
-    def run_ddev(self, cmd: list[str], log_file: Path | None = None) -> int:
+    def run_ddev(self, cmd: list[str], log_file: Path | None = None) -> tuple[int, str]:
         self.calls.append(("run_ddev", cmd, log_file))
         if log_file:
             log_file.parent.mkdir(parents=True, exist_ok=True)
             log_file.touch()
-        return self.return_codes.get("ddev", 0)
+        ec = self.return_codes.get("ddev", 0)
+        stdout = self.return_codes.get("ddev:stdout", "")
+        return ec, stdout
 
-    def run_captured(self, cmd: list[str], log_file: Path | None = None, **kwargs: Any):
-        import subprocess
+    def run_captured(self, cmd: list[str], log_file: Path | None = None, **kwargs: Any) -> tuple[int, str]:
         self.calls.append(("run_captured", cmd, log_file, kwargs))
         cmd_key = cmd[0]
         # For python -m commands, use the module name as key
@@ -66,7 +67,7 @@ class FakeRunner:
 
         stdout = self.return_codes.get(f"{cmd_key}:stdout", "")
         ec = self.return_codes.get(cmd_key, 0)
-        return subprocess.CompletedProcess(cmd, ec, stdout, "")
+        return ec, stdout
 
 
 def create_test_context(

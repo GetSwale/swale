@@ -17,7 +17,7 @@ Example Usage:
     inner_seq.add_step(...)
     loop.add(inner_seq)
 
-The executor will track iterations using ctx.my_custom_loop_iteration, which is dynamically created
+The executor will track iterations using ctx.dynamic_fields.get('my_custom_loop_iteration'), which is dynamically created
 on the PipelineContext dataclass via replace() pattern with object.__setattr__().
 """
 
@@ -39,18 +39,10 @@ class MockCommandRunner(CommandRunner):
         pass
 
     def run(self, args, cwd=None, env=None, capture_output=False):
-        result = Mock()
-        result.returncode = 0
-        result.stdout = ""
-        result.stderr = ""
-        return result
+        return 0, ""
 
     def run_captured(self, args, cwd=None, env=None):
-        result = Mock()
-        result.returncode = 0
-        result.stdout = ""
-        result.stderr = ""
-        return result
+        return 0, ""
 
     @property
     def project_root(self):
@@ -68,7 +60,7 @@ class TestLoopSlugConvention:
         iterations = []
 
         def step_fn(ctx):
-            custom_iteration_value = getattr(ctx, 'custom_loop_iteration', 0)
+            custom_iteration_value = ctx.dynamic_fields.get('custom_loop_iteration', 0)
             iterations.append(custom_iteration_value)
             return ctx
 
@@ -97,8 +89,7 @@ class TestLoopSlugConvention:
         result_ctx = executor.execute(loop, ctx)
 
         assert iterations == [1]
-        assert hasattr(result_ctx, 'custom_loop_iteration')
-        assert result_ctx.custom_loop_iteration == 1
+        assert result_ctx.dynamic_fields.get('custom_loop_iteration') == 1
 
     def test_custom_slug_with_hyphens_converts_to_underscore(self):
         """Verify hyphenated slugs convert to underscore attribute names.
@@ -107,7 +98,7 @@ class TestLoopSlugConvention:
         iterations = []
 
         def step_fn(ctx):
-            my_custom_action_value = getattr(ctx, 'my_custom_action_iteration', 0)
+            my_custom_action_value = ctx.dynamic_fields.get('my_custom_action_iteration', 0)
             iterations.append(my_custom_action_value)
             return ctx
 
@@ -137,7 +128,7 @@ class TestLoopSlugConvention:
         result_ctx = executor.execute(loop, ctx)
 
         assert iterations == [1, 2, 3]
-        assert hasattr(result_ctx, 'my_custom_action_iteration')
+        assert result_ctx.dynamic_fields.get('my_custom_action_iteration') == 3
 
 
 class TestLoopSequenceBasic:
@@ -214,7 +205,11 @@ class TestLoopSequenceBasic:
         # Test 2: Set iteration to max (3) - should not run since 3 >= 3
         ctx_base = ctx.replace()
         ctx_with_iter = ctx_base
-        object.__setattr__(ctx_with_iter, 'test_loop_iteration', 3)
+        ctx_with_iter.dynamic_fields['test_loop_iteration'] = 3
+        # Direct attribute for should_run logic that uses getattr
+        try:
+            object.__setattr__(ctx_with_iter, 'test_loop_iteration', 3)
+        except AttributeError: pass
         assert loop.should_run(ctx_with_iter) is False
 
     def test_should_allows_execution_within_limit(self):
@@ -245,12 +240,18 @@ class TestLoopSequenceBasic:
         # Should allow execution when iteration (2) < max_loops (3)
         ctx_base = ctx.replace()
         ctx_with_2_iters = ctx_base
-        object.__setattr__(ctx_with_2_iters, 'test_loop_iteration', 2)
+        ctx_with_2_iters.dynamic_fields['test_loop_iteration'] = 2
+        try:
+            object.__setattr__(ctx_with_2_iters, 'test_loop_iteration', 2)
+        except AttributeError: pass
         assert loop.should_run(ctx_with_2_iters) is True
 
         # Should NOT allow when iteration (3) >= max_loops (3)
         ctx_at_max = ctx.replace()
-        object.__setattr__(ctx_at_max, 'test_loop_iteration', 3)
+        ctx_at_max.dynamic_fields['test_loop_iteration'] = 3
+        try:
+            object.__setattr__(ctx_at_max, 'test_loop_iteration', 3)
+        except AttributeError: pass
         assert loop.should_run(ctx_at_max) is False
 
 
@@ -266,7 +267,7 @@ class TestLoopSequenceIntegration:
 
         def step_fn(ctx):
             # Slug "custom-loop" becomes attribute "custom_loop_iteration"
-            current_iter = getattr(ctx, 'custom_loop_iteration', 0)
+            current_iter = ctx.dynamic_fields.get('custom_loop_iteration', 0)
             iterations.append(current_iter)
             return ctx
 
@@ -306,7 +307,7 @@ class TestLoopSequenceIntegration:
         iterations = []
 
         def step_fn(ctx):
-            current_iter = getattr(ctx, 'max_retry_loop_iteration', 0)
+            current_iter = ctx.dynamic_fields.get('max_retry_loop_iteration', 0)
             iterations.append(current_iter)
             return ctx
 
@@ -347,19 +348,19 @@ class TestLoopSequenceIntegration:
         iterations = []
 
         def step_fn(ctx):
-            current_iter = getattr(ctx, 'early_exit_loop_iteration', 0)
+            current_iter = ctx.dynamic_fields.get('early_exit_loop_iteration', 0)
             iterations.append(current_iter)
             return ctx
 
         inner_seq = StepSequence()
         inner_seq.add_step(fn=step_fn, name="Step", slug="step")
 
-        # Condition stops after 2 iterations (len >= 2 returns False)
+        # Condition stops after 2 iterations
         loop = LoopSequence(
             name="Early Exit Loop",
             slug="early-exit-loop",
             max_loops=10,
-            condition=lambda c: len(iterations) < 2,  # Stop at 2
+            condition=lambda c: len(iterations) < 2,
         )
         loop.add(inner_seq)
 
@@ -385,13 +386,9 @@ class TestLoopSequenceIntegration:
         iterations = []
 
         def step_fn(ctx):
-            current_iter = getattr(ctx, 'start_at_test_loop_iteration', 0)
+            current_iter = ctx.dynamic_fields.get('start_at_test_loop_iteration', 0)
             iterations.append(current_iter)
-
-            new_ctx_base = ctx.replace()
-            new_ctx = new_ctx_base
-            object.__setattr__(new_ctx, 'start_at_test_loop_iteration', current_iter + 1)
-            return new_ctx
+            return ctx
 
         inner_seq = StepSequence()
         inner_seq.add_step(fn=step_fn, name="Step", slug="step")
@@ -430,12 +427,12 @@ class TestLoopSequenceIntegration:
         inner_iterations = []
 
         def outer_step(ctx):
-            val = getattr(ctx, 'outer_test_loop_iteration', 0)
+            val = ctx.dynamic_fields.get('outer_test_loop_iteration', 0)
             outer_iterations.append(val)
             return ctx
 
         def inner_step(ctx):
-            val = getattr(ctx, 'inner_test_loop_iteration', 0)
+            val = ctx.dynamic_fields.get('inner_test_loop_iteration', 0)
             inner_iterations.append(val)
             return ctx
 
@@ -561,7 +558,7 @@ class TestLoopIterationContextInjection:
         captured_values = []
 
         def step_fn(ctx):
-            val = getattr(ctx, 'dynamic_loop_iteration', 0)
+            val = ctx.dynamic_fields.get('dynamic_loop_iteration', 0)
             captured_values.append(val)
             return ctx
 
@@ -634,13 +631,13 @@ class TestLoopEdgeCases:
         outer_vals = []
         inner_vals = []
 
-        def outer_step(ctx):
-            val = getattr(ctx, 'independent_outer_loop', 0)
+        def outer_step(ctx=None):
+            val = ctx.dynamic_fields.get('outer_loop_iteration', 0) if ctx else 0
             outer_vals.append(val)
             return ctx
 
-        def inner_step(ctx):
-            val = getattr(ctx, 'independent_inner_loop', 0)
+        def inner_step(ctx=None):
+            val = ctx.dynamic_fields.get('inner_loop_iteration', 0) if ctx else 0
             inner_vals.append(val)
             return ctx
 
@@ -727,8 +724,8 @@ class TestLoopEdgeCases:
         """
         iterations = []
 
-        def step_fn(ctx):
-            val = getattr(ctx, 'condition_exit_loop_iteration', 0)
+        def step_fn(ctx=None):
+            val = ctx.dynamic_fields.get('condition_exit_loop_iteration', 0) if ctx else 0
             iterations.append(val)
             return ctx
 
@@ -768,8 +765,8 @@ class TestLoopEdgeCases:
         """
         iterations = []
 
-        def step_fn(ctx):
-            val = getattr(ctx, 'max_exits_loop_iteration', 0)
+        def step_fn(ctx=None):
+            val = ctx.dynamic_fields.get('max_exits_loop_iteration', 0) if ctx else 0
             iterations.append(val)
             return ctx
 

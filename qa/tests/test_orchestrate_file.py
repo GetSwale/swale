@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from opencode_pipelines.qa.models import QAMetadata
 import opencode_pipelines.qa.orchestrate_file as m
 import opencode_pipelines.core.plan as p_plan
 import opencode_pipelines.qa.plan_validator as q_plan
@@ -179,8 +180,10 @@ def test_step_review_stops_on_human_review(tmp_dir, fake_runner):
         rel_noext="Foo",
         plan=plan,
         run_dir=run_dir,
-        strategic_max_loops=3,
-        tactical_max_loops=3,
+        metadata=QAMetadata(
+            strategic_max_loops=3,
+            tactical_max_loops=3,
+        ),
         start_at=None,
         force=False,
         data_root=tmp_dir,
@@ -211,8 +214,10 @@ def test_step_review_allows_human_review_if_start_at_review(tmp_dir, fake_runner
         rel_noext="Foo",
         plan=plan,
         run_dir=run_dir,
-        strategic_max_loops=3,
-        tactical_max_loops=3,
+        metadata=QAMetadata(
+            strategic_max_loops=3,
+            tactical_max_loops=3,
+        ),
         start_at=start_at,
         force=False,
         data_root=tmp_dir,
@@ -630,8 +635,10 @@ def diff_test_setup(mock_project_roots, fake_runner):
         rel_noext="Foo",
         plan=plan,
         run_dir=mock_project_roots / "run",
-        strategic_max_loops=1,
-        tactical_max_loops=1,
+        metadata=QAMetadata(
+            strategic_max_loops=1,
+            tactical_max_loops=1,
+        ),
         start_at=None,
         force=False,
         data_root=mock_project_roots / ".opencode/data/qa",

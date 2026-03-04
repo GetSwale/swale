@@ -65,11 +65,20 @@ class GatingManager(GatingManagerProtocol):
 
         # Still locked - check if this step matches our target
         if isinstance(self.target, str):
+            # If the target is a slug, we skip until we find it
             return step_slug != self.target
-        else:
-            # For integer targets, gating is handled at sequence level
-            # This method is primarily for slug-based decisions
+        elif isinstance(self.target, int):
+            # Integer targets are handled by index gating in executor
+            # Returning True here would skip everything before the target index
+            # But the GatingManager doesn't know the current index.
+            # So we return True by default for int targets, and let the executor
+            # override it when it reaches the target index?
+            # No, if it's an int, we are ALWAYS in "locked" state until the executor
+            # calls unlock_if_match or similar.
             return True
+        else:
+            # Target is None (no gating)
+            return False
 
     def unlock_if_match(self, step_slug: str, unique_token: Optional[str] = None) -> bool:
         """

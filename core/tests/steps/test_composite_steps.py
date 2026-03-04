@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Optional, Callable
 
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.simple import SimpleStep, BaseStep, StepResult
+from opencode_pipelines.core.steps.simple import SimpleStep, BaseStep
 from opencode_pipelines.core.steps.composite import (
     CompositeStep,
     StepSequence,

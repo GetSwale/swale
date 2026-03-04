@@ -17,10 +17,10 @@ from opencode_pipelines.core.step_base import BasePipelineStep
 from opencode_pipelines.core.gating import create_gating_manager_from_context
 
 
-def run(ctx: PipelineContext) -> None:
+def run(ctx: PipelineContext) -> PipelineContext:
     """Execute analysis step."""
     step = AnalyzeStep()
-    step._execute(ctx)
+    return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -76,11 +76,19 @@ class AnalyzeStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="analyze", name="Analysis")
 
+    def run(self, context: PipelineContext) -> PipelineContext:
+        """Internal execution method. Called by executor or standalone runners.
+
+        Args:
+            context: The current pipeline context
+        """
+        return self._execute(context)
+
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, ctx: PipelineContext) -> None:
+    def _execute(self, ctx: PipelineContext) -> PipelineContext:
         print("──────────────────────────────────────")
         print("  Step 0: Analysis")
         print("──────────────────────────────────────")
@@ -101,6 +109,8 @@ class AnalyzeStep(BasePipelineStep):
 
         print(f"✅  Analysis written: {ctx.analysis_file.relative_to(ctx.runner.project_root)}")
         print()
+
+        return ctx
 
 
 if __name__ == "__main__":

@@ -355,7 +355,7 @@ def test_executor_start_at_clearing_in_nested_sequence():
     executor = PipelineExecutor()
     result = executor.execute(outer_seq, ctx)
 
-    assert executed == ["inner"], f"Expected ['inner'], got {executed}"
+    assert executed == ["inner", "after"], f"Expected ['inner', 'after'], got {executed}"
 
 
 def test_executor_start_at_clearing_across_loop_iterations():
@@ -364,24 +364,22 @@ def test_executor_start_at_clearing_across_loop_iterations():
 
     def create_tactical_sequence(ctx):
         seq = StepSequence()
-        # Use object.__setattr__ to add dynamic attributes since dataclasses don't support them in replace()
-        ctx_with_attr = ctx.replace(total_loops=ctx.total_loops + 1)
-        # Handle the fact that our manual replace() might already handle dynamic fields if they are in slots
-        if not hasattr(ctx_with_attr, 'test_loop_iteration'):
-            object.__setattr__(ctx_with_attr, 'test_loop_iteration', getattr(ctx, 'test_loop_iteration', 0) + 1)
-        else:
-             setattr(ctx_with_attr, 'test_loop_iteration', getattr(ctx, 'test_loop_iteration', 0) + 1)
+        # Use dynamic_fields since PipelineContext uses slots
+        current_iter = ctx.dynamic_fields.get('test_loop_iteration', 0)
+        new_ctx = ctx.replace(total_loops=ctx.total_loops + 1)
+        new_ctx.dynamic_fields['test_loop_iteration'] = current_iter + 1
+
         seq.add_step("implement", "implement",
-                     lambda c: (execution_rounds.append(("implement", getattr(c, 'test_loop_iteration', 0))), c)[1])
+                     lambda c: (execution_rounds.append(("implement", c.dynamic_fields.get('test_loop_iteration', 0))), c)[1])
         seq.add_step("run_tests", "run_tests",
-                     lambda c: (execution_rounds.append(("run_tests", getattr(c, 'test_loop_iteration', 0))), c)[1])
-        result = seq._execute(ctx_with_attr)
-        return result.ctx if hasattr(result, 'ctx') else result
+                     lambda c: (execution_rounds.append(("run_tests", c.dynamic_fields.get('test_loop_iteration', 0))), c)[1])
+        return seq._execute(new_ctx)
 
     def outer_iteration(ctx):
         seq = StepSequence()
-        seq.add_step("analyze", "analyze", lambda c: (execution_rounds.append(("analyze", ctx.strategic_iteration)), c)[1])
-        seq.add_step("plan", "plan", lambda c: (execution_rounds.append(("plan", ctx.strategic_iteration)), c)[1])
+        # strategic_iteration is not a standard attribute, using dynamic_fields
+        seq.add_step("analyze", "analyze", lambda c: (execution_rounds.append(("analyze", c.dynamic_fields.get('strategic_iteration', 0))), c)[1])
+        seq.add_step("plan", "plan", lambda c: (execution_rounds.append(("plan", c.dynamic_fields.get('strategic_iteration', 0))), c)[1])
         seq.add("tactical", "Tactical Loop",
                 lambda c: create_tactical_sequence(c), child_slugs=["implement", "run_tests"])
         return seq
@@ -398,13 +396,18 @@ def test_executor_start_at_clearing_across_loop_iterations():
         start_at="implement",
         force=False
     )
+    # Initialize strategic_iteration in dynamic_fields
+    ctx.dynamic_fields['strategic_iteration'] = 1
 
     seq = outer_iteration(ctx)
     result = seq._execute(ctx)
-    ctx = result.ctx if hasattr(result, 'ctx') else result
 
     # Should only execute implement and run_tests (not analyze/plan)
-    assert ("implement", 1) in execution_rounds or any("implement" in str(r) for r in execution_rounds), \
+    # When start_at="implement", StepSequence gating should skip 'analyze' and 'plan'
+    # and enter 'tactical' because it contains 'implement'.
+    # Inside 'tactical', it should run 'implement' and 'run_tests'.
+
+    assert any(r[0] == "implement" for r in execution_rounds), \
         "Implement should execute when start_at matches nested step"
 
     # Verify that steps before the target were skipped

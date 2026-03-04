@@ -49,19 +49,19 @@ class RunTestsStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="run_tests", name="Run Tests")
 
-    def run(self, context: PipelineContext) -> None:
+    def run(self, context: PipelineContext) -> PipelineContext:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             context: The current pipeline context
         """
-        self._execute(context)
+        return self._execute(context)
 
     def should_run(self, context: PipelineContext) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext) -> int:
+    def _execute(self, context: PipelineContext) -> PipelineContext:
         php_file = context.php_file
         run_dir = context.run_dir
         runner = context.runner
@@ -72,7 +72,8 @@ class RunTestsStep(BasePipelineStep):
         module_root = _module_root_from_rel(str(php_file))
         if not module_root:
             print(f"Error: Could not infer module root from {php_file}")
-            return 1
+            context.test_exit_code = 1
+            return context
 
         # Ensure we use the full path for existence checks.
         # runner.project_root might be a string or Path.
@@ -184,10 +185,10 @@ class RunTestsStep(BasePipelineStep):
 
         (run_dir / "tests.exitcode").write_text(str(total_ec))
         context.test_exit_code = total_ec
-        return total_ec
+        return context
 
 
-def run(ctx: PipelineContext) -> int:
+def run(ctx: PipelineContext) -> PipelineContext:
     """Execute run tests logic (standalone)."""
     step = RunTestsStep()
     return step._execute(ctx)
@@ -233,9 +234,9 @@ def main(runner: CommandRunner | None = None) -> None:
         data_root=run_dir.parent
     )
 
-    ec = run(ctx)
+    ctx_result = run(ctx)
 
-    sys.exit(ec)
+    sys.exit(ctx_result.test_exit_code)
 
 
 def _module_root_from_rel(rel_path: str) -> str | None:

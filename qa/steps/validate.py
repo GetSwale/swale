@@ -32,7 +32,7 @@ class ValidateStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="validate", name="Validate")
 
-    def run(self, context: PipelineContext) -> None:
+    def run(self, context: PipelineContext) -> PipelineContext:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -45,7 +45,7 @@ class ValidateStep(BasePipelineStep):
         # Validate should run when plan is not complete
         return True
 
-    def _execute(self, context: PipelineContext) -> None:
+    def _execute(self, context: PipelineContext) -> PipelineContext:
         """Runs the validator agent on a single testing plan."""
         print("──────────────────────────────────────")
         print("    Step 5: Validating")
@@ -81,7 +81,7 @@ class ValidateStep(BasePipelineStep):
         # because CommandRunner.run_oc does not yet support log_file correctly
         # with the Popen implementation in run_captured.
         cmd = ["bash", str(context.runner.oc_run_path), "run", "--agent", "qa-validator", translated_prompt]
-        ec = context.runner.run_captured(cmd, log_file=log, env=env).returncode
+        ec, _ = context.runner.run_captured(cmd, log_file=log, env=env)
 
         if ec != 0:
             print(f"    ⚠️  Validator failed for {context.plan}")

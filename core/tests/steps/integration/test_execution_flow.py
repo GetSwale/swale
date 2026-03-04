@@ -224,13 +224,13 @@ class TestExecutionFlowWithConditionals:
 
         # Wrap with parent that has child_slugs
         seq.add_step("tactical", "tactical",
-                     lambda c: tactical_seq._execute(c).ctx,
-                     child_slugs=["implement", "run_tests"])
+                     lambda c: tactical_seq._execute(c),
+                     child_slugs=["impl", "tests"])
 
         # Start from implement (child of tactical)
         from opencode_pipelines.core.gating import create_gating_manager_from_context
-        ctx = ExecutionContext(start_at="implement")
-        ctx.gating = create_gating_manager_from_context("implement")
+        ctx = ExecutionContext(start_at="impl")
+        ctx.gating = create_gating_manager_from_context("impl")
 
         from opencode_pipelines.core.executor import PipelineExecutor
         executor = PipelineExecutor()
@@ -251,7 +251,7 @@ class TestExecutionFlowEdgeCases:
         ctx = ExecutionContext()
         result = seq._execute(ctx)
 
-        assert result.ctx is ctx, "Empty sequence should return context unchanged"
+        assert result.start_at == ctx.start_at, "Empty sequence should preserve context properties"
 
     def test_single_step_sequence(self):
         """Test sequence with single step."""

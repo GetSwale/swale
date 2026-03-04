@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional, Union, Generic, TypeVar
 
 from opencode_pipelines.core.models import PipelineContext
-from .simple import SimpleStep, StepResult
+from .simple import SimpleStep
 from .base import BaseStep
 
 T = TypeVar("T")
@@ -128,7 +128,7 @@ class LoopSequence(CompositeStep[T], Generic[T]):
         self,
         name: str | None = None,
         slug: str | None = None,
-        max_loops: int = 1,
+        max_loops: int | None = None,
         condition: Callable[[PipelineContext[T]], bool] | None = None,
         steps: Optional[Union['StepSequence[T]', list[BaseStep[T]]]] = None,
         description: Optional[str] = None,
@@ -147,6 +147,7 @@ class LoopSequence(CompositeStep[T], Generic[T]):
         object.__setattr__(self, 'slug', actual_slug)
 
         # Support both new and old parameter names
+        # Default to 1 if none provided
         self.max_loops = max_iterations if max_iterations is not None else (max_loops if max_loops is not None else 1)
         self.condition = check_condition if check_condition is not None else condition
         self.description = description
@@ -177,8 +178,12 @@ class LoopSequence(CompositeStep[T], Generic[T]):
         iteration_attr = f"{safe_slug}_iteration"
         max_attr = f"max_{safe_slug}_loops"
 
-        # Get current iteration (0 if not set)
-        current_iteration = getattr(ctx, iteration_attr, 0)
+        # Support both dynamic_fields and direct attributes
+        current_iteration = 0
+        if hasattr(ctx, 'dynamic_fields') and iteration_attr in ctx.dynamic_fields:
+            current_iteration = ctx.dynamic_fields[iteration_attr]
+        else:
+            current_iteration = getattr(ctx, iteration_attr, 0)
 
         # Get configured max (use loop's max_loops as default if not in context)
         configured_max = getattr(ctx, max_attr, self.max_loops)
@@ -228,27 +233,42 @@ class LoopSequence(CompositeStep[T], Generic[T]):
         Returns:
             PipelineContext: Updated context after all iterations complete
         """
-        safe_slug = self.slug.replace('-', '_')
-        iteration_attr = f"{safe_slug}_iteration"
+        # If we have a PipelineExecutor, use it to handle gating and visiting
+        try:
+            from opencode_pipelines.core.executor import PipelineExecutor
+            executor = PipelineExecutor()
+            return executor._visit_loop(self, ctx)
+        except (ImportError, Exception):
+            # Fallback for standalone execution
+            safe_slug = self.slug.replace('-', '_')
+            iteration_attr = f"{safe_slug}_iteration"
 
-        # Initialize iteration count in context if not present
-        if not hasattr(ctx, iteration_attr):
-            ctx.dynamic_fields[iteration_attr] = 0
+            # Initialize iteration count in context if not present
+            if not hasattr(ctx, iteration_attr):
+                ctx.dynamic_fields[iteration_attr] = 0
 
-        # Run loop iterations
-        while self.should_run(ctx):
-            # Check custom termination condition if provided
-            if self.condition and not self.condition(ctx):
-                break
+            # Run loop iterations
+            while self.should_run(ctx):
+                # Check custom termination condition if provided
+                if self.condition and not self.condition(ctx):
+                    break
 
-            # Execute child steps in sequence
-            for step in self.steps:
-                ctx = step._execute(ctx)
+                # Increment global counter BEFORE iteration
+                ctx = ctx.replace(total_loops=ctx.total_loops + 1)
 
-            # Increment iteration count
-            ctx.dynamic_fields[iteration_attr] = getattr(ctx, iteration_attr, 0) + 1
+                # Execute child steps in sequence
+                for step in self.steps:
+                    ctx = step._execute(ctx)
 
-        return ctx
+                # Increment iteration count
+                ctx.dynamic_fields[iteration_attr] = self._get_iteration_value(ctx, iteration_attr) + 1
+
+            return ctx
+
+    def _get_iteration_value(self, ctx: PipelineContext[T], iteration_attr: str) -> int:
+        if hasattr(ctx, "dynamic_fields") and iteration_attr in ctx.dynamic_fields:
+            return ctx.dynamic_fields[iteration_attr]
+        return getattr(ctx, iteration_attr, 0)
 
 
 class StepSequence(CompositeStep[T], Generic[T]):
@@ -364,9 +384,17 @@ class StepSequence(CompositeStep[T], Generic[T]):
         Returns:
             PipelineContext: Updated context after all steps in sequence execute
         """
-        for step in self.steps:
-            ctx = step._execute(ctx)
-        return ctx
+        # If we have a PipelineExecutor, use it to handle gating and visiting
+        # This is the preferred way to execute sequences.
+        try:
+            from opencode_pipelines.core.executor import PipelineExecutor
+            executor = PipelineExecutor()
+            return executor._visit_sequence(self, ctx)
+        except (ImportError, Exception):
+            # Fallback for standalone execution without executor
+            for step in self.steps:
+                ctx = step._execute(ctx)
+            return ctx
 
     def contains_slug(self, slug: str) -> bool:
         """Recursively check if this sequence or any nested steps contain the slug.

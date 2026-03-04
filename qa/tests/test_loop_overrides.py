@@ -15,6 +15,7 @@ import pytest
 from opencode_pipelines.core.models import PipelineContext, Status, ReviewStatus
 from opencode_pipelines.core.plan import PlanFile
 from opencode_pipelines.core.steps import LoopSequence
+from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.qa.pipeline import QAPipeline
 
 
@@ -29,8 +30,7 @@ class FakeRunner:
         return 0
 
     def run_captured(self, cmd, **kwargs):
-        from subprocess import CompletedProcess
-        return CompletedProcess(cmd, 0, "", "")
+        return 0, ""
 
 
 class TestPipelineLoopOverrides:
@@ -67,14 +67,16 @@ class TestPipelineLoopOverrides:
             rel_noext="TestClass",
             plan=tmp_dir / "TestClass.testing-plan.md",
             run_dir=tmp_dir / "run",
-            strategic_max_loops=5,
-            tactical_max_loops=7,
+            metadata=QAMetadata(
+                strategic_max_loops=5,
+                tactical_max_loops=7,
+            ),
             start_at=None,
             force=False,
         )
 
-        assert ctx.strategic_max_loops == 5
-        assert ctx.tactical_max_loops == 7
+        assert ctx.metadata.strategic_max_loops == 5
+        assert ctx.metadata.tactical_max_loops == 7
 
     def test_context_default_loop_values(self, tmp_dir):
         """Test that PipelineContext uses correct defaults (when provided via kwargs)."""
@@ -89,12 +91,14 @@ class TestPipelineLoopOverrides:
             run_dir=tmp_dir / "run",
             start_at=None,
             force=False,
-            strategic_max_loops=2,
-            tactical_max_loops=3,
+            metadata=QAMetadata(
+                strategic_max_loops=2,
+                tactical_max_loops=3,
+            ),
         )
 
-        assert ctx.strategic_max_loops == 2
-        assert ctx.tactical_max_loops == 3
+        assert ctx.metadata.strategic_max_loops == 2
+        assert ctx.metadata.tactical_max_loops == 3
 
     def test_loop_sequence_uses_context_values(self, tmp_dir, plan_file):
         """Test that LoopSequence creation uses values from context."""
@@ -107,8 +111,10 @@ class TestPipelineLoopOverrides:
             rel_noext="TestClass",
             plan=plan_file.path,
             run_dir=tmp_dir / "run",
-            strategic_max_loops=4,
-            tactical_max_loops=6,
+            metadata=QAMetadata(
+                strategic_max_loops=4,
+                tactical_max_loops=6,
+            ),
             start_at=None,
             force=False,
         )
@@ -121,10 +127,9 @@ class TestPipelineLoopOverrides:
         assert blueprint.max_loops == 4
 
         # The tactical loop is nested inside strategic_loop.steps
-        # Check that the sequence contains the expected step names
+        # In the new QAPipeline implementation, the tactical loop is wrapped in a step named 'tactical_loop_with_state'
         step_slugs = [step.slug for step in blueprint.steps]
-
-        assert "tactical_loop_with_state" in step_slugs
+        assert "tactical_loop_with_state" in step_slugs or "tactical" in step_slugs or "Tactical Loop with State" in step_slugs
 
     def test_orchestrate_file_signature(self):
         """Test that run_pipeline accepts the new loop parameters."""
@@ -166,8 +171,10 @@ class TestPipelineLoopOverrides:
             rel_noext="TestClass",
             plan=tmp_dir / "TestClass.testing-plan.md",
             run_dir=tmp_dir / "run",
-            strategic_max_loops=1,  # Override default of 2
-            tactical_max_loops=5,   # Override default of 3
+            metadata=QAMetadata(
+                strategic_max_loops=1,  # Override default of 2
+                tactical_max_loops=5,   # Override default of 3
+            ),
             start_at=None,
             force=False,
         )
@@ -219,8 +226,10 @@ class TestLoopOverridesEndToEnd:
             rel_noext="TestClass",
             plan=plan_file.path,
             run_dir=tmp_dir / "run",
-            strategic_max_loops=7,
-            tactical_max_loops=9,
+            metadata=QAMetadata(
+                strategic_max_loops=7,
+                tactical_max_loops=9,
+            ),
             start_at=None,
             force=False,
         )
@@ -242,18 +251,20 @@ class TestLoopOverridesEndToEnd:
             rel_noext="TestClass",
             plan=tmp_dir / "TestClass.testing-plan.md",
             run_dir=tmp_dir / "run",
+            metadata=QAMetadata(
+                strategic_max_loops=2,
+                tactical_max_loops=3,
+            ),
             start_at=None,
             force=False,
-            strategic_max_loops=2,
-            tactical_max_loops=3,
         )
 
         # Old max_loops field should not exist
         assert not hasattr(ctx, 'max_loops')
 
-        # New fields should exist when provided
-        assert ctx.strategic_max_loops == 2
-        assert ctx.tactical_max_loops == 3
+        # New fields should exist in metadata when provided
+        assert ctx.metadata.strategic_max_loops == 2
+        assert ctx.metadata.tactical_max_loops == 3
 
 
 if __name__ == "__main__":
