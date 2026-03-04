@@ -1,18 +1,37 @@
 from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Optional, Any, TYPE_CHECKING
 from opencode_pipelines.core.types import PlanStatus, ImplementationStatus, ValidationStatus
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models.models import PipelineContext
 
 @dataclass(frozen=False)
 class QAMetadata:
     plan_status: PlanStatus = PlanStatus("DRAFT")
     implementation_status: ImplementationStatus = ImplementationStatus("NOT_STARTED")
     validation_status: ValidationStatus = ValidationStatus("NOT_STARTED")
-    # Loop counters previously in dynamic_fields
+
+    # Loop counters
     strategic_iteration: int = 1
     tactical_iteration: int = 1
     strategic_max_loops: int = 2
     tactical_max_loops: int = 3
 
-    def to_dict(self) -> dict:
+    # Domain-specific file tracking fields (MOVED FROM PipelineContext)
+    php_file: Optional[Path] = None
+    rel_path: Optional[str] = None
+    rel_noext: Optional[str] = None
+
+    # Test execution results (MOVED FROM PipelineContext)
+    test_exit_code: Optional[int] = None
+
+    # Analysis artifacts (MOVED FROM PipelineContext)
+    analysis_file: Optional[Path] = None
+    unit_log_override: Optional[Path] = None
+    kernel_log_override: Optional[Path] = None
+
+    def to_dict(self) -> dict[str, Any]:
         return {
             "plan_status": self.plan_status,
             "implementation_status": self.implementation_status,
@@ -21,4 +40,34 @@ class QAMetadata:
             "tactical_iteration": self.tactical_iteration,
             "strategic_max_loops": self.strategic_max_loops,
             "tactical_max_loops": self.tactical_max_loops,
+            "php_file": str(self.php_file) if self.php_file else None,
+            "rel_path": self.rel_path,
+            "rel_noext": self.rel_noext,
+            "test_exit_code": self.test_exit_code,
+            "analysis_file": str(self.analysis_file) if self.analysis_file else None,
+            "unit_log_override": str(self.unit_log_override) if self.unit_log_override else None,
+            "kernel_log_override": str(self.kernel_log_override) if self.kernel_log_override else None,
         }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "QAMetadata":
+        """Deserialize metadata dictionary back to QAMetadata instance."""
+        return cls(
+            plan_status=data.get("plan_status", PlanStatus("DRAFT")),
+            implementation_status=data.get("implementation_status", ImplementationStatus("NOT_STARTED")),
+            validation_status=data.get("validation_status", ValidationStatus("NOT_STARTED")),
+            strategic_iteration=data.get("strategic_iteration", 1),
+            tactical_iteration=data.get("tactical_iteration", 1),
+            strategic_max_loops=data.get("strategic_max_loops", 2),
+            tactical_max_loops=data.get("tactical_max_loops", 3),
+            php_file=Path(data["php_file"]) if data.get("php_file") else None,
+            rel_path=data.get("rel_path"),
+            rel_noext=data.get("rel_noext"),
+            test_exit_code=int(data["test_exit_code"]) if data.get("test_exit_code") else None,
+            analysis_file=Path(data["analysis_file"]) if data.get("analysis_file") else None,
+            unit_log_override=Path(data["unit_log_override"]) if data.get("unit_log_override") else None,
+            kernel_log_override=Path(data["kernel_log_override"]) if data.get("kernel_log_override") else None,
+        )
+
+# Type alias for clarity when referencing QA-specific context
+QACtx = "PipelineContext[QAMetadata]"

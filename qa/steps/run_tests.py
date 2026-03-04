@@ -39,7 +39,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from opencode_pipelines.core.runner import CommandRunner
 
-from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.step_base import BasePipelineStep
 
 
@@ -49,7 +49,7 @@ class RunTestsStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="run_tests", name="Run Tests")
 
-    def run(self, context: PipelineContext) -> PipelineContext:
+    def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -57,12 +57,12 @@ class RunTestsStep(BasePipelineStep):
         """
         return self._execute(context)
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def should_run(self, context: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext) -> PipelineContext:
-        php_file = context.php_file
+    def _execute(self, context: QACtx) -> QACtx:
+        php_file = context.metadata.php_file
         run_dir = context.run_dir
         runner = context.runner
 
@@ -72,7 +72,7 @@ class RunTestsStep(BasePipelineStep):
         module_root = _module_root_from_rel(str(php_file))
         if not module_root:
             print(f"Error: Could not infer module root from {php_file}")
-            context.test_exit_code = 1
+            context.metadata.test_exit_code = 1
             return context
 
         # Ensure we use the full path for existence checks.
@@ -184,11 +184,11 @@ class RunTestsStep(BasePipelineStep):
                 json_file.write_text('{"error":"Could not parse test results"}')
 
         (run_dir / "tests.exitcode").write_text(str(total_ec))
-        context.test_exit_code = total_ec
+        context.metadata.test_exit_code = total_ec
         return context
 
 
-def run(ctx: PipelineContext) -> PipelineContext:
+def run(ctx: QACtx) -> QACtx:
     """Execute run tests logic (standalone)."""
     step = RunTestsStep()
     return step._execute(ctx)
@@ -210,6 +210,7 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 def main(runner: CommandRunner | None = None) -> None:
     from opencode_pipelines.core.runner import CommandRunner
+    from opencode_pipelines.core.models.models import PipelineContext
 
     if len(sys.argv) < 3:
         print("Usage: python3 run_tests.py <php_file> <run_dir>")
@@ -220,14 +221,18 @@ def main(runner: CommandRunner | None = None) -> None:
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
 
-    ctx = PipelineContext(
-        runner=runner,
+    metadata = QAMetadata(
         php_file=php_file,
         rel_path=str(php_file),
         rel_noext=str(php_file.with_suffix('')),
+        strategic_max_loops=1,
+    )
+
+    ctx = PipelineContext[QAMetadata](
+        runner=runner,
         plan=run_dir / "plan.md", # Dummy plan path for CLI usage
         run_dir=run_dir,
-        strategic_max_loops=1,
+        metadata=metadata,
         start_at=None,
         gating=None,
         force=False,
@@ -236,7 +241,7 @@ def main(runner: CommandRunner | None = None) -> None:
 
     ctx_result = run(ctx)
 
-    sys.exit(ctx_result.test_exit_code)
+    sys.exit(ctx_result.metadata.test_exit_code)
 
 
 def _module_root_from_rel(rel_path: str) -> str | None:

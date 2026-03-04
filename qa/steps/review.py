@@ -24,8 +24,9 @@ PROJECT_ROOT = Path(_env_root).resolve()
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
+from opencode_pipelines.core.models.models import ReviewStatus
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.models import PipelineContext, ReviewStatus
+from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan
 from opencode_pipelines.core.exceptions import HumanReviewRequired, PipelineStop
 from opencode_pipelines.core.step_base import BasePipelineStep
@@ -37,7 +38,7 @@ class ReviewStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="review", name="Review")
 
-    def run(self, context: PipelineContext) -> None:
+    def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -45,11 +46,11 @@ class ReviewStep(BasePipelineStep):
         """
         return self._execute(context)
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def should_run(self, context: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext) -> None:
+    def _execute(self, context: QACtx) -> QACtx:
         """Execute review logic (standalone)."""
         print("──────────────────────────────────────")
         print("    Step 2: Reviewing")
@@ -81,12 +82,13 @@ class ReviewStep(BasePipelineStep):
         )
 
         print(f"    ✅  Orchestrator updated plan state for {context.plan.name}")
+        return context
 
 
-def run(ctx: PipelineContext) -> None:
+def run(ctx: QACtx) -> QACtx:
     """Execute review logic (standalone)."""
     step = ReviewStep()
-    step._execute(ctx)
+    return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -97,6 +99,8 @@ def main(runner: CommandRunner | None = None) -> None:
 
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+
+    from opencode_pipelines.core.models.models import PipelineContext
 
     directory = Path(args.directory)
     if not directory.is_dir():
@@ -114,14 +118,17 @@ def main(runner: CommandRunner | None = None) -> None:
     errors = 0
 
     for plan in plans:
-        ctx = PipelineContext(
-            runner=runner,
+        metadata = QAMetadata(
             php_file=Path("unknown.php"),
             rel_path=str(plan).replace(".testing-plan.md", ".php"),
             rel_noext=str(plan).replace(".testing-plan.md", ""),
+            strategic_max_loops=1,
+        )
+        ctx = PipelineContext[QAMetadata](
+            runner=runner,
             plan=plan,
             run_dir=Path(args.directory),
-            strategic_max_loops=1,
+            metadata=metadata,
             start_at=None,
             gating=None,
             force=args.force,

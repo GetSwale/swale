@@ -11,13 +11,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args, PROJECT_ROOT
-from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.step_base import BasePipelineStep
 from opencode_pipelines.core.gating import create_gating_manager_from_context
 
 
-def run(ctx: PipelineContext) -> PipelineContext:
+def run(ctx: QACtx) -> QACtx:
     """Execute analysis step."""
     step = AnalyzeStep()
     return step._execute(ctx)
@@ -26,6 +26,7 @@ def run(ctx: PipelineContext) -> PipelineContext:
 def main(runner: CommandRunner | None = None) -> None:
     import argparse
     import sys
+    from opencode_pipelines.core.models.models import PipelineContext
     parser = argparse.ArgumentParser()
     parser.add_argument("php_file")
     args = parser.parse_args()
@@ -53,13 +54,18 @@ def main(runner: CommandRunner | None = None) -> None:
 
     gating = create_gating_manager_from_context(None)
 
-    ctx = PipelineContext(
-        runner=runner,
+    metadata = QAMetadata(
         php_file=php_file,
         rel_path=rel_str,
         rel_noext=rel_noext,
+        analysis_file=analysis_file
+    )
+
+    ctx = PipelineContext[QAMetadata](
+        runner=runner,
         plan=Path(""),  # Not used in analysis
         run_dir=DATA_ROOT / "runs" / rel_noext,
+        metadata=metadata,
         gating=gating,
         start_at=None,
         force=False,
@@ -76,7 +82,7 @@ class AnalyzeStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="analyze", name="Analysis")
 
-    def run(self, context: PipelineContext) -> PipelineContext:
+    def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -84,30 +90,36 @@ class AnalyzeStep(BasePipelineStep):
         """
         return self._execute(context)
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def should_run(self, context: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, ctx: PipelineContext) -> PipelineContext:
+    def _execute(self, ctx: QACtx) -> QACtx:
         print("──────────────────────────────────────")
         print("  Step 0: Analysis")
         print("──────────────────────────────────────")
 
-        prompt = f"your file is: {ctx.php_file}, analysis output path: {ctx.analysis_file}"
+        if not ctx.metadata.analysis_file:
+            # Initialize analysis file if not present
+            analysis_file = DATA_ROOT / "analysis" / f"{ctx.metadata.rel_noext}.analysis.md"
+            analysis_file.parent.mkdir(parents=True, exist_ok=True)
+            ctx.metadata.analysis_file = analysis_file
+
+        prompt = f"your file is: {ctx.metadata.php_file}, analysis output path: {ctx.metadata.analysis_file}"
 
         print("🔍  Running analyzer")
         translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
         ctx.runner.run_oc("qa-analyzer", translated_prompt)
 
-        if not ctx.analysis_file.exists():
-            msg = f"Analyzer produced no output at {ctx.analysis_file}"
+        if not ctx.metadata.analysis_file.exists():
+            msg = f"Analyzer produced no output at {ctx.metadata.analysis_file}"
             raise PipelineStop(msg)
 
-        if ctx.analysis_file.stat().st_size < 100:
-            msg = f"Analyzer output appears empty or truncated: {ctx.analysis_file}"
+        if ctx.metadata.analysis_file.stat().st_size < 100:
+            msg = f"Analyzer output appears empty or truncated: {ctx.metadata.analysis_file}"
             raise PipelineStop(msg)
 
-        print(f"✅  Analysis written: {ctx.analysis_file.relative_to(ctx.runner.project_root)}")
+        print(f"✅  Analysis written: {ctx.metadata.analysis_file.relative_to(ctx.runner.project_root)}")
         print()
 
         return ctx

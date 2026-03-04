@@ -23,8 +23,9 @@ _env_root = os.environ.get("QA_PROJECT_ROOT")
 PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
+from opencode_pipelines.core.models.models import Status
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.models import PipelineContext, Status
+from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan
 from opencode_pipelines.core.exceptions import PipelineStop, NonTestEditsDetected
 from opencode_pipelines.core.gating import create_gating_manager_from_context
@@ -38,7 +39,7 @@ class ImplementStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="implement", name="Implement")
 
-    def run(self, context: PipelineContext) -> None:
+    def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -46,11 +47,11 @@ class ImplementStep(BasePipelineStep):
         """
         return self._execute(context)
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def should_run(self, context: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext) -> None:
+    def _execute(self, context: QACtx) -> QACtx:
         """Execute implementation logic (standalone)."""
         print("  ────────────────────────────────────")
         print("    Step 3: Implementing/Fixing")
@@ -60,7 +61,7 @@ class ImplementStep(BasePipelineStep):
 
         # Parity fix: the steps file never passes error logs to the agent in fix mode.
         # The orchestrator does this when tactical iteration > 1.
-        tact_iter = getattr(context, 'tactical_iteration', 1)
+        tact_iter = context.metadata.tactical_iteration
         if tact_iter > 1:
             test_logs = ""
             for log_name in ("phpunit-unit.log", "phpunit-kernel.log"):
@@ -126,11 +127,13 @@ class ImplementStep(BasePipelineStep):
             print("⛔  Non-test edits detected. Marked plan for human review.")
             raise NonTestEditsDetected("Non-test edits detected in module root")
 
+        return context
 
-def run(ctx: PipelineContext) -> None:
+
+def run(ctx: QACtx) -> QACtx:
     """Execute implementation logic (standalone)."""
     step = ImplementStep()
-    step._execute(ctx)
+    return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -140,6 +143,8 @@ def main(runner: CommandRunner | None = None) -> None:
 
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+
+    from opencode_pipelines.core.models.models import PipelineContext
 
     directory = Path(args.directory)
     if not directory.is_dir():
@@ -174,15 +179,19 @@ def main(runner: CommandRunner | None = None) -> None:
 
         gating = create_gating_manager_from_context(None)
 
-        ctx = PipelineContext(
-            runner=runner,
+        metadata = QAMetadata(
             php_file=Path("unknown.php"),
             rel_path="unknown.php",
             rel_noext="unknown",
+            strategic_max_loops=0,
+        )
+
+        ctx = PipelineContext[QAMetadata](
+            runner=runner,
             plan=plan,
             run_dir=plan.parent,
+            metadata=metadata,
             gating=gating,
-            strategic_max_loops=0,
             start_at=None,
             force=False,
             data_root=Path(".")

@@ -17,8 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from opencode_pipelines.core.models.models import Status
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.models import PipelineContext, Status
+from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.plan import (
     PlanFile, validate_plan_detailed, snapshot_plan
 )
@@ -32,7 +33,7 @@ class ValidateStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="validate", name="Validate")
 
-    def run(self, context: PipelineContext) -> PipelineContext:
+    def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -40,18 +41,18 @@ class ValidateStep(BasePipelineStep):
         """
         return self._execute(context)
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def should_run(self, context: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         # Validate should run when plan is not complete
         return True
 
-    def _execute(self, context: PipelineContext) -> PipelineContext:
+    def _execute(self, context: QACtx) -> QACtx:
         """Runs the validator agent on a single testing plan."""
         print("──────────────────────────────────────")
         print("    Step 5: Validating")
         print("──────────────────────────────────────")
 
-        test_ec = context.test_exit_code
+        test_ec = context.metadata.test_exit_code
         if test_ec is None:
             ec_file = context.run_dir / "tests.exitcode"
             test_ec = int(ec_file.read_text().strip()) if ec_file.exists() else 1
@@ -119,12 +120,13 @@ class ValidateStep(BasePipelineStep):
             raise PipelineStop("Validator corrupted the plan file")
 
         snapshot_plan(context.plan, context.run_dir, "validated")
+        return context
 
 
-def run(ctx: PipelineContext) -> None:
+def run(ctx: QACtx) -> QACtx:
     """Execute validation logic (standalone)."""
     step = ValidateStep()
-    step._execute(ctx)
+    return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -141,13 +143,14 @@ def main(runner: CommandRunner | None = None) -> None:
     Currently, this CLI wrapper is primarily for manual bulk validation.
     """
     import argparse
+    from opencode_pipelines.core.models.models import PipelineContext
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")
     args = parser.parse_args()
 
     from opencode_pipelines.core.runner import CommandRunner
     from opencode_pipelines.core.plan import PlanFile
-    from opencode_pipelines.core.models import Status
+    from opencode_pipelines.core.models.models import Status
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     _env_root = os.environ.get("QA_PROJECT_ROOT")
@@ -198,14 +201,17 @@ def main(runner: CommandRunner | None = None) -> None:
         # We don't have a specific run_dir, so we'll use the plan's directory
         # as a fallback run_dir for logs if needed, but run() will try to
         # read tests.exitcode from it.
-        ctx = PipelineContext(
-            runner=runner,
+        metadata = QAMetadata(
             php_file=Path("unknown.php"),  # Not used by run()
             rel_path="unknown.php",
             rel_noext="unknown",
+            strategic_max_loops=0,
+        )
+        ctx = PipelineContext[QAMetadata](
+            runner=runner,
             plan=plan,
             run_dir=plan.parent,
-            strategic_max_loops=0,
+            metadata=metadata,
             start_at=None,
             gating=None,
             force=False,

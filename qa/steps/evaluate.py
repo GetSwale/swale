@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional, List, Any
 
-from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.step_base import BasePipelineStep
 from opencode_pipelines.core.gating import create_gating_manager_from_context
 
@@ -220,7 +220,7 @@ class EvaluateStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="evaluate", name="Evaluate")
 
-    def run(self, context: PipelineContext) -> PipelineContext:
+    def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -228,18 +228,18 @@ class EvaluateStep(BasePipelineStep):
         """
         return self._execute(context)
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def should_run(self, context: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext) -> PipelineContext:
+    def _execute(self, context: QACtx) -> QACtx:
         """Parse PHPUnit JSON results and generate normalized output.
 
         Args:
-            context: PipelineContext containing runner, php_file, run_dir, etc.
+            context: QACtx containing runner, metadata, run_dir, etc.
 
         Returns:
-            PipelineContext
+            QACtx
         """
         print("────────────────────────────────────────")
         print("     Evaluating Test Output")
@@ -247,7 +247,7 @@ class EvaluateStep(BasePipelineStep):
 
         run_dir = context.run_dir
         runner = context.runner
-        php_file = Path(context.php_file)
+        php_file = Path(context.metadata.php_file)
         project_root = runner.project_root
 
         module_root = _module_root_from_php(php_file, project_root)
@@ -258,7 +258,7 @@ class EvaluateStep(BasePipelineStep):
         run_dir.mkdir(parents=True, exist_ok=True)
 
         # Look for JSON result file (new format) or fall back to text logs (legacy)
-        json_log_path = context.unit_log_override if context.unit_log_override else (run_dir / "phpunit-results.json")
+        json_log_path = context.metadata.unit_log_override if context.metadata.unit_log_override else (run_dir / "phpunit-results.json")
 
         exit_code_path = run_dir / "tests.exitcode"
         exit_code = -1
@@ -347,6 +347,7 @@ def _module_root_from_php(php_file: Path, project_root: Path) -> Optional[str]:
 
 if __name__ == "__main__":
     from opencode_pipelines.core.runner import CommandRunner
+    from opencode_pipelines.core.models.models import PipelineContext
 
     if len(sys.argv) < 3:
         print("Usage: python3 evaluate.py <project_root> <run_dir>")
@@ -360,15 +361,19 @@ if __name__ == "__main__":
 
     gating = create_gating_manager_from_context(None)
 
-    ctx = PipelineContext(
-        runner=runner,
+    metadata = QAMetadata(
         php_file=php_file,
         rel_path=str(php_file),
         rel_noext=str(php_file.with_suffix('')),
+        strategic_max_loops=1,
+    )
+
+    ctx = PipelineContext[QAMetadata](
+        runner=runner,
         plan=run_dir / "plan.md",
         run_dir=run_dir,
+        metadata=metadata,
         gating=gating,
-        strategic_max_loops=1,
         start_at=None,
         force=False,
         data_root=Path(".")

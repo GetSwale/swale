@@ -65,37 +65,25 @@ class PipelineState:
 
 class PipelineContext(Generic[T]):
     runner: "CommandRunnerProtocol"
-    php_file: Path
-    rel_path: str
-    rel_noext: str
     plan: Path
     run_dir: Path
     start_at: Optional[str | int]
     force: bool
     gating: "GatingManagerProtocol | None"
     total_loops: int
-    test_exit_code: Optional[int]
     dynamic_fields: dict[str, Any]
     data_root: Optional[Path]
-    analysis_file: Optional[Path]
     ignored_paths: list[str]
-    unit_log_override: Optional[Path]
-    kernel_log_override: Optional[Path]
     metadata: T
 
     __slots__ = (
-        'runner', 'php_file', 'rel_path', 'rel_noext', 'plan', 'run_dir',
-        'start_at', 'force', 'gating', 'total_loops', 'test_exit_code',
-        'dynamic_fields', 'data_root', 'analysis_file', 'ignored_paths',
-        'unit_log_override', 'kernel_log_override', 'metadata'
+        'runner', 'plan', 'run_dir', 'start_at', 'force', 'gating',
+        'total_loops', 'dynamic_fields', 'data_root', 'ignored_paths', 'metadata'
     )
 
     def __init__(
         self,
         runner: "CommandRunnerProtocol",
-        php_file: Path,
-        rel_path: str,
-        rel_noext: str,
         plan: Path,
         run_dir: Path,
         metadata: T = None,  # type: ignore
@@ -103,28 +91,23 @@ class PipelineContext(Generic[T]):
         force: bool = False,
         gating: "GatingManagerProtocol | None" = None,
         **kwargs: Any
-    ):
+    ) -> None:
         """Initialize pipeline execution context with explicit dependencies.
 
         Args:
             runner: CommandRunnerProtocol instance for executing commands
-            php_file: Path to the PHP file being processed
-            rel_path: Relative path string (e.g., 'src/Foo.php')
-            rel_noext: Relative path without extension (e.g., 'src/Foo')
             plan: Path to the markdown plan file
             run_dir: Directory for runtime artifacts and logs
+            metadata: Domain-specific metadata container (e.g., QAMetadata)
             start_at: Optional start point - either step slug or index
             force: If True, ignore gating and execute all steps
             gating: GatingManagerProtocol instance (required if start_at set)
-            **kwargs: Additional context attributes passed to steps
+            **kwargs: Additional context attributes passed to dynamic_fields
 
         Raises:
             ValueError: If start_at is specified but gating manager not provided
         """
         self.runner = runner
-        self.php_file = php_file
-        self.rel_path = rel_path
-        self.rel_noext = rel_noext
         self.plan = plan
         self.run_dir = run_dir
         self.start_at = start_at
@@ -134,20 +117,11 @@ class PipelineContext(Generic[T]):
 
         # Computed state (persisted in checkpoints)
         self.total_loops = kwargs.get('total_loops', 0)
-        self.test_exit_code = kwargs.get('test_exit_code')
         self.dynamic_fields = kwargs.get('dynamic_fields', {})
 
         # Configuration (CLI-configurable, not persisted in checkpoints)
         self.data_root = kwargs.get('data_root')
-        self.analysis_file = kwargs.get('analysis_file')
         self.ignored_paths = kwargs.get('ignored_paths', [])
-        self.unit_log_override = kwargs.get('unit_log_override')
-        self.kernel_log_override = kwargs.get('kernel_log_override')
-
-        # Store all other kwargs as attributes (for backward compatibility)
-        for key, value in kwargs.items():
-            # In case of slots restriction, use dynamic_fields as fallback
-            self.dynamic_fields[key] = value
 
         # Rehydrate state from checkpoint if run_dir exists and start_at is set
         if self.run_dir and self.start_at is not None:
@@ -166,63 +140,55 @@ class PipelineContext(Generic[T]):
         """Restore state from a loaded checkpoint.
 
         This method merges checkpoint data back into the context after initialization
-        when start_at is specified. It handles path reconstruction and type conversion.
+        when start_at is specified. Domain-specific rehydration is delegated to metadata.
 
         Args:
             checkpoint_data: Dictionary containing saved state from previous execution
+
+        Side Effects:
+            Updates self.total_loops, self.dynamic_fields, and calls metadata.rehydrate_from_dict() if available
         """
         ctx_dict = checkpoint_data.get("context", checkpoint_data)
 
-        # Restore core fields (convert strings back to Path where needed)
-        if 'php_file' in ctx_dict:
-            self.php_file = Path(ctx_dict['php_file'])
-
-        if 'plan' in ctx_dict:
-            self.plan = Path(ctx_dict['plan'])
-
-        # Restore computed state values
+        # Restore core computed state values (agnostic fields only)
         self.total_loops = ctx_dict.get('total_loops', 0)
         self.dynamic_fields = ctx_dict.get('dynamic_fields', {})
 
-        # Restore status tracking fields
-        if 'test_exit_code' in ctx_dict and ctx_dict['test_exit_code'] is not None:
-            self.test_exit_code = int(ctx_dict['test_exit_code'])
-
-        # Merge dynamic fields into context attributes (backward compatibility)
-        for key, value in self.dynamic_fields.items():
-             # In case of slots restriction, use dynamic_fields (already updated above)
-             # but we also want to set them as attributes if they are in slots
-             if key in self.__slots__ and key not in ('dynamic_fields', 'php_file', 'plan'):
-                 try:
-                     object.__setattr__(self, key, value)
-                 except (AttributeError, TypeError):
-                     pass
-             elif hasattr(self, '__dict__'):
-                 setattr(self, key, value)
+        # Delegate domain-specific rehydration to metadata if it supports it
+        if hasattr(self.metadata, 'rehydrate_from_dict') and callable(getattr(self.metadata, 'rehydrate_from_dict')):
+            self.metadata.rehydrate_from_dict(ctx_dict)
 
     def to_dict(self) -> dict[str, Any]:
-        """Convert context to dictionary for persistence."""
+        """Convert context to dictionary for persistence.
+
+        Only serializes core fields; domain-specific data is handled by metadata.to_dict().
+
+        Returns:
+            Dictionary containing all serializable state
+        """
         return {
-            "php_file": str(self.php_file),
-            "rel_path": self.rel_path,
-            "rel_noext": self.rel_noext,
             "plan": str(self.plan),
             "run_dir": str(self.run_dir),
             "start_at": self.start_at,
             "force": self.force,
             "total_loops": self.total_loops,
-            "test_exit_code": self.test_exit_code,
             "dynamic_fields": self.dynamic_fields,
             "data_root": str(self.data_root) if self.data_root else None,
-            "analysis_file": str(self.analysis_file) if self.analysis_file else None,
             "ignored_paths": self.ignored_paths,
             "metadata": self.metadata.to_dict() if hasattr(self.metadata, 'to_dict') else self.metadata
         }
 
-    def replace(self, **kwargs: Any) -> PipelineContext[T]:
+    def replace(self, **kwargs: Any) -> "PipelineContext[T]":
         """Return a new instance with the specified fields updated.
 
         This mimics dataclasses.replace() for our non-dataclass slotted object.
+        Only accepts fields defined in __slots__.
+
+        Args:
+            **kwargs: Fields to update (must be in __slots__)
+
+        Returns:
+            New PipelineContext instance with updated values
         """
         # Get current fields from slots
         all_fields: dict[str, Any] = {}
@@ -230,15 +196,13 @@ class PipelineContext(Generic[T]):
             if hasattr(self, key):
                 all_fields[key] = getattr(self, key)
 
-        # Overlay updates from kwargs
-        all_fields.update(kwargs)
+        # Overlay updates from kwargs (filter to only allowed slots)
+        valid_keys = set(self.__slots__)
+        for key, value in kwargs.items():
+            if key in valid_keys:
+                all_fields[key] = value
 
-        # Merge dynamic_fields correctly
-        # If dynamic_fields is in kwargs, it overrides.
-        # Otherwise it's already in all_fields.
-
-        # type ignore because we are passing all fields by name
-        return PipelineContext(**all_fields)  # type: ignore
+        return PipelineContext(**all_fields)
 
     def _rehydrate_from_checkpoint_file(self) -> Optional[Dict[str, Any]]:
         """Load checkpoint file and return deserialized data.
@@ -280,7 +244,6 @@ class PipelineContext(Generic[T]):
             )
 
             print(f"  ℹ️ Rehydrating from checkpoint: {checkpoint_file.metadata.created_at}")  # noqa: T201
-            print(f"      Total loops: {checkpoint_file.total_loops}, Test exit code: {checkpoint_file.test_exit_code}")  # noqa: T201
             if loop_status:
                 print(f"      Loop counters: [{loop_status}]")  # noqa: T201
 
@@ -304,9 +267,6 @@ class PipelineContext(Generic[T]):
     @staticmethod
     def with_gating(
         runner: "CommandRunnerProtocol",
-        php_file: Path,
-        rel_path: str,
-        rel_noext: str,
         plan: Path,
         run_dir: Path,
         metadata: T = None,  # type: ignore
@@ -316,20 +276,14 @@ class PipelineContext(Generic[T]):
     ) -> "PipelineContext[T]":
         """Factory method that creates PipelineContext with auto-generated gating.
 
-        Use this method when you want the convenience of automatic gating creation.
-        For explicit control over dependencies, use __init__ directly.
-
         Args:
             runner: Command runner instance
-            php_file: Path to PHP file being processed
-            rel_path: Relative path string
-            rel_noext: Relative path without extension
             plan: Path to plan file
             run_dir: Directory for runtime artifacts
-            metadata: Domain-specific metadata
+            metadata: Domain-specific metadata container
             start_at: Optional start point (slug or index)
             force: Force execution flag
-            **kwargs: Additional context attributes
+            **kwargs: Additional context attributes including dynamic_fields
 
         Returns:
             PipelineContext with gating manager created from start_at
@@ -340,9 +294,6 @@ class PipelineContext(Generic[T]):
 
         return PipelineContext(
             runner=runner,
-            php_file=php_file,
-            rel_path=rel_path,
-            rel_noext=rel_noext,
             plan=plan,
             run_dir=run_dir,
             metadata=metadata,

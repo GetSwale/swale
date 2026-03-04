@@ -16,7 +16,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.exceptions import PreflightFailed
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.step_base import BasePipelineStep
@@ -28,7 +28,7 @@ class PreflightStep(BasePipelineStep):
     def __init__(self):
         super().__init__(slug="preflight", name="Preflight")
 
-    def run(self, context: PipelineContext) -> None:
+    def run(self, context: QACtx) -> None:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -36,13 +36,22 @@ class PreflightStep(BasePipelineStep):
         """
         return self._execute(context)
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def should_run(self, context: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         # Preflight should always run
         return True
 
-    def _execute(self, context: PipelineContext) -> None:
-        """Execute the preflight checks."""
+    def _execute(self, context: QACtx) -> QACtx:
+        """Execute the preflight checks.
+
+        Returns:
+            Updated context (possibly modified by child steps)
+        """
+        # Check if PHP file exists
+        if not context.metadata.php_file or not context.metadata.php_file.exists():
+            raise FileNotFoundError(
+                f"PHP file not found: {context.metadata.php_file}"
+            )
         # docker
         if not shutil.which("docker"):
             raise PreflightFailed("docker is not installed or not on PATH")
@@ -76,8 +85,10 @@ class PreflightStep(BasePipelineStep):
         if ec != 0:
             raise PreflightFailed("vendor/bin/phpunit not found or not executable inside ddev container")
 
+        return context
 
-def run(context: PipelineContext) -> None:
+
+def run(context: QACtx) -> None:
     """Execute preflight checks (standalone helper)."""
     step = PreflightStep()
     step._execute(context)
@@ -90,15 +101,20 @@ def main(runner: CommandRunner | None = None) -> None:
         oc_run_path = project_root / ".opencode/bin/oc-run.sh"
         runner = CommandRunner(project_root, oc_run_path)
 
+    from opencode_pipelines.core.models.models import PipelineContext
+
     # Build a minimal ctx if needed
-    ctx = PipelineContext(
-        runner=runner,
+    metadata = QAMetadata(
         php_file=Path("."),
         rel_path="test",
         rel_noext="test",
+        strategic_max_loops=1,
+    )
+    ctx = PipelineContext[QAMetadata](
+        runner=runner,
         plan=Path("."),
         run_dir=Path("."),
-        strategic_max_loops=1,
+        metadata=metadata,
         start_at=None,
         gating=None,
         force=True,
