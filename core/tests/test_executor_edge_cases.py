@@ -791,7 +791,7 @@ class TestGenericStepHandling:
         executor_no_trace = PipelineExecutor(trace_enabled=True)
         
         # The error is wrapped in RuntimeError by the execute method
-        with pytest.raises(RuntimeError, match="has no _execute method"):
+        with pytest.raises(RuntimeError, match="No execution strategy registered"):
             executor_no_trace.execute(mock_step, pipeline_context_with_gating)
 
 

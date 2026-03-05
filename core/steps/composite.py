@@ -233,37 +233,11 @@ class LoopSequence(CompositeStep[T], Generic[T]):
         Returns:
             PipelineContext: Updated context after all iterations complete
         """
-        # If we have a PipelineExecutor, use it to handle gating and visiting
-        try:
-            from opencode_pipelines.core.executor import PipelineExecutor
-            executor: PipelineExecutor[Any] = PipelineExecutor()
-            return executor._visit_loop(self, ctx)
-        except (ImportError, Exception):
-            # Fallback for standalone execution
-            safe_slug = self.slug.replace('-', '_')
-            iteration_attr = f"{safe_slug}_iteration"
+        # Use StrategyRegistry-based executor for gating and visiting
+        from opencode_pipelines.core.executor import PipelineExecutor
 
-            # Initialize iteration count in context if not present
-            if not hasattr(ctx, iteration_attr):
-                ctx.dynamic_fields[iteration_attr] = 0
-
-            # Run loop iterations
-            while self.should_run(ctx):
-                # Check custom termination condition if provided
-                if self.condition and not self.condition(ctx):
-                    break
-
-                # Increment global counter BEFORE iteration
-                ctx = ctx.replace(total_loops=ctx.total_loops + 1)
-
-                # Execute child steps in sequence
-                for step in self.steps:
-                    ctx = step._execute(ctx)
-
-                # Increment iteration count
-                ctx.dynamic_fields[iteration_attr] = self._get_iteration_value(ctx, iteration_attr) + 1
-
-            return ctx
+        executor: PipelineExecutor[Any] = PipelineExecutor()
+        return executor.execute(self, ctx)  # type: ignore[arg-type, return-value]
 
     def _get_iteration_value(self, ctx: PipelineContext[T], iteration_attr: str) -> int:
         if hasattr(ctx, "dynamic_fields") and iteration_attr in ctx.dynamic_fields:
@@ -385,18 +359,11 @@ class StepSequence(CompositeStep[T], Generic[T]):
         Returns:
             PipelineContext: Updated context after all steps in sequence execute
         """
-        # If we have a PipelineExecutor, use it to handle gating and visiting
-        # This is the preferred way to execute sequences.
-        try:
-            from opencode_pipelines.core.executor import PipelineExecutor
+        # Use StrategyRegistry-based executor for gating and visiting
+        from opencode_pipelines.core.executor import PipelineExecutor
 
-            executor: PipelineExecutor[object] = PipelineExecutor()
-            return executor._visit_sequence(self, ctx)  # type: ignore[arg-type, return-value]
-        except (ImportError, Exception):
-            # Fallback for standalone execution without executor
-            for step in self.steps:
-                ctx = step._execute(ctx)
-            return ctx
+        executor: PipelineExecutor[Any] = PipelineExecutor()
+        return executor.execute(self, ctx)  # type: ignore[arg-type, return-value]
 
     def contains_slug(self, slug: str) -> bool:
         """Recursively check if this sequence or any nested steps contain the slug.
