@@ -223,46 +223,50 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
             # Extract loop counters (from executor.py lines 680-682)
             loop_counters = extract_loop_counters_from_context(ctx)
 
+            from opencode_pipelines.core.domain_types import (
+                PlanStatus, ImplementationStatus, ValidationStatus
+            )
+
             # Extract domain-specific fields from metadata container (lines 691-703)
             test_exit_code: Any = None
-            plan_status = "DRAFT"
-            implementation_status = "NOT_STARTED"
-            validation_status = "NOT_STARTED"
+            plan_status = PlanStatus.DRAFT
+            implementation_status = ImplementationStatus.NOT_STARTED
+            validation_status = ValidationStatus.NOT_STARTED
             analysis_file = ""
 
             if hasattr(ctx, "metadata") and ctx.metadata is not None:
                 # New pattern: extract from metadata container
                 test_exit_code = getattr(ctx.metadata, "test_exit_code", None)
-                plan_status = str(getattr(ctx.metadata, "plan_status", "DRAFT"))
-                implementation_status = str(getattr(
+                plan_status = getattr(ctx.metadata, "plan_status", PlanStatus.DRAFT)
+                implementation_status = getattr(
                     ctx.metadata,
                     "implementation_status",
-                    "NOT_STARTED"
-                ))
-                validation_status = str(getattr(
+                    ImplementationStatus.NOT_STARTED
+                )
+                validation_status = getattr(
                     ctx.metadata,
                     "validation_status",
-                    "NOT_STARTED"
-                ))
+                    ValidationStatus.NOT_STARTED
+                )
                 analysis_file = str(getattr(ctx.metadata, "analysis_file", ""))
 
             # Fallback to direct context attributes (lines 706-718)
             if test_exit_code is None:
                 test_exit_code = getattr(ctx, "test_exit_code", None)
-            if plan_status == "DRAFT":
-                plan_status = str(getattr(ctx, "plan_status", "DRAFT"))
-            if implementation_status == "NOT_STARTED":
-                implementation_status = str(getattr(
+            if plan_status == PlanStatus.DRAFT:
+                plan_status = getattr(ctx, "plan_status", PlanStatus.DRAFT)
+            if implementation_status == ImplementationStatus.NOT_STARTED:
+                implementation_status = getattr(
                     ctx,
                     "implementation_status",
-                    "NOT_STARTED"
-                ))
-            if validation_status == "NOT_STARTED":
-                validation_status = str(getattr(
+                    ImplementationStatus.NOT_STARTED
+                )
+            if validation_status == ValidationStatus.NOT_STARTED:
+                validation_status = getattr(
                     ctx,
                     "validation_status",
-                    "NOT_STARTED"
-                ))
+                    ValidationStatus.NOT_STARTED
+                )
             if not analysis_file:
                 analysis_file = str(getattr(ctx, "analysis_file", ""))
 

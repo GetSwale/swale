@@ -3,7 +3,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.qa.steps.validate import run
-from opencode_pipelines.core.models import PipelineContext, Status
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.qa.models import QAStatus
 from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.tests.conftest import FakeRunner
 

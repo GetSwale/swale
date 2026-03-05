@@ -26,7 +26,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 PHP_EXCLUDE = {"tests", "Tests", "vendor", "node_modules", ".opencode"}
-from opencode_pipelines.core.models import PipelineContext, Status, ReviewStatus
+from opencode_pipelines.core.models import PipelineContext, ReviewStatus
 from opencode_pipelines.core.plan import (
     PlanFile, validate_plan_detailed, snapshot_plan, plan_is_complete
 )
@@ -90,10 +90,10 @@ class PlanStep(BaseStep[QAMetadata]):
 
     def contains_slug(self, slug: str) -> bool:
         """Check if this step contains the given slug.
-        
+
         Args:
             slug: The slug to search for
-            
+
         Returns:
             True if this step's slug matches
         """
@@ -103,7 +103,7 @@ class PlanStep(BaseStep[QAMetadata]):
         """Determine if this step should run in the current context.
 
         Override of BaseStep.should_run with explicit type annotation to match base class signature.
-        
+
         Returns:
             True - plan step always runs unless explicitly gated by parent loop conditions
         """

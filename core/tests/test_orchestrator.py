@@ -26,7 +26,7 @@ from typing import Any, Callable, List
 
 from opencode_pipelines.core.orchestrator import PipelineOrchestrator
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.tests.conftest import TestMetadata
+from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
 
 
 # ============================================================================
@@ -359,7 +359,7 @@ def test_orchestrator_default_initialization(tmp_path: Path) -> None:
     runner = Mock()
     
     # Create orchestrator without registry or config
-    orchestrator = PipelineOrchestrator(runner=runner)
+    orchestrator: PipelineOrchestrator[TestMetadata] = PipelineOrchestrator(runner=runner)
     
     # Should have created default registry and configuration
     assert orchestrator.registry is not None
@@ -372,7 +372,7 @@ def test_create_context_missing_runner(tmp_path: Path) -> None:
     Orchestrator without runner should raise AssertionError during context creation.
     """
     # Create orchestrator without runner
-    orchestrator = PipelineOrchestrator(runner=None)
+    orchestrator: PipelineOrchestrator[TestMetadata] = PipelineOrchestrator(runner=None)
     
     php_file = tmp_path / "NoRunner.php"
     php_file.touch()

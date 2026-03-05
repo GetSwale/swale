@@ -99,7 +99,7 @@ class TestSimpleStepExecution:
 
     def test_simplestep_should_run_default(self) -> None:
         """Test that should_run defaults to True."""
-        step = SimpleStep(name="Test", slug="test", fn=lambda c: c)
+        step: SimpleStep = SimpleStep(name="Test", slug="test", fn=lambda c: c)
         ctx = MockPipelineContext()
         assert step.should_run(ctx) is True
 
@@ -109,7 +109,7 @@ class TestSimpleStepExecution:
             def should_run(self, ctx: PipelineContext[Any]) -> bool:
                 return ctx.total_loops > 0
 
-        step = CustomStep(name="Custom", slug="custom", fn=lambda c: c)
+        step: CustomStep = CustomStep(name="Custom", slug="custom", fn=lambda c: c)
 
         # Should not run when total_loops == 0
         ctx1 = MockPipelineContext(total_loops=0)
@@ -125,12 +125,12 @@ class TestSimpleStepSlugContainment:
 
     def test_simplestep_contains_own_slug(self) -> None:
         """Test that SimpleStep contains its own slug."""
-        step = SimpleStep(name="Test", slug="test-slug", fn=lambda c: c)
+        step: SimpleStep = SimpleStep(name="Test", slug="test-slug", fn=lambda c: c)
         assert step.contains_slug("test-slug") is True
 
     def test_simplestep_contains_child_slugs(self) -> None:
         """Test that SimpleStep contains its child slugs."""
-        step = SimpleStep(
+        step: SimpleStep = SimpleStep(
             name="Test",
             slug="parent",
             fn=lambda c: c,
@@ -141,5 +141,5 @@ class TestSimpleStepSlugContainment:
 
     def test_simplestep_does_not_contain_other_slugs(self) -> None:
         """Test that SimpleStep doesn't contain unrelated slugs."""
-        step = SimpleStep(name="Test", slug="test", fn=lambda c: c)
+        step: SimpleStep = SimpleStep(name="Test", slug="test", fn=lambda c: c)
         assert step.contains_slug("other-slug") is False

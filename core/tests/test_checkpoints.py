@@ -411,7 +411,7 @@ class TestRehydrationIntegration:
         """Verify PipelineContext correctly restores loop counters from checkpoint."""
 
         from opencode_pipelines.core.models.models import PipelineContext
-        from opencode_pipelines.core.tests.conftest import TestMetadata
+        from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
         from opencode_pipelines.core.runner import CommandRunner
 
         # Create checkpoint with specific loop state
@@ -455,7 +455,7 @@ class TestRehydrationIntegration:
         """Verify start_at remains set when no checkpoint exists."""
 
         from opencode_pipelines.core.models.models import PipelineContext
-        from opencode_pipelines.core.tests.conftest import TestMetadata
+        from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
         from opencode_pipelines.core.runner import CommandRunner
 
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
@@ -490,7 +490,7 @@ class TestExecutorCheckpointIntegration:
         """Verify executor creates checkpoint after run_tests step."""
 
         from opencode_pipelines.core.models.models import PipelineContext
-        from opencode_pipelines.core.tests.conftest import TestMetadata
+        from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
         from opencode_pipelines.core.steps import SimpleStep
         from opencode_pipelines.core.executor import PipelineExecutor
         from opencode_pipelines.core.runner import CommandRunner

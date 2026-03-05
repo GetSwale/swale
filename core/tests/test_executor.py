@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 # Add source directory to path
 
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.tests.conftest import TestMetadata
+from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
 from opencode_pipelines.core.steps import StepSequence, SimpleStep
 from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.executor import PipelineExecutor

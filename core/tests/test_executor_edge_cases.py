@@ -28,7 +28,7 @@ from typing import Any, Callable
 from opencode_pipelines.core.executor import PipelineExecutor, ExecutionTrace
 from opencode_pipelines.core.steps import SimpleStep, StepSequence, LoopSequence
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.tests.conftest import TestMetadata
+from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
 from opencode_pipelines.core.exceptions import (
     PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected
 )

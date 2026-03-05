@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from typing import Protocol, Dict, Optional, Any
-from opencode_pipelines.core.models import Status, ReviewStatus, PipelineState
+from opencode_pipelines.core.models import ReviewStatus, PipelineState
 
 
 class StateSchema(Protocol):

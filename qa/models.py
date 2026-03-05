@@ -1,11 +1,21 @@
 from __future__ import annotations
 
+from enum import Enum
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional, Any, TypeAlias
 
 from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus, ValidationStatus
 from opencode_pipelines.core.models.models import PipelineContext, PipelineMetadata
+
+class QAStatus(str, Enum):
+    """QA-specific status values for implementation and validation."""
+    NOT_STARTED = 'NOT_STARTED'
+    IN_PROGRESS = 'IN_PROGRESS'
+    COMPLETE = 'COMPLETE'
+    ALL_PASSED = 'ALL_PASSED'
+    FAILURES_REMAIN = 'FAILURES_REMAIN'
+    NOT_IMPLEMENTED_REMAIN = 'NOT_IMPLEMENTED_REMAIN'
 
 @dataclass(frozen=False)
 class QAMetadata(PipelineMetadata):
@@ -63,9 +73,9 @@ class QAMetadata(PipelineMetadata):
     def from_dict(cls, data: dict[str, Any]) -> "QAMetadata":
         """Deserialize metadata dictionary back to QAMetadata instance."""
         return cls(
-            plan_status=data.get("plan_status", PlanStatus("DRAFT")),
-            implementation_status=data.get("implementation_status", ImplementationStatus("NOT_STARTED")),
-            validation_status=data.get("validation_status", ValidationStatus("NOT_STARTED")),
+            plan_status=PlanStatus(data.get("plan_status", PlanStatus.DRAFT)),
+            implementation_status=ImplementationStatus(data.get("implementation_status", ImplementationStatus.NOT_STARTED)),
+            validation_status=ValidationStatus(data.get("validation_status", ValidationStatus.NOT_STARTED)),
             strategic_iteration=data.get("strategic_iteration", 1),
             tactical_iteration=data.get("tactical_iteration", 1),
             strategic_max_loops=data.get("strategic_max_loops", 2),

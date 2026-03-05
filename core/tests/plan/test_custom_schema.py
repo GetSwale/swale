@@ -4,7 +4,9 @@ import pytest
 from pathlib import Path
 from opencode_pipelines.core.plan.file import PlanFile
 from opencode_pipelines.core.plan.schema import StateSchema
-from opencode_pipelines.core.models import PipelineState, Status, ReviewStatus
+from opencode_pipelines.core.models import (
+    PipelineState, ReviewStatus, PlanStatus, ImplementationStatus, ValidationStatus
+)
 from opencode_pipelines.core.plan.validation import validate_plan_detailed
 
 class DocSchema:
@@ -45,18 +47,18 @@ def test_custom_schema_read_write(tmp_path) -> None:
     pf = PlanFile(plan_path, schema=schema)
     state = pf.read_state()
 
-    assert state.plan_status == ReviewStatus.REVIEW_COMPLETE
-    assert state.implementation_status == Status.COMPLETE
-    assert state.validation_status == Status.ALL_PASSED
+    assert state.plan_status == PlanStatus.REVIEW_COMPLETE
+    assert state.implementation_status == ImplementationStatus.COMPLETE
+    assert state.validation_status == ValidationStatus.PASSING
     assert state.loop_count == 5
     assert state.last_action == "final-polish"
     assert state.requires_human_review is True
 
     # Test writing
     state = PipelineState(
-        plan_status=ReviewStatus.DRAFT,
-        implementation_status=Status.IN_PROGRESS,
-        validation_status=Status.NOT_STARTED,
+        plan_status=PlanStatus.DRAFT,
+        implementation_status=ImplementationStatus.IN_PROGRESS,
+        validation_status=ValidationStatus.NOT_STARTED,
         loop_count=6,
         last_action="editing",
         requires_human_review=False

@@ -1,6 +1,8 @@
 import pytest
 from pathlib import Path
 from typing import Dict, Any
+from unittest.mock import MagicMock
+from opencode_pipelines.core.interfaces import CommandRunnerProtocol
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.qa.models import QAMetadata
 
@@ -14,7 +16,7 @@ class TestRehydrationLogic:
         Core should not directly set php_file, rel_path etc. - these are 
         domain-specific and must be handled by QAMetadata.rehydrate_from_dict().
         """
-        runner = None
+        runner = MagicMock(spec=CommandRunnerProtocol)
         metadata = QAMetadata()
         
         ctx = PipelineContext(
@@ -50,7 +52,7 @@ class TestRehydrationLogic:
         If metadata.rehydrate_from_dict() raises an exception, core should
         log and continue rather than failing completely.
         """
-        runner = None
+        runner = MagicMock(spec=CommandRunnerProtocol)
         
         # Create metadata that will fail on rehydration
         class FailingMetadata(QAMetadata):
@@ -84,7 +86,7 @@ class TestRehydrationLogic:
         
         Status tracking is domain-specific and should never be called from core.
         """
-        runner = None
+        runner = MagicMock(spec=CommandRunnerProtocol)
         metadata = QAMetadata()
         
         ctx = PipelineContext(
@@ -109,7 +111,7 @@ class TestRehydrationLogic:
         
         Both should work correctly.
         """
-        runner = None
+        runner = MagicMock(spec=CommandRunnerProtocol)
         
         # Test flat format (old)
         metadata1 = QAMetadata()

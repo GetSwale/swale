@@ -11,26 +11,9 @@ from typing import TYPE_CHECKING, Any, Dict, Optional, Generic, TypeVar
 
 T = TypeVar("T")
 
-if TYPE_CHECKING:
-    from opencode_pipelines.core.interfaces import (
-        CommandRunnerProtocol,
-        GatingManagerProtocol,
-    )
-    from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus, ValidationStatus
-
-
-class Status(str, Enum):
-    """Status enumeration for pipeline component states.
-
-    Used to track the completion status of implementation and validation phases.
-    """
-    NOT_STARTED = 'NOT_STARTED'
-    IN_PROGRESS = 'IN_PROGRESS'
-    COMPLETE = 'COMPLETE'
-    ALL_PASSED = 'ALL_PASSED'
-    FAILURES_REMAIN = 'FAILURES_REMAIN'
-    NOT_IMPLEMENTED_REMAIN = 'NOT_IMPLEMENTED_REMAIN'
-
+from opencode_pipelines.core.domain_types import (
+    PlanStatus, ImplementationStatus, ValidationStatus
+)
 
 class ReviewStatus(str, Enum):
     """Review status enumeration for plan approval states."""
@@ -57,9 +40,9 @@ class PipelineMetadata:
         strategic_max_loops: Maximum strategic iterations allowed
         tactical_max_loops: Maximum tactical iterations allowed
     """
-    plan_status: str = "DRAFT"
-    implementation_status: str = "TODO"
-    validation_status: str = "TODO"
+    plan_status: PlanStatus = PlanStatus.DRAFT
+    implementation_status: ImplementationStatus = ImplementationStatus.NOT_STARTED
+    validation_status: ValidationStatus = ValidationStatus.NOT_STARTED
     strategic_iteration: int = 0
     tactical_iteration: int = 0
     strategic_max_loops: int = 10
@@ -82,9 +65,9 @@ class PipelineState:
         requires_human_review: Flag indicating manual intervention needed
         activity: Activity log or description string
     """
-    plan_status: ReviewStatus = ReviewStatus.DRAFT
-    implementation_status: Status = Status.NOT_STARTED
-    validation_status: Status = Status.NOT_STARTED
+    plan_status: PlanStatus = PlanStatus.DRAFT
+    implementation_status: ImplementationStatus = ImplementationStatus.NOT_STARTED
+    validation_status: ValidationStatus = ValidationStatus.NOT_STARTED
     loop_count: int = 0
     last_action: str = ''
     requires_human_review: bool = False

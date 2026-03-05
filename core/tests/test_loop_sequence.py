@@ -31,7 +31,7 @@ from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps import StepSequence, LoopSequence, SimpleStep
 from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.tests.conftest import TestMetadata
+from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
 
 
 class MockCommandRunner:

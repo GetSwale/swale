@@ -10,7 +10,7 @@ from typing import Optional, Any, Callable
 import pytest
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps import SimpleStep, StepSequence, LoopSequence
-from opencode_pipelines.core.tests.conftest import TestMetadata
+from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
 
 
 from opencode_pipelines.core.interfaces import CommandRunnerProtocol
@@ -184,7 +184,7 @@ class TestFullHierarchyExecution:
         def increment_loops(ctx):
             return ctx.replace(total_loops=ctx.total_loops + 1)
 
-        inner = StepSequence().add_step("increment", "inc", increment_loops)
+        inner: StepSequence = StepSequence().add_step("increment", "inc", increment_loops)
 
         # Loop until we've done 3 iterations (Double-Gating: exits when condition is False)
         # Iteration 1: total_loops becomes 1 BEFORE. Run happens. cond(1 < 2) True.
@@ -202,7 +202,7 @@ class TestFullHierarchyExecution:
 
         ctx = ExecutionContext(total_loops=0)
         from opencode_pipelines.core.executor import PipelineExecutor
-        executor = PipelineExecutor()
+        executor: PipelineExecutor = PipelineExecutor()
         result = executor.execute(loop_seq, ctx)
 
         assert result.total_loops == 2
@@ -240,7 +240,7 @@ class TestFullHierarchyExecution:
 
         ctx = ExecutionContext(total_loops=0)
         from opencode_pipelines.core.executor import PipelineExecutor
-        executor = PipelineExecutor()
+        executor: PipelineExecutor = PipelineExecutor()
         result = executor.execute(outer_seq, ctx)
 
         # Iteration 1: total_loops=1. cond(1 < 2) True.
@@ -265,8 +265,13 @@ class TestExecutionFlowWithConditionals:
             def should_run(self, ctx: PipelineContext[TestMetadata]) -> bool:
                 return self._condition
 
-        seq = StepSequence()
-        seq.add_step("always", "a", lambda c: executed.append("always") or c)
+        seq: StepSequence = StepSequence()
+
+        def step_always(c):
+            executed.append("always")
+            return c
+
+        seq.add_step("always", "a", step_always)
 
         # Manually create a step that returns its context
         class SkipStep(SimpleStep):

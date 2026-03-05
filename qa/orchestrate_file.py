@@ -38,8 +38,8 @@ from datetime import datetime
 from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner, translate_args
 from opencode_pipelines.core.cli import parse_pipeline_args
-from opencode_pipelines.core.models import PipelineContext, PipelineState, Status, ReviewStatus
-from opencode_pipelines.qa.models import QAMetadata, QACtx
+from opencode_pipelines.core.models import PipelineContext, PipelineState, ReviewStatus
+from opencode_pipelines.qa.models import QAMetadata, QACtx, QAStatus
 from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan, plan_is_complete
 from opencode_pipelines.core.gating import GatingManager, create_gating_manager_from_context
 

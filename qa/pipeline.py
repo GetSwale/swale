@@ -11,7 +11,7 @@ from opencode_pipelines.core.plan import (
     plan_is_complete,
 )
 from opencode_pipelines.qa.plan_validator import QASchema
-from opencode_pipelines.core.models import Status
+from opencode_pipelines.qa.models import QAStatus
 from opencode_pipelines.core.steps import StepSequence, LoopSequence
 from opencode_pipelines.core.exceptions import (
     MaxLoopsExceeded

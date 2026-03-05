@@ -14,7 +14,7 @@ from opencode_pipelines.core.steps.composite import (
     StepSequence,
     LoopSequence,
 )
-from opencode_pipelines.core.tests.conftest import TestMetadata
+from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
 
 
 @dataclass(frozen=False)
@@ -103,12 +103,12 @@ class TestContainsSlug:
 
     def test_simplestep_contains_own_slug(self) -> None:
         """Test that SimpleStep contains its own slug."""
-        step = SimpleStep(name="Test", slug="test-slug", fn=lambda c: c)  # type: ignore[arg-type]
+        step: SimpleStep = SimpleStep(name="Test", slug="test-slug", fn=lambda c: c)  # type: ignore[arg-type]
         assert step.contains_slug("test-slug") is True
 
     def test_simplestep_contains_child_slugs(self) -> None:
         """Test that SimpleStep contains its child slugs."""
-        step = SimpleStep(
+        step: SimpleStep = SimpleStep(
             name="Test",
             slug="parent",
             fn=lambda c: c,  # type: ignore[arg-type]
@@ -119,15 +119,15 @@ class TestContainsSlug:
 
     def test_simplestep_does_not_contain_other_slugs(self) -> None:
         """Test that SimpleStep doesn't contain unrelated slugs."""
-        step = SimpleStep(name="Test", slug="test", fn=lambda c: c)  # type: ignore[arg-type]
+        step: SimpleStep = SimpleStep(name="Test", slug="test", fn=lambda c: c)  # type: ignore[arg-type]
         assert step.contains_slug("other-slug") is False
 
     def test_contains_slug_nested_sequence(self) -> None:
         """Test recursive slug detection across nested sequences."""
-        inner = StepSequence()
+        inner: StepSequence = StepSequence()
         inner.add_step("inner_1", "inner-1", lambda c: c)  # type: ignore[arg-type]
 
-        outer = StepSequence()
+        outer: StepSequence = StepSequence()
         outer.add_step("outer", "outer", lambda c: c)  # type: ignore[arg-type]
         outer.add_sequence(inner)
 

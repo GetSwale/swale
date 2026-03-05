@@ -3,8 +3,11 @@
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
 from pathlib import Path
+from typing import Any, Dict, Optional
 import json
-from typing import Any, Optional, Dict
+from .domain_types import (
+    PlanStatus, ImplementationStatus, ValidationStatus
+)
 
 
 @dataclass(frozen=False)
@@ -90,9 +93,9 @@ This enables future pipelines to define their own loop types without schema chan
 
     # Computed values from step execution
     test_exit_code: Optional[int] = None
-    plan_status: str = "DRAFT"
-    implementation_status: str = "NOT_STARTED"
-    validation_status: str = "NOT_STARTED"
+    plan_status: PlanStatus = PlanStatus.DRAFT
+    implementation_status: ImplementationStatus = ImplementationStatus.NOT_STARTED
+    validation_status: ValidationStatus = ValidationStatus.NOT_STARTED
 
     # Configuration (CLI-configurable overrides, not stored in checkpoint)
     start_at: Optional[str | int] = None
@@ -157,9 +160,9 @@ This handles both nested format with metadata/context keys and flat format for b
             total_loops=ctx_data.get("total_loops", 0),
             dynamic_fields=ctx_data.get("dynamic_fields", {}),  # Load all loop iteration counters
             test_exit_code=ctx_data.get("test_exit_code"),
-            plan_status=ctx_data.get("plan_status", "DRAFT"),
-            implementation_status=ctx_data.get("implementation_status", "NOT_STARTED"),
-            validation_status=ctx_data.get("validation_status", "NOT_STARTED"),
+            plan_status=PlanStatus(ctx_data.get("plan_status", PlanStatus.DRAFT)),
+            implementation_status=ImplementationStatus(ctx_data.get("implementation_status", ImplementationStatus.NOT_STARTED)),
+            validation_status=ValidationStatus(ctx_data.get("validation_status", ValidationStatus.NOT_STARTED)),
             # Note: max_loops is NOT loaded from checkpoint - it's a CLI config parameter
             start_at=ctx_data.get("start_at"),
             force=ctx_data.get("force", False),

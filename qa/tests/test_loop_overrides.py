@@ -12,7 +12,8 @@ import shutil
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import pytest
-from opencode_pipelines.core.models import PipelineContext, Status, ReviewStatus
+from opencode_pipelines.core.models import PipelineContext, ReviewStatus
+from opencode_pipelines.qa.models import QAStatus
 from opencode_pipelines.core.plan import PlanFile
 from opencode_pipelines.core.steps import LoopSequence
 from opencode_pipelines.qa.models import QAMetadata
@@ -121,15 +122,15 @@ class TestPipelineLoopOverrides:
 
         # Create pipeline and get blueprint
         pipeline = QAPipeline()
-        
+
         # _build_pipeline_blueprint returns a callable wrapper function
         # We need to verify the context values are correctly used by checking metadata
         assert ctx.metadata.strategic_max_loops == 4
         assert ctx.metadata.tactical_max_loops == 6
-        
+
         # Verify pipeline can be created with correct max_loops from context
         blueprint = pipeline._build_pipeline_blueprint(ctx)
-        
+
         # Blueprint should be callable (it's a wrapper function that executes strategic loop)
         assert callable(blueprint)
 
@@ -182,15 +183,15 @@ class TestPipelineLoopOverrides:
         )
 
         pipeline = QAPipeline()
-        
+
         # Verify context has correct override values
         assert ctx.metadata.strategic_max_loops == 1
         assert ctx.metadata.tactical_max_loops == 5
-        
+
         # _build_pipeline_blueprint returns a callable wrapper function
         blueprint = pipeline._build_pipeline_blueprint(ctx)
         assert callable(blueprint)
-        
+
         # Create tactical sequence to verify it uses context values
         tactical_seq = pipeline._tactical_sequence(ctx)
         # The tactical loop max_loops is set in _build_pipeline_blueprint
@@ -241,13 +242,13 @@ class TestLoopOverridesEndToEnd:
         )
 
         pipeline = QAPipeline()
-        
+
         # Verify context has correct override values
         assert ctx.metadata.strategic_max_loops == 7
         assert ctx.metadata.tactical_max_loops == 9
-        
+
         blueprint = pipeline._build_pipeline_blueprint(ctx)
-        
+
         # _build_pipeline_blueprint returns a callable wrapper function
         assert callable(blueprint)
 

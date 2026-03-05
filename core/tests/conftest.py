@@ -32,14 +32,16 @@ from typing import Any, Generic, TypeVar, Optional
 from unittest.mock import Mock, MagicMock
 
 from opencode_pipelines.core.interfaces import CommandRunnerProtocol
-from opencode_pipelines.core.models.models import PipelineMetadata
+from opencode_pipelines.core.models.models import (
+    PipelineMetadata, PlanStatus, ImplementationStatus, ValidationStatus
+)
 
 
 T = TypeVar("T")
 
 
 @dataclass(frozen=False)
-class TestMetadata(PipelineMetadata):
+class TestMetadataClass(PipelineMetadata):
     """Test metadata extending the core platform base class.
 
     Demonstrates decoupled architecture: tests extend PipelineMetadata from core,
@@ -65,6 +67,9 @@ class TestMetadata(PipelineMetadata):
         test_exit_code: Last test run exit code (test-specific)
     """
     # Test-specific fields for core pipeline testing
+    plan_status: PlanStatus = PlanStatus.DRAFT
+    implementation_status: ImplementationStatus = ImplementationStatus.NOT_STARTED
+    validation_status: ValidationStatus = ValidationStatus.NOT_STARTED
     php_file: Optional[Path] = None
     rel_path: Optional[str] = None
     rel_noext: Optional[str] = None
@@ -87,6 +92,9 @@ class TestMetadata(PipelineMetadata):
         self.rel_path = data.get("rel_path")
         self.rel_noext = data.get("rel_noext")
         self.test_exit_code = int(data["test_exit_code"]) if data.get("test_exit_code") is not None else None
+        self.plan_status = PlanStatus(data.get("plan_status", PlanStatus.DRAFT))
+        self.implementation_status = ImplementationStatus(data.get("implementation_status", ImplementationStatus.NOT_STARTED))
+        self.validation_status = ValidationStatus(data.get("validation_status", ValidationStatus.NOT_STARTED))
 
 
 class FakeRunner:
@@ -206,13 +214,13 @@ def pipeline_context(tmp_path: Path, fake_runner: FakeRunner, gating_manager: An
     """
     from opencode_pipelines.core.models import PipelineContext
 
-    metadata = TestMetadata(
+    metadata = TestMetadataClass(
         php_file=tmp_path / "Foo.php",
         rel_path="Foo.php",
         rel_noext="Foo",
     )
 
-    return PipelineContext[TestMetadata](
+    return PipelineContext[TestMetadataClass](
         runner=fake_runner,  # Explicit injection (not auto-created)
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
@@ -241,13 +249,13 @@ def pipeline_context_with_start_at(tmp_path: Path, fake_runner: FakeRunner) -> A
     # Explicitly create gating manager for the start_at value
     gating = fake_gating_manager("implement")
 
-    metadata = TestMetadata(
+    metadata = TestMetadataClass(
         php_file=tmp_path / "Foo.php",
         rel_path="Foo.php",
         rel_noext="Foo",
     )
 
-    return PipelineContext[TestMetadata](
+    return PipelineContext[TestMetadataClass](
         runner=fake_runner,
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
@@ -298,13 +306,13 @@ def create_test_context(
         from opencode_pipelines.core.gating import create_gating_manager_from_context
         gating = create_gating_manager_from_context(start_at)
 
-    metadata = TestMetadata(
+    metadata = TestMetadataClass(
         php_file=tmp_path / "Foo.php",
         rel_path="Foo.php",
         rel_noext="Foo",
     )
 
-    return PipelineContext[TestMetadata](
+    return PipelineContext[TestMetadataClass](
         runner=runner,
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",

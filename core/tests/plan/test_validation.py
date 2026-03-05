@@ -10,13 +10,16 @@ import shutil
 
 # Add the source directory to the path so we can import our modules
 
-from opencode_pipelines.core.plan import PlanFile  # noqa: F401
+from opencode_pipelines.core.plan import PlanFile
+from opencode_pipelines.core.models import (
+    PlanStatus, ImplementationStatus, ValidationStatus
+)
 from opencode_pipelines.core.plan.validation import (
     validate_plan_detailed,
     snapshot_plan,
     plan_is_complete,
 )
-from opencode_pipelines.core.models import Status
+# opencode_pipelines.core.plan.validation tests
 
 
 class TestSchema:
@@ -84,8 +87,8 @@ class TestPlanIsComplete:
         from dataclasses import replace
         state = replace(
             state,
-            implementation_status=Status.ALL_PASSED,
-            validation_status=Status.ALL_PASSED
+            implementation_status=ImplementationStatus.COMPLETE,
+            validation_status=ValidationStatus.PASSING
         )
         pf.write_state(state)
 
@@ -100,7 +103,7 @@ class TestPlanIsComplete:
         state = pf.read_state()
 
         from dataclasses import replace
-        state = replace(state, validation_status=Status.NOT_STARTED)
+        state = replace(state, validation_status=ValidationStatus.NOT_STARTED)
         pf.write_state(state)
 
         assert plan_is_complete(plan_path) is False

@@ -22,7 +22,8 @@ import opencode_pipelines.core.utils as p_utils
 import opencode_pipelines.qa.steps.plan as qaplan
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.tests.conftest import FakeRunner
-from opencode_pipelines.core.models import Status, ReviewStatus
+from opencode_pipelines.core.models import ReviewStatus
+from opencode_pipelines.qa.models import QAStatus
 from opencode_pipelines.core.plan import PlanFile
 from dataclasses import replace
 
@@ -240,8 +241,8 @@ def test_extracts_state_values(tmp_dir):
     pf = PlanFile(plan)
     state = pf.read_state()
     assert state.plan_status == ReviewStatus.DRAFT
-    assert state.implementation_status == Status.NOT_STARTED
-    assert state.validation_status == Status.NOT_STARTED
+    assert state.implementation_status == QAStatus.NOT_STARTED
+    assert state.validation_status == QAStatus.NOT_STARTED
     assert state.loop_count == 0
     assert state.requires_human_review is False
 
@@ -253,7 +254,7 @@ def test_updates_state_values(tmp_dir):
     new_state = replace(
         state,
         plan_status=ReviewStatus.REVIEW_COMPLETE,
-        implementation_status=Status.COMPLETE,
+        implementation_status=QAStatus.COMPLETE,
         loop_count=3,
         requires_human_review=True
     )
@@ -261,7 +262,7 @@ def test_updates_state_values(tmp_dir):
 
     updated_state = pf.read_state()
     assert updated_state.plan_status == ReviewStatus.REVIEW_COMPLETE
-    assert updated_state.implementation_status == Status.COMPLETE
+    assert updated_state.implementation_status == QAStatus.COMPLETE
     assert updated_state.loop_count == 3
     assert updated_state.requires_human_review is True
 
@@ -461,7 +462,7 @@ def test_complete_when_all_passed(tmp_dir):
     plan = make_plan(tmp_dir)
     pf = PlanFile(plan)
     state = pf.read_state()
-    pf.write_state(replace(state, implementation_status=Status.ALL_PASSED, validation_status=Status.ALL_PASSED))
+    pf.write_state(replace(state, implementation_status=QAStatus.ALL_PASSED, validation_status=QAStatus.ALL_PASSED))
     assert qaplan.plan_is_complete(plan) is True
 
 
@@ -478,7 +479,7 @@ def test_not_complete_when_human_review_no_and_not_passed(tmp_dir):
     plan = make_plan(tmp_dir)
     pf = PlanFile(plan)
     state = pf.read_state()
-    pf.write_state(replace(state, validation_status=Status.NOT_STARTED, requires_human_review=False))
+    pf.write_state(replace(state, validation_status=QAStatus.NOT_STARTED, requires_human_review=False))
     assert qaplan.plan_is_complete(plan) is False
 
 
