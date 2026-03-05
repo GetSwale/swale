@@ -1,9 +1,10 @@
-import pytest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
-from opencode_pipelines.qa.steps import analyze
+from unittest.mock import MagicMock
+
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.qa.models import QAMetadata
+from opencode_pipelines.qa.steps import analyze
+
 
 def test_analyze_step_run(tmp_path: Path) -> None:
     php_file = tmp_path / "Adder.php"

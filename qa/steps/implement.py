@@ -13,27 +13,30 @@ Skips plans where Implementation status is COMPLETE or Requires human review is 
 
 from __future__ import annotations
 
-import os
-import sys
 import argparse
+import os
 from pathlib import Path
-from dataclasses import replace
+import sys
 
 # Resolve OC_RUN
 SCRIPT_DIR = Path(__file__).resolve().parent
 _env_root = os.environ.get("QA_PROJECT_ROOT")
-PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()
+PROJECT_ROOT = (
+    Path(_env_root).resolve()
+    if _env_root
+    else (SCRIPT_DIR / "../../../../../..").resolve()
+)
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 # Import domain types for status checking
 from opencode_pipelines.core.domain_types import ImplementationStatus
-from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.qa.models import QAMetadata, QACtx, QAStatus
-from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan
-from opencode_pipelines.core.exceptions import PipelineStop, NonTestEditsDetected
+from opencode_pipelines.core.exceptions import NonTestEditsDetected, PipelineStop
 from opencode_pipelines.core.gating import create_gating_manager_from_context
-from opencode_pipelines.core.utils import enforce_tests_only_diff
+from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
+from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.core.utils import enforce_tests_only_diff
+from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 
 class ImplementStep(BaseStep[QAMetadata]):
@@ -92,15 +95,23 @@ class ImplementStep(BaseStep[QAMetadata]):
 
         # run_oc logic (translated_prompt + oc-run.sh call)
         from opencode_pipelines.core.runner import translate_args
+
         translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
 
         # Run the agent
         env = os.environ.copy()
         env["OPENCODE_NO_TTY"] = "true"
         ec = ctx.runner.run(
-            ["bash", str(OC_RUN), "run", "--agent", "qa-implementer", translated_prompt],
+            [
+                "bash",
+                str(OC_RUN),
+                "run",
+                "--agent",
+                "qa-implementer",
+                translated_prompt,
+            ],
             log_file=log,
-            env=env
+            env=env,
         )
 
         if ec != 0:
@@ -129,7 +140,7 @@ class ImplementStep(BaseStep[QAMetadata]):
         PlanFile(ctx.plan).record_action(
             agent_slug="implementer",
             log_message=f"Implementer: implementation status set to {new_status.value}",
-            implementation_status=new_status
+            implementation_status=new_status,
         )
 
         print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
@@ -139,7 +150,7 @@ class ImplementStep(BaseStep[QAMetadata]):
             PlanFile(ctx.plan).record_action(
                 agent_slug="implementer",
                 log_message="Orchestrator: Non-test edits detected. Marked plan for human review.",
-                requires_human_review=True
+                requires_human_review=True,
             )
             print("⛔  Non-test edits detected. Marked plan for human review.")
             raise NonTestEditsDetected("Non-test edits detected in module root")
@@ -211,7 +222,7 @@ def main(runner: CommandRunner | None = None) -> None:
             gating=gating,
             start_at=None,
             force=False,
-            data_root=Path(".")
+            data_root=Path(),
         )
 
         try:

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Generic, TypeVar
 
-from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
-from opencode_pipelines.core.steps.base import BaseStep
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.execution.base import ExecutionStrategy
 from opencode_pipelines.core.exceptions import PipelineStop
+from opencode_pipelines.core.execution.base import ExecutionStrategy
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.executor import PipelineExecutor
@@ -34,7 +34,7 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         step: BaseStep[T],
         context: PipelineContext[T],
-        executor: "PipelineExecutor[T]"
+        executor: PipelineExecutor[T],
     ) -> PipelineContext[T]:
         """Execute a loop sequence with iteration tracking.
 
@@ -50,14 +50,21 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             PipelineStop: If raised by steps inside the loop (e.g., HumanReviewRequired)
         """
         if not isinstance(step, LoopSequence):
-            raise TypeError(f"LoopExecutionStrategy requires LoopSequence, got {type(step)}")
+            raise TypeError(
+                f"LoopExecutionStrategy requires LoopSequence, got {type(step)}"
+            )
 
         loop_step: LoopSequence[T] = step
-        
+
         # Ensure gating is initialized
         try:
-            if context.gating is None or (context.start_at is not None and getattr(context.gating, 'target', None) != context.start_at):
-                from opencode_pipelines.core.gating import create_gating_manager_from_context
+            if context.gating is None or (
+                context.start_at is not None
+                and getattr(context.gating, "target", None) != context.start_at
+            ):
+                from opencode_pipelines.core.gating import (
+                    create_gating_manager_from_context,
+                )
 
                 context = context.replace(
                     gating=create_gating_manager_from_context(context.start_at)
@@ -75,25 +82,39 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 if gating_class_name != "GatingManager":
                     max_loops = gating.get_max_loops(loop_step.slug)
                 else:
-                    if hasattr(context, "dynamic_fields") and f"max_{safe_slug}_loops" in context.dynamic_fields:
+                    if (
+                        hasattr(context, "dynamic_fields")
+                        and f"max_{safe_slug}_loops" in context.dynamic_fields
+                    ):
                         max_loops = context.dynamic_fields[f"max_{safe_slug}_loops"]
                     else:
                         max_loops = getattr(
-                            context, f"max_{safe_slug}_loops", loop_step.max_loops if loop_step.max_loops is not None else 1
+                            context,
+                            f"max_{safe_slug}_loops",
+                            loop_step.max_loops
+                            if loop_step.max_loops is not None
+                            else 1,
                         )
             except (AttributeError, TypeError):
-                max_loops = loop_step.max_loops if loop_step.max_loops is not None else 1
+                max_loops = (
+                    loop_step.max_loops if loop_step.max_loops is not None else 1
+                )
         else:
-            if hasattr(context, "dynamic_fields") and f"max_{safe_slug}_loops" in context.dynamic_fields:
+            if (
+                hasattr(context, "dynamic_fields")
+                and f"max_{safe_slug}_loops" in context.dynamic_fields
+            ):
                 max_loops = context.dynamic_fields[f"max_{safe_slug}_loops"]
             else:
                 max_loops = getattr(
-                    context, f"max_{safe_slug}_loops", loop_step.max_loops if loop_step.max_loops is not None else 1
+                    context,
+                    f"max_{safe_slug}_loops",
+                    loop_step.max_loops if loop_step.max_loops is not None else 1,
                 )
 
-        print(f"\n  ────────────────────────────────────")
+        print("\n  ────────────────────────────────────")
         print(f"    {loop_step.name} (max: {max_loops})")
-        print(f"  ────────────────────────────────────")
+        print("  ────────────────────────────────────")
 
         iteration_attr = f"{safe_slug}_iteration"
 
@@ -105,14 +126,16 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             current_iteration = self._get_iteration_value(context, iteration_attr)
 
             if current_iteration >= max_loops:
-                print(f"\n    Max loops reached ({max_loops}). Exiting '{loop_step.name}'.")
+                print(
+                    f"\n    Max loops reached ({max_loops}). Exiting '{loop_step.name}'."
+                )
                 break
 
             is_start_target = False
             try:
-                is_start_target = (
-                    context.start_at is not None
-                    and (loop_step.slug == context.start_at or self._contains_slug(loop_step, str(context.start_at)))
+                is_start_target = context.start_at is not None and (
+                    loop_step.slug == context.start_at
+                    or self._contains_slug(loop_step, str(context.start_at))
                 )
             except (AttributeError, TypeError):
                 pass
@@ -141,9 +164,13 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
             try:
                 if isinstance(loop_step.steps, list):
-                    from opencode_pipelines.core.execution.strategies.sequence import SequenceExecutionStrategy
+                    from opencode_pipelines.core.execution.strategies.sequence import (
+                        SequenceExecutionStrategy,
+                    )
 
-                    seq_strategy: SequenceExecutionStrategy[T] = SequenceExecutionStrategy()
+                    seq_strategy: SequenceExecutionStrategy[T] = (
+                        SequenceExecutionStrategy()
+                    )
                     context = seq_strategy.execute(loop_step.steps, context, executor)  # type: ignore[arg-type]
                 else:
                     context = executor._visit(loop_step.steps, context)
@@ -152,7 +179,7 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 raise
 
             try:
-                if context.gating and getattr(context.gating, 'is_unlocked', False):
+                if context.gating and getattr(context.gating, "is_unlocked", False):
                     if context.start_at is not None:
                         context = context.replace(start_at=None)
             except (AttributeError, TypeError):
@@ -160,9 +187,9 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
             current_iteration = self._get_iteration_value(context, iteration_attr)
             context.dynamic_fields[iteration_attr] = current_iteration
-            
+
             try:
-                if hasattr(context, '__dict__'):
+                if hasattr(context, "__dict__"):
                     context.__dict__[iteration_attr] = current_iteration
             except (AttributeError, TypeError):
                 pass
@@ -175,11 +202,7 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
         return context
 
-    def _get_iteration_value(
-        self,
-        ctx: PipelineContext[T],
-        iteration_attr: str
-    ) -> int:
+    def _get_iteration_value(self, ctx: PipelineContext[T], iteration_attr: str) -> int:
         """Get iteration value from context.
 
         Args:
@@ -194,7 +217,7 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 return int(ctx.dynamic_fields[iteration_attr])
             except (ValueError, TypeError):
                 pass
-        
+
         try:
             return getattr(ctx, iteration_attr, 0)
         except (AttributeError, TypeError):

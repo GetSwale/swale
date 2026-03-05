@@ -1,7 +1,6 @@
-from __future__ import annotations
-
 #!/usr/bin/env python3
 from __future__ import annotations
+
 """
 run_tests.py
 
@@ -19,10 +18,8 @@ LIBRARY UPGRADE NOTE: Replace with pytest once available:
 
 import json as json_module
 import os
-import sys
-import subprocess
-import unittest
 from pathlib import Path
+import sys
 
 ROOT = Path(__file__).resolve().parent
 
@@ -38,11 +35,12 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from typing import TYPE_CHECKING
+
 if TYPE_CHECKING:
     from opencode_pipelines.core.runner import CommandRunner
 
-from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 
 class RunTestsStep(BaseStep[QAMetadata]):
@@ -61,10 +59,10 @@ class RunTestsStep(BaseStep[QAMetadata]):
 
     def contains_slug(self, slug: str) -> bool:
         """Check if this step contains the given slug.
-        
+
         Args:
             slug: The slug to search for
-            
+
         Returns:
             True if this step's slug matches
         """
@@ -106,8 +104,15 @@ class RunTestsStep(BaseStep[QAMetadata]):
 
             # Run PHPUnit and capture JSON from stdout (extension writes to both file and stdout)
             ec, stdout = runner.run_ddev(
-                ["exec", "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_unit_dir],
-                log_file=log_file
+                [
+                    "exec",
+                    "vendor/bin/phpunit",
+                    "-c",
+                    "/var/www/html/phpunit.xml.dist",
+                    "--display-all-issues",
+                    rel_unit_dir,
+                ],
+                log_file=log_file,
             )
 
             if ec != 0:
@@ -117,11 +122,11 @@ class RunTestsStep(BaseStep[QAMetadata]):
             try:
                 # Find JSON output in stdout - extension writes it as a separate block
                 json_match = None
-                for line in reversed(stdout.split('\n')):
-                    if line.strip().startswith('{'):
+                for line in reversed(stdout.split("\n")):
+                    if line.strip().startswith("{"):
                         try:
                             json_data = json_module.loads(line)
-                            if 'counts' in json_data or 'summary' in json_data:
+                            if "counts" in json_data or "summary" in json_data:
                                 json_match = json_data
                                 break
                         except (json_module.JSONDecodeError, ValueError):
@@ -138,7 +143,9 @@ class RunTestsStep(BaseStep[QAMetadata]):
                         json_file.write_text(json_module.dumps(json_data, indent=2))
                         print(f"  ✓ JSON results written to {json_file}")
                     else:
-                        json_file.write_text('{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[]}')
+                        json_file.write_text(
+                            '{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[]}'
+                        )
             except Exception as e:
                 print(f"Warning: Could not parse PHPUnit JSON output: {e}")
                 json_file.write_text('{"error":"Could not parse test results"}')
@@ -158,7 +165,11 @@ class RunTestsStep(BaseStep[QAMetadata]):
                 "env",
                 "SIMPLETEST_DB=mysql://db:db@db/db",
                 "SIMPLETEST_BASE_URL=http://web",
-                "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_kernel_dir
+                "vendor/bin/phpunit",
+                "-c",
+                "/var/www/html/phpunit.xml.dist",
+                "--display-all-issues",
+                rel_kernel_dir,
             ]
 
             # Run with logging and capture output for JSON parsing
@@ -170,11 +181,11 @@ class RunTestsStep(BaseStep[QAMetadata]):
             # Extract JSON from stdout (extension writes to both file and stdout)
             try:
                 json_match = None
-                for line in reversed(stdout.split('\n')):
-                    if line.strip().startswith('{'):
+                for line in reversed(stdout.split("\n")):
+                    if line.strip().startswith("{"):
                         try:
                             json_data = json_module.loads(line)
-                            if 'counts' in json_data or 'summary' in json_data:
+                            if "counts" in json_data or "summary" in json_data:
                                 json_match = json_data
                                 break
                         except (json_module.JSONDecodeError, ValueError):
@@ -191,7 +202,9 @@ class RunTestsStep(BaseStep[QAMetadata]):
                         json_file.write_text(json_module.dumps(json_data, indent=2))
                         print(f"  ✓ Kernel JSON results written to {json_file}")
                     else:
-                        json_file.write_text('{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[]}')
+                        json_file.write_text(
+                            '{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[]}'
+                        )
             except Exception as e:
                 print(f"Warning: Could not parse PHPUnit JSON output: {e}")
                 json_file.write_text('{"error":"Could not parse test results"}')
@@ -222,8 +235,8 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 def main(runner: CommandRunner | None = None) -> None:
-    from opencode_pipelines.core.runner import CommandRunner
     from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.runner import CommandRunner
 
     if len(sys.argv) < 3:
         print("Usage: python3 run_tests.py <php_file> <run_dir>")
@@ -237,19 +250,19 @@ def main(runner: CommandRunner | None = None) -> None:
     metadata = QAMetadata(
         php_file=php_file,
         rel_path=str(php_file),
-        rel_noext=str(php_file.with_suffix('')),
+        rel_noext=str(php_file.with_suffix("")),
         strategic_max_loops=1,
     )
 
     ctx = PipelineContext[QAMetadata](
         runner=runner,
-        plan=run_dir / "plan.md", # Dummy plan path for CLI usage
+        plan=run_dir / "plan.md",  # Dummy plan path for CLI usage
         run_dir=run_dir,
         metadata=metadata,
         start_at=None,
         gating=None,
         force=False,
-        data_root=run_dir.parent
+        data_root=run_dir.parent,
     )
 
     ctx_result = run(ctx)
@@ -259,6 +272,7 @@ def main(runner: CommandRunner | None = None) -> None:
 
 def _module_root_from_rel(rel_path: str) -> str | None:
     import re
+
     # Handle absolute paths by looking for the web/modules/custom part
     m = re.search(r"(web/modules/custom/[^/]+)/.*", rel_path)
     if m:

@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Generic, TypeVar, Union
+import contextlib
+from typing import TYPE_CHECKING, Generic, TypeVar
 
-from opencode_pipelines.core.steps.composite import StepSequence
-from opencode_pipelines.core.steps.base import BaseStep
-from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.execution.base import ExecutionStrategy
-from opencode_pipelines.core.gating import generate_step_token, GatingState, create_gating_manager_from_context
+from opencode_pipelines.core.gating import (
+    create_gating_manager_from_context,
+    generate_step_token,
+)
+from opencode_pipelines.core.steps.composite import StepSequence
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.executor import PipelineExecutor
+    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.steps.base import BaseStep
 
 T = TypeVar("T")
 
@@ -32,7 +36,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         step: BaseStep[T],
         context: PipelineContext[T],
-        executor: "PipelineExecutor[T]"
+        executor: PipelineExecutor[T],
     ) -> PipelineContext[T]:
         """Execute a sequence of steps with gating logic.
 
@@ -49,11 +53,13 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         """
         # Type-check and handle both StepSequence and plain lists
         if isinstance(step, StepSequence):
-            sequence_obj: Union[StepSequence[T], list[BaseStep[T]]] = step
+            sequence_obj: StepSequence[T] | list[BaseStep[T]] = step
         elif isinstance(step, list):
             sequence_obj = step
         else:
-            raise TypeError(f"SequenceExecutionStrategy requires StepSequence or list, got {type(step)}")
+            raise TypeError(
+                f"SequenceExecutionStrategy requires StepSequence or list, got {type(step)}"
+            )
 
         # Extract steps from sequence or use directly if already a list
         if isinstance(sequence_obj, StepSequence):
@@ -61,16 +67,19 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         elif isinstance(sequence_obj, list):
             steps = sequence_obj
         else:
-            raise ValueError(f"Expected StepSequence or list of steps, got {type(sequence_obj)}")
+            raise ValueError(
+                f"Expected StepSequence or list of steps, got {type(sequence_obj)}"
+            )
 
         # Initialize gating from context start_at if needed
-        if context.gating is None or (context.start_at is not None and getattr(context.gating, 'target', None) != context.start_at):
-            try:
+        if context.gating is None or (
+            context.start_at is not None
+            and getattr(context.gating, "target", None) != context.start_at
+        ):
+            with contextlib.suppress(AttributeError, TypeError):
                 context = context.replace(
                     gating=create_gating_manager_from_context(context.start_at)
                 )
-            except (AttributeError, TypeError):
-                pass
 
         # Use GatingManager if available (primary path with index support)
         if context.gating is not None:
@@ -80,8 +89,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         if context.start_at is not None:
             if isinstance(context.start_at, int):
                 return self._execute_index_gated_for_steps(steps, context, executor)
-            else:
-                return self._execute_slug_gated_legacy_for_steps(steps, context, executor)
+            return self._execute_slug_gated_legacy_for_steps(steps, context, executor)
 
         # No gating - execute all steps normally
         for step_item in steps:
@@ -94,7 +102,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         steps: list[BaseStep[T]],
         ctx: PipelineContext[T],
-        executor: "PipelineExecutor[T]"
+        executor: PipelineExecutor[T],
     ) -> PipelineContext[T]:
         """Execute using GatingManager for slug and index-based gating.
 
@@ -104,7 +112,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             executor: Executor for delegation and tracing
         """
         gating = ctx.gating
-        
+
         if gating is None:
             return self._execute_slug_gated_legacy_for_steps(steps, ctx, executor)
 
@@ -112,22 +120,24 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
         for i, step_item in enumerate(steps):
             token = generate_step_token(step_item.slug, f"sequence-{id(steps)}")
-            
+
             # Check if we should skip based on GatingManager
             should_skip_by_slug = gating.should_skip_step(step_item.slug)
             should_skip_by_index = gating.should_skip_index(i, total_steps)
-            
+
             # Determine if this step is the target (should not be skipped)
             is_target_step: bool = False
-            
+
             # For slug-based targeting
             if isinstance(gating.target, str):
                 is_target_step = self._contains_slug(step_item, gating.target)
-            
-            # For index-based targeting  
+
+            # For index-based targeting
             elif isinstance(gating.target, int):
-                resolved_target_index = gating._resolve_negative_index(gating.target, total_steps)
-                is_target_step = (i == resolved_target_index)
+                resolved_target_index = gating._resolve_negative_index(
+                    gating.target, total_steps
+                )
+                is_target_step = i == resolved_target_index
 
             # Skip if gated and not the target step
             if (should_skip_by_slug or should_skip_by_index) and not is_target_step:
@@ -139,7 +149,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 slug=step_item.slug,
                 unique_id=token.unique_id,
                 current_index=i,
-                total_steps=total_steps
+                total_steps=total_steps,
             )
 
             # Clear start_at after unlocking via index match or slug match
@@ -154,7 +164,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         steps: list[BaseStep[T]],
         ctx: PipelineContext[T],
-        executor: "PipelineExecutor[T]"
+        executor: PipelineExecutor[T],
     ) -> PipelineContext[T]:
         """Execute starting from a specific index.
 
@@ -182,7 +192,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             if i < start_idx:
                 executor._record_skip(step_item.slug)
                 continue
-            
+
             ctx = executor._visit(step_item, ctx)
 
         return ctx
@@ -191,7 +201,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         steps: list[BaseStep[T]],
         ctx: PipelineContext[T],
-        executor: "PipelineExecutor[T]"
+        executor: PipelineExecutor[T],
     ) -> PipelineContext[T]:
         """Legacy slug-based gating without GatingManager.
 
@@ -230,7 +240,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                     ctx = ctx.replace(start_at=None)
                     break
 
-                elif (
+                if (
                     has_started
                     and target_slug is not None
                     and step_item.slug == target_slug

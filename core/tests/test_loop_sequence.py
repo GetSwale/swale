@@ -21,16 +21,13 @@ The executor will track iterations using ctx.dynamic_fields.get('my_custom_loop_
 on the PipelineContext dataclass via replace() pattern with object.__setattr__().
 """
 
-import pytest
+import contextlib
 from pathlib import Path
-from typing import Any, Optional
-from unittest.mock import Mock
-from dataclasses import replace
+from typing import Any
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps import StepSequence, LoopSequence, SimpleStep
 from opencode_pipelines.core.executor import PipelineExecutor
-from opencode_pipelines.core.runner import CommandRunner
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.steps import LoopSequence, SimpleStep, StepSequence
 from opencode_pipelines.core.tests.conftest import MetadataFixture
 
 
@@ -50,23 +47,21 @@ class MockCommandRunner:
     def oc_run_path(self) -> Path:
         return Path("/workspace/oc-run.sh")
 
-    def run(
-        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
-    ) -> int:
+    def run(self, cmd: list[str], log_file: Path | None = None, **kwargs) -> int:
         return 0
 
     def run_captured(
-        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
     ) -> tuple[int, str]:
         return (0, "")
 
     def run_oc(
-        self, agent: str, prompt: str, pipeline_name: Optional[str] = None, **kwargs: Any
+        self, agent: str, prompt: str, pipeline_name: str | None = None, **kwargs: Any
     ) -> int:
         return 0
 
     def run_ddev(
-        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
     ) -> tuple[int, str]:
         return (0, "")
 
@@ -81,8 +76,10 @@ class TestLoopSlugConvention:
         """
         iterations = []
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            custom_iteration_value = ctx.dynamic_fields.get('custom_loop_iteration', 0)
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            custom_iteration_value = ctx.dynamic_fields.get("custom_loop_iteration", 0)
             iterations.append(custom_iteration_value)
             return ctx
 
@@ -111,16 +108,18 @@ class TestLoopSlugConvention:
         result_ctx = executor.execute(loop, ctx)
 
         assert iterations == [1]
-        assert result_ctx.dynamic_fields.get('custom_loop_iteration') == 1
+        assert result_ctx.dynamic_fields.get("custom_loop_iteration") == 1
 
     def test_custom_slug_with_hyphens_converts_to_underscore(self) -> None:
-        """Verify hyphenated slugs convert to underscore attribute names.
-
-        """
+        """Verify hyphenated slugs convert to underscore attribute names."""
         iterations: list[int] = []
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            my_custom_action_value = ctx.dynamic_fields.get('my_custom_action_iteration', 0)
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            my_custom_action_value = ctx.dynamic_fields.get(
+                "my_custom_action_iteration", 0
+            )
             iterations.append(my_custom_action_value)
             return ctx
 
@@ -150,14 +149,14 @@ class TestLoopSlugConvention:
         result_ctx = executor.execute(loop, ctx)
 
         assert iterations == [1, 2, 3]
-        assert result_ctx.dynamic_fields.get('my_custom_action_iteration') == 3
+        assert result_ctx.dynamic_fields.get("my_custom_action_iteration") == 3
 
 
 class TestLoopSequenceBasic:
     """Test basic LoopSequence functionality."""
 
     def test_loop_creation(self) -> None:
-        inner_seq: StepSequence[MetadataFixture] = StepSequence()
+        StepSequence()
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Test Loop",
@@ -171,7 +170,7 @@ class TestLoopSequenceBasic:
 
     def test_loop_contains_slug(self) -> None:
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        step: SimpleStep[MetadataFixture] = SimpleStep(name="Test Step", slug="test-step", fn=lambda c: c)
+        SimpleStep(name="Test Step", slug="test-step", fn=lambda c: c)
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Test Loop",
@@ -183,7 +182,7 @@ class TestLoopSequenceBasic:
         assert loop.contains_slug("test-loop") is True
 
     def test_loop_add_method(self) -> None:
-        inner_seq: StepSequence[MetadataFixture] = StepSequence()
+        StepSequence()
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Test Loop",
@@ -191,7 +190,9 @@ class TestLoopSequenceBasic:
             condition=lambda c: True,
         )
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(name="Test Step", slug="test-step", fn=lambda c: c)
+        step: SimpleStep[MetadataFixture] = SimpleStep(
+            name="Test Step", slug="test-step", fn=lambda c: c
+        )
         result = loop.add(step)
 
         assert result is loop
@@ -202,7 +203,7 @@ class TestLoopSequenceBasic:
 
         Loop runs when current_iteration < max_loops.
         """
-        inner_seq: StepSequence[MetadataFixture] = StepSequence()
+        StepSequence()
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Test Loop",
@@ -227,11 +228,10 @@ class TestLoopSequenceBasic:
         # Test 2: Set iteration to max (3) - should not run since 3 >= 3
         ctx_base = ctx.replace()
         ctx_with_iter = ctx_base
-        ctx_with_iter.dynamic_fields['test_loop_iteration'] = 3
+        ctx_with_iter.dynamic_fields["test_loop_iteration"] = 3
         # Direct attribute for should_run logic that uses getattr
-        try:
-            object.__setattr__(ctx_with_iter, 'test_loop_iteration', 3)
-        except AttributeError: pass
+        with contextlib.suppress(AttributeError):
+            object.__setattr__(ctx_with_iter, "test_loop_iteration", 3)
         assert loop.should_run(ctx_with_iter) is False
 
     def test_should_allows_execution_within_limit(self) -> None:
@@ -239,7 +239,7 @@ class TestLoopSequenceBasic:
 
         Iteration 3 would exceed the limit.
         """
-        inner_seq: StepSequence[MetadataFixture] = StepSequence()
+        StepSequence()
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Test Loop",
@@ -262,18 +262,16 @@ class TestLoopSequenceBasic:
         # Should allow execution when iteration (2) < max_loops (3)
         ctx_base = ctx.replace()
         ctx_with_2_iters = ctx_base
-        ctx_with_2_iters.dynamic_fields['test_loop_iteration'] = 2
-        try:
-            object.__setattr__(ctx_with_2_iters, 'test_loop_iteration', 2)
-        except AttributeError: pass
+        ctx_with_2_iters.dynamic_fields["test_loop_iteration"] = 2
+        with contextlib.suppress(AttributeError):
+            object.__setattr__(ctx_with_2_iters, "test_loop_iteration", 2)
         assert loop.should_run(ctx_with_2_iters) is True
 
         # Should NOT allow when iteration (3) >= max_loops (3)
         ctx_at_max = ctx.replace()
-        ctx_at_max.dynamic_fields['test_loop_iteration'] = 3
-        try:
-            object.__setattr__(ctx_at_max, 'test_loop_iteration', 3)
-        except AttributeError: pass
+        ctx_at_max.dynamic_fields["test_loop_iteration"] = 3
+        with contextlib.suppress(AttributeError):
+            object.__setattr__(ctx_at_max, "test_loop_iteration", 3)
         assert loop.should_run(ctx_at_max) is False
 
 
@@ -287,9 +285,11 @@ class TestLoopSequenceIntegration:
         """
         iterations: list[int] = []
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
             # Slug "custom-loop" becomes attribute "custom_loop_iteration"
-            current_iter = ctx.dynamic_fields.get('custom_loop_iteration', 0)
+            current_iter = ctx.dynamic_fields.get("custom_loop_iteration", 0)
             iterations.append(current_iter)
             return ctx
 
@@ -316,7 +316,7 @@ class TestLoopSequenceIntegration:
         )
 
         executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
+        executor.execute(loop, ctx)
 
         # Loop runs 3 times (max_loops), iteration values are [1, 2, 3]
         assert iterations == [1, 2, 3]
@@ -328,8 +328,10 @@ class TestLoopSequenceIntegration:
         """
         iterations: list[int] = []
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            current_iter = ctx.dynamic_fields.get('max_retry_loop_iteration', 0)
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            current_iter = ctx.dynamic_fields.get("max_retry_loop_iteration", 0)
             iterations.append(current_iter)
             return ctx
 
@@ -356,7 +358,7 @@ class TestLoopSequenceIntegration:
         )
 
         executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
+        executor.execute(loop, ctx)
 
         # Should stop at 2 iterations (max_loops), values are [1, 2]
         assert iterations == [1, 2]
@@ -369,8 +371,10 @@ class TestLoopSequenceIntegration:
         """
         iterations: list[int] = []
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            current_iter = ctx.dynamic_fields.get('early_exit_loop_iteration', 0)
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            current_iter = ctx.dynamic_fields.get("early_exit_loop_iteration", 0)
             iterations.append(current_iter)
             return ctx
 
@@ -398,7 +402,7 @@ class TestLoopSequenceIntegration:
         )
 
         executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
+        executor.execute(loop, ctx)
 
         # Condition stops at 2 iterations, values are [1, 2]
         assert iterations == [1, 2]
@@ -407,8 +411,10 @@ class TestLoopSequenceIntegration:
         """Test that start_at parameter works inside loop."""
         iterations: list[int] = []
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            current_iter = ctx.dynamic_fields.get('start_at_test_loop_iteration', 0)
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            current_iter = ctx.dynamic_fields.get("start_at_test_loop_iteration", 0)
             iterations.append(current_iter)
             return ctx
 
@@ -435,7 +441,7 @@ class TestLoopSequenceIntegration:
         )
 
         executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
+        executor.execute(loop, ctx)
 
         # Should execute all iterations since no start_at gating inside loop
         assert len(iterations) == 3
@@ -448,18 +454,24 @@ class TestLoopSequenceIntegration:
         outer_iterations: list[int] = []
         inner_iterations: list[int] = []
 
-        def outer_step(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get('outer_test_loop_iteration', 0)
+        def outer_step(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            val = ctx.dynamic_fields.get("outer_test_loop_iteration", 0)
             outer_iterations.append(val)
             return ctx
 
-        def inner_step(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get('inner_test_loop_iteration', 0)
+        def inner_step(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            val = ctx.dynamic_fields.get("inner_test_loop_iteration", 0)
             inner_iterations.append(val)
             return ctx
 
-        outer_seq: StepSequence[MetadataFixture] = StepSequence()
-        outer_step_obj: SimpleStep[MetadataFixture] = SimpleStep(name="Outer", slug="outer-step", fn=outer_step)
+        StepSequence()
+        outer_step_obj: SimpleStep[MetadataFixture] = SimpleStep(
+            name="Outer", slug="outer-step", fn=outer_step
+        )
 
         inner_loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Inner Loop",
@@ -492,7 +504,7 @@ class TestLoopSequenceIntegration:
         )
 
         executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
-        result_ctx = executor.execute(outer_loop, ctx)
+        executor.execute(outer_loop, ctx)
 
         # Outer runs 2 times (max_loops), inner runs 2x per outer = 4 total
         assert len(outer_iterations) == 2
@@ -504,7 +516,9 @@ class TestLoopSequenceIntegration:
         Each loop iteration increments total_loops by 1.
         """
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -540,7 +554,9 @@ class TestLoopGating:
 
     def test_loop_skipped_when_max_retries_zero(self) -> None:
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -579,8 +595,10 @@ class TestLoopIterationContextInjection:
         """
         captured_values: list[int] = []
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get('dynamic_loop_iteration', 0)
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            val = ctx.dynamic_fields.get("dynamic_loop_iteration", 0)
             captured_values.append(val)
             return ctx
 
@@ -607,7 +625,7 @@ class TestLoopIterationContextInjection:
         )
 
         executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
+        executor.execute(loop, ctx)
 
         # Loop runs 3 times (max_loops), executor sets iteration to [1, 2, 3]
         assert captured_values == [1, 2, 3]
@@ -618,7 +636,9 @@ class TestLoopEdgeCases:
 
     def test_max_retries_zero_skips_entire_loop(self) -> None:
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -653,13 +673,17 @@ class TestLoopEdgeCases:
         outer_vals: list[int] = []
         inner_vals: list[int] = []
 
-        def outer_step(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get('outer_loop_iteration', 0) if ctx else 0
+        def outer_step(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            val = ctx.dynamic_fields.get("outer_loop_iteration", 0) if ctx else 0
             outer_vals.append(val)
             return ctx
 
-        def inner_step(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get('inner_loop_iteration', 0) if ctx else 0
+        def inner_step(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            val = ctx.dynamic_fields.get("inner_loop_iteration", 0) if ctx else 0
             inner_vals.append(val)
             return ctx
 
@@ -704,11 +728,11 @@ class TestLoopEdgeCases:
         assert len(inner_vals) == 4
 
     def test_start_at_inside_custom_loop(self) -> None:
-        """Test start_at parameter with custom loop slug.
+        """Test start_at parameter with custom loop slug."""
 
-        """
-
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -746,8 +770,12 @@ class TestLoopEdgeCases:
         """
         iterations: list[int] = []
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get('condition_exit_loop_iteration', 0) if ctx else 0
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            val = (
+                ctx.dynamic_fields.get("condition_exit_loop_iteration", 0) if ctx else 0
+            )
             iterations.append(val)
             return ctx
 
@@ -775,7 +803,7 @@ class TestLoopEdgeCases:
         )
 
         executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
+        executor.execute(loop, ctx)
 
         # Condition stops at 2 iterations, values are [1, 2]
         assert iterations == [1, 2]
@@ -787,8 +815,10 @@ class TestLoopEdgeCases:
         """
         iterations: list[int] = []
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get('max_exits_loop_iteration', 0) if ctx else 0
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            val = ctx.dynamic_fields.get("max_exits_loop_iteration", 0) if ctx else 0
             iterations.append(val)
             return ctx
 
@@ -816,7 +846,7 @@ class TestLoopEdgeCases:
         )
 
         executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
-        result_ctx = executor.execute(loop, ctx)
+        executor.execute(loop, ctx)
 
         assert iterations == [1, 2]
 
@@ -826,7 +856,9 @@ class TestLoopEdgeCases:
         total_loops should be 5 after execution.
         """
 
-        def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -855,5 +887,3 @@ class TestLoopEdgeCases:
         result_ctx = executor.execute(loop, ctx)
 
         assert result_ctx.total_loops == 5
-
-

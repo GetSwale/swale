@@ -1,6 +1,6 @@
 # Generic Pipeline Registry
 
-from typing import List, Dict, Optional, Generic, TypeVar, TYPE_CHECKING
+from typing import TYPE_CHECKING, Generic, Optional, TypeVar
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.steps.base import BaseStep
@@ -11,12 +11,12 @@ T = TypeVar("T")
 class PipelineRegistry(Generic[T]):
     """Registry for pipeline steps that allows dynamic registration and retrieval."""
 
-    _steps: Dict[str, 'BaseStep[T]']
+    _steps: dict[str, "BaseStep[T]"]
 
     def __init__(self) -> None:
         self._steps = {}
 
-    def register_step(self, step: 'BaseStep[T]') -> None:
+    def register_step(self, step: "BaseStep[T]") -> None:
         """Register a step with the registry.
 
         Args:
@@ -25,11 +25,11 @@ class PipelineRegistry(Generic[T]):
         Raises:
             ValueError: If step doesn't have a 'slug' attribute
         """
-        if not hasattr(step, 'slug'):
+        if not hasattr(step, "slug"):
             raise ValueError("Step must have a 'slug' attribute")
         self._steps[step.slug] = step
 
-    def get_step(self, slug: str) -> Optional['BaseStep[T]']:
+    def get_step(self, slug: str) -> Optional["BaseStep[T]"]:
         """Get a step by its slug.
 
         Args:
@@ -40,7 +40,7 @@ class PipelineRegistry(Generic[T]):
         """
         return self._steps.get(slug)
 
-    def get_all_steps(self) -> List['BaseStep[T]']:
+    def get_all_steps(self) -> list["BaseStep[T]"]:
         """Get all registered steps.
 
         Returns:
@@ -48,7 +48,7 @@ class PipelineRegistry(Generic[T]):
         """
         return list(self._steps.values())
 
-    def get_step_slugs(self) -> List[str]:
+    def get_step_slugs(self) -> list[str]:
         """Get all registered step slugs.
 
         Returns:

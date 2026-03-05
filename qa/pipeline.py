@@ -1,32 +1,38 @@
 from __future__ import annotations
-# QA Pipeline Implementation
 
-import logging
 from dataclasses import replace
 from datetime import datetime
-from typing import Any, Optional, TYPE_CHECKING, TypeVar, cast
 
+# QA Pipeline Implementation
+import logging
+from typing import TYPE_CHECKING, cast
+
+from opencode_pipelines.core.exceptions import MaxLoopsExceeded
+from opencode_pipelines.core.orchestrator import PipelineOrchestrator
 from opencode_pipelines.core.plan import (
-    BasePipeline, PlanFile,
+    BasePipeline,
+    PlanFile,
     plan_is_complete,
 )
+from opencode_pipelines.core.steps import LoopSequence, StepSequence
 from opencode_pipelines.qa.plan_validator import QASchema
-from opencode_pipelines.qa.models import QAStatus
-from opencode_pipelines.core.steps import StepSequence, LoopSequence
-from opencode_pipelines.core.exceptions import (
-    MaxLoopsExceeded
-)
-from opencode_pipelines.core.pipeline_registry import PipelineRegistry
-from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
-from opencode_pipelines.core.orchestrator import PipelineOrchestrator
 from opencode_pipelines.qa.steps import (
-    preflight, analyze, plan, review, implement, run_tests, validate, evaluate
+    analyze,
+    evaluate,
+    implement,
+    plan,
+    preflight,
+    review,
+    run_tests,
+    validate,
 )
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.executor import PipelineExecutor
-    from opencode_pipelines.qa.models import QAMetadata, QACtx
+    from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
+    from opencode_pipelines.core.pipeline_registry import PipelineRegistry
     from opencode_pipelines.core.steps.base import BaseStep
+    from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 logger = logging.getLogger(__name__)
 
@@ -40,21 +46,22 @@ class QAPipeline(BasePipeline["QAMetadata"]):
     to BaseStep[QASchema].
     """
 
-    executor: "PipelineExecutor[QAMetadata]"
+    executor: PipelineExecutor[QAMetadata]
     # registry intentionally not declared - inherited from BasePipeline with correct type
 
     def __init__(
         self,
-        registry: Optional[PipelineRegistry[Any]] = None,
-        config: Optional[PipelineConfiguration] = None,
-        executor: Optional["PipelineExecutor[QAMetadata]"] = None
+        registry: PipelineRegistry[object] | None = None,
+        config: PipelineConfiguration | None = None,
+        executor: PipelineExecutor[QAMetadata] | None = None,
     ) -> None:
         from opencode_pipelines.core.executor import PipelineExecutor
+
         self.executor = executor or PipelineExecutor()
 
         if registry is not None:
             # Cast to QAMetadata type - intentional due to registry parameter design
-            super().__init__(cast(PipelineRegistry["QAMetadata"], registry))
+            super().__init__(cast("PipelineRegistry[QAMetadata]", registry))
         else:
             super().__init__()
 
@@ -64,7 +71,7 @@ class QAPipeline(BasePipeline["QAMetadata"]):
         # Initialize with default QA steps - these are BaseStep[QAMetadata]
         self._initialize_default_steps()
 
-    def _get_required_step(self, slug: str) -> "BaseStep[QAMetadata]":
+    def _get_required_step(self, slug: str) -> BaseStep[QAMetadata]:
         """Get a step from the registry or raise RuntimeError if not found."""
         step = self.registry.get_step(slug)
         if step is None:
@@ -83,46 +90,49 @@ class QAPipeline(BasePipeline["QAMetadata"]):
         self.register_step(validate.ValidateStep())
         self.register_step(evaluate.EvaluateStep())
 
-    def _tactical_sequence(self, ctx: "QACtx") -> StepSequence["QAMetadata"]:
+    def _tactical_sequence(self, ctx: QACtx) -> StepSequence[QAMetadata]:
         """Create the tactical sequence for implement -> run_tests -> validate."""
         implement_step = self._get_required_step("implement")
         run_tests_step = self._get_required_step("run_tests")
         evaluate_step = self._get_required_step("evaluate")
         validate_step = self._get_required_step("validate")
 
-        def execute_run_tests(c: "QACtx") -> "QACtx":
+        def execute_run_tests(c: QACtx) -> QACtx:
             """Execute run_tests step and capture exit code in metadata."""
             result = run_tests_step._execute(c)
             # Update metadata with test results (safely handle result type)
             test_exit_code = None
-            if hasattr(result, 'metadata') and hasattr(result.metadata, 'test_exit_code'):
+            if hasattr(result, "metadata") and hasattr(
+                result.metadata, "test_exit_code"
+            ):
                 test_exit_code = result.metadata.test_exit_code
-            new_metadata = replace(
-                c.metadata,
-                test_exit_code=test_exit_code
-            )
+            new_metadata = replace(c.metadata, test_exit_code=test_exit_code)
             return c.replace(metadata=new_metadata)
 
-        return (StepSequence["QAMetadata"]()
-                .add_step("implement", "Implement", implement_step._execute)
-                .add_step("run_tests", "Run Tests", execute_run_tests)
-                .add_step("evaluate", "Evaluate", evaluate_step._execute)
-                .add_step("validate", "Validate", validate_step._execute)
-                .add_step("sync_status", "Sync Plan Status", self._update_plan_statuses))
+        return (
+            StepSequence["QAMetadata"]()
+            .add_step("implement", "Implement", implement_step._execute)
+            .add_step("run_tests", "Run Tests", execute_run_tests)
+            .add_step("evaluate", "Evaluate", evaluate_step._execute)
+            .add_step("validate", "Validate", validate_step._execute)
+            .add_step("sync_status", "Sync Plan Status", self._update_plan_statuses)
+        )
 
-    def _strategic_sequence(self, ctx: "QACtx") -> StepSequence["QAMetadata"]:
+    def _strategic_sequence(self, ctx: QACtx) -> StepSequence[QAMetadata]:
         """Create the strategic sequence for analyze -> plan -> review."""
         analyze_step = self._get_required_step("analyze")
         plan_step = self._get_required_step("plan")
         review_step = self._get_required_step("review")
 
-        return (StepSequence["QAMetadata"]()
-                .add_step("analyze", "Analyze", analyze_step._execute)
-                .add_step("plan", "Plan", plan_step._execute)
-                .add_step("review", "Review", review_step._execute)
-                .add_step("sync_status", "Sync Plan Status", self._update_plan_statuses))
+        return (
+            StepSequence["QAMetadata"]()
+            .add_step("analyze", "Analyze", analyze_step._execute)
+            .add_step("plan", "Plan", plan_step._execute)
+            .add_step("review", "Review", review_step._execute)
+            .add_step("sync_status", "Sync Plan Status", self._update_plan_statuses)
+        )
 
-    def _update_tactical_state(self, ctx: "QACtx") -> "QACtx":
+    def _update_tactical_state(self, ctx: QACtx) -> QACtx:
         """Update tactical loop state and counters.
 
         Persists loop iteration data to plan file for checkpoint recovery.
@@ -145,17 +155,19 @@ class QAPipeline(BasePipeline["QAMetadata"]):
         state = replace(
             state,
             loop_count=ctx.total_loops,
-            last_action=f"orchestrator-script — {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+            last_action=f"orchestrator-script — {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
         )
         pf.write_state(state)
 
         logger.info("  ────────────────────────────────────")
-        logger.info(f"    Tactical Loop {tact_iter} of {tact_max} (Total Loops: {ctx.total_loops})")
+        logger.info(
+            f"    Tactical Loop {tact_iter} of {tact_max} (Total Loops: {ctx.total_loops})"
+        )
         logger.info("  ────────────────────────────────────")
 
         return ctx
 
-    def _update_strategic_state(self, ctx: "QACtx") -> "QACtx":
+    def _update_strategic_state(self, ctx: QACtx) -> QACtx:
         """Update strategic loop state and counters.
 
         Increments strategic iteration counter and validates against max_loops limit.
@@ -198,7 +210,7 @@ class QAPipeline(BasePipeline["QAMetadata"]):
 
         return new_ctx
 
-    def _update_plan_statuses(self, ctx: "QACtx") -> "QACtx":
+    def _update_plan_statuses(self, ctx: QACtx) -> QACtx:
         """Update QA-specific statuses from the plan file.
 
         This method parses the markdown plan to extract current status values
@@ -225,7 +237,7 @@ class QAPipeline(BasePipeline["QAMetadata"]):
                 ctx.metadata,
                 plan_status=state.plan_status,
                 implementation_status=state.implementation_status,
-                validation_status=state.validation_status
+                validation_status=state.validation_status,
             )
 
             return ctx.replace(metadata=new_metadata)
@@ -235,7 +247,7 @@ class QAPipeline(BasePipeline["QAMetadata"]):
             logger.warning(f"  ⚠️ Status update failed (non-fatal): {e}")
             return ctx
 
-    def _build_pipeline_blueprint(self, ctx: "QACtx") -> "Any":
+    def _build_pipeline_blueprint(self, ctx: QACtx):  # type: ignore[return-type]
         """Build the complete QA pipeline blueprint using LoopSequence.
 
         Args:
@@ -247,7 +259,7 @@ class QAPipeline(BasePipeline["QAMetadata"]):
         # Build tactical sequence (inner loop)
         tactical_seq = self._tactical_sequence(ctx)
 
-        def tact_condition(c: "QACtx") -> bool:
+        def tact_condition(c: QACtx) -> bool:
             return not plan_is_complete(c.plan)
 
         # Create tactical loop using direct LoopSequence instantiation with override support
@@ -258,11 +270,11 @@ class QAPipeline(BasePipeline["QAMetadata"]):
             max_loops=tact_max,
             condition=tact_condition,
             steps=tactical_seq,
-            description="Iterative implement-test-validate cycle"
+            description="Iterative implement-test-validate cycle",
         )
 
         # Wrap tactical loop with state update step
-        def run_tactical_with_state(loop_ctx: "QACtx") -> "QACtx":
+        def run_tactical_with_state(loop_ctx: QACtx) -> QACtx:
             loop_ctx = self._update_tactical_state(loop_ctx)
             return tactical_loop._execute(loop_ctx)
 
@@ -271,17 +283,23 @@ class QAPipeline(BasePipeline["QAMetadata"]):
         plan_step = self._get_required_step("plan")
         review_step = self._get_required_step("review")
 
-        strategic_sequence = (StepSequence["QAMetadata"]()
-                              .add_step("analyze", "Analyze", analyze_step._execute)
-                              .add_step("plan", "Plan", plan_step._execute)
-                              .add_step("review", "Review", review_step._execute)
-                              .add_step("sync_status", "Sync Plan Status", self._update_plan_statuses)
-                              .add_step("tactical_loop_with_state", "Tactical Loop with State", run_tactical_with_state))
+        strategic_sequence = (
+            StepSequence["QAMetadata"]()
+            .add_step("analyze", "Analyze", analyze_step._execute)
+            .add_step("plan", "Plan", plan_step._execute)
+            .add_step("review", "Review", review_step._execute)
+            .add_step("sync_status", "Sync Plan Status", self._update_plan_statuses)
+            .add_step(
+                "tactical_loop_with_state",
+                "Tactical Loop with State",
+                run_tactical_with_state,
+            )
+        )
 
         # Create strategic outer loop using direct LoopSequence instantiation with override support
         strat_max = ctx.metadata.strategic_max_loops
 
-        def plan_complete_check(c: "QACtx") -> bool:
+        def plan_complete_check(c: QACtx) -> bool:
             return not plan_is_complete(c.plan)
 
         strategic_loop = LoopSequence["QAMetadata"](
@@ -290,22 +308,22 @@ class QAPipeline(BasePipeline["QAMetadata"]):
             max_loops=strat_max,
             condition=plan_complete_check,
             steps=strategic_sequence,
-            description="Higher-level planning and review cycle"
+            description="Higher-level planning and review cycle",
         )
 
         # Wrap strategic loop with state update step
-        def run_strategic_with_state(loop_ctx: "QACtx") -> "QACtx":
+        def run_strategic_with_state(loop_ctx: QACtx) -> QACtx:
             loop_ctx = self._update_strategic_state(loop_ctx)
             return strategic_loop._execute(loop_ctx)
 
         return run_strategic_with_state
 
-    def run_pipeline(self, context: "QACtx") -> None:
+    def run_pipeline(self, context: QACtx) -> None:
         """Run the QA pipeline with nested loop structure using LoopSequence."""
         from opencode_pipelines.core.executor import PipelineExecutor
 
         # First run preflight step using executor
-        preflight_step = self._get_required_step("preflight")
+        self._get_required_step("preflight")
 
         if context.start_at is not None:
             preflight_seq = StepSequence["QAMetadata"](start_at=context.start_at)
@@ -315,7 +333,9 @@ class QAPipeline(BasePipeline["QAMetadata"]):
         executor = PipelineExecutor["QAMetadata"]()
         result = executor.execute(preflight_seq, context)
         if result is None:
-            logger.warning("  ⚠️  Preflight execution returned None, using original context.")
+            logger.warning(
+                "  ⚠️  Preflight execution returned None, using original context."
+            )
             result = context
         context = result
 
@@ -323,11 +343,11 @@ class QAPipeline(BasePipeline["QAMetadata"]):
         pipeline_blueprint = self._build_pipeline_blueprint(context)
 
         # Check if pipeline_blueprint is a callable (wrapped loop) or a Step object
-        if hasattr(pipeline_blueprint, 'max_loops'):
-            max_loops = pipeline_blueprint.max_loops
+        if hasattr(pipeline_blueprint, "max_loops"):
+            pass
         else:
             # Fallback for wrapped loops
-            max_loops = context.metadata.strategic_max_loops
+            pass
 
         # Execute through executor (handles all gating and loops)
         executor.execute(pipeline_blueprint, context)
@@ -335,13 +355,18 @@ class QAPipeline(BasePipeline["QAMetadata"]):
         # Generate final report
         try:
             from opencode_pipelines.qa.steps.report import ReportStep
+
             ReportStep()._execute(context, pipeline_outcome="complete")
         except Exception as e:
             logger.warning(f"  ⚠️  Report generation failed (non-fatal): {e}")
 
-    def run_pipeline_with_config(self, context: "QACtx", config: PipelineConfiguration) -> None:
+    def run_pipeline_with_config(
+        self, context: QACtx, config: PipelineConfiguration
+    ) -> None:
         """Run the pipeline with a specific configuration."""
-        orchestrator: PipelineOrchestrator["QAMetadata"] = PipelineOrchestrator(self.registry, config)
+        orchestrator: PipelineOrchestrator[QAMetadata] = PipelineOrchestrator(
+            self.registry, config
+        )
         orchestrator.run_pipeline_with_config(context, config)
 
     def get_step_sequence(self) -> list[str]:

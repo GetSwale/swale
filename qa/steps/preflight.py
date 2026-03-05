@@ -12,19 +12,14 @@ Usage:
 
 import json
 import os
-import shutil
-import subprocess
-import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+import shutil
+import sys
 
-from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.exceptions import PreflightFailed
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.steps.base import BaseStep
-
-if TYPE_CHECKING:
-    from typing import Any
+from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 
 class PreflightStep(BaseStep[QAMetadata]):
@@ -65,9 +60,7 @@ class PreflightStep(BaseStep[QAMetadata]):
         """
         # Check if PHP file exists
         if not ctx.metadata.php_file or not ctx.metadata.php_file.exists():
-            raise FileNotFoundError(
-                f"PHP file not found: {ctx.metadata.php_file}"
-            )
+            raise FileNotFoundError(f"PHP file not found: {ctx.metadata.php_file}")
         # docker
         if not shutil.which("docker"):
             raise PreflightFailed("docker is not installed or not on PATH")
@@ -80,11 +73,13 @@ class PreflightStep(BaseStep[QAMetadata]):
         # Use runner to execute ddev status
         # If we are ALREADY inside a ddev container, ddev status might fail or be unavailable.
         # We check for DDEV_PROJECT environment variable as a proxy for 'running inside ddev'.
-        if os.environ.get("IS_DDEV_PROJECT") == "true" or os.environ.get("DDEV_PROJECT"):
-            print(f"✅  Detected execution inside DDEV container.")
+        if os.environ.get("IS_DDEV_PROJECT") == "true" or os.environ.get(
+            "DDEV_PROJECT"
+        ):
+            print("✅  Detected execution inside DDEV container.")
             status = "running"
         else:
-            exit_code, stdout = ctx.runner.run_captured(
+            _exit_code, stdout = ctx.runner.run_captured(
                 ["ddev", "status", "--json-output"]
             )
             try:
@@ -93,13 +88,17 @@ class PreflightStep(BaseStep[QAMetadata]):
                 status = ""
 
         if status != "running":
-            raise PreflightFailed("ddev project is not running. Start it first (e.g. 'ddev start'), then rerun.")
+            raise PreflightFailed(
+                "ddev project is not running. Start it first (e.g. 'ddev start'), then rerun."
+            )
 
         # phpunit presence inside container
         # Use runner to execute ddev exec
         ec, stdout = ctx.runner.run_ddev(["exec", "test", "-x", "vendor/bin/phpunit"])
         if ec != 0:
-            raise PreflightFailed("vendor/bin/phpunit not found or not executable inside ddev container")
+            raise PreflightFailed(
+                "vendor/bin/phpunit not found or not executable inside ddev container"
+            )
 
         return ctx
 
@@ -128,20 +127,20 @@ def main(runner: CommandRunner | None = None) -> None:
 
     # Build a minimal ctx if needed
     metadata = QAMetadata(
-        php_file=Path("."),
+        php_file=Path(),
         rel_path="test",
         rel_noext="test",
         strategic_max_loops=1,
     )
     ctx = PipelineContext[QAMetadata](
         runner=runner,
-        plan=Path("."),
-        run_dir=Path("."),
+        plan=Path(),
+        run_dir=Path(),
         metadata=metadata,
         start_at=None,
         gating=None,
         force=True,
-        data_root=Path(".")
+        data_root=Path(),
     )
 
     try:

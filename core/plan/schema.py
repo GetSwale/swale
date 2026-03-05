@@ -4,8 +4,7 @@
 
 from __future__ import annotations
 
-from typing import Protocol, Dict, Optional, Any
-from opencode_pipelines.core.models import ReviewStatus, PipelineState
+from typing import Protocol
 
 
 class StateSchema(Protocol):
@@ -16,7 +15,7 @@ class StateSchema(Protocol):
     """
 
     @property
-    def field_mapping(self) -> Dict[str, str]:
+    def field_mapping(self) -> dict[str, str]:
         """Maps internal PipelineState attributes to markdown field labels."""
         ...
 
@@ -30,7 +29,7 @@ class DefaultSchema:
     """Minimal default schema for basic pipelines."""
 
     @property
-    def field_mapping(self) -> Dict[str, str]:
+    def field_mapping(self) -> dict[str, str]:
         return {
             "plan_status": "Plan status",
             "implementation_status": "Implementation status",

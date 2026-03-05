@@ -6,18 +6,20 @@ from __future__ import annotations
 
 import re
 import shutil
-from pathlib import Path
-from typing import Tuple, Callable, List, Optional
+from typing import TYPE_CHECKING
 
-from opencode_pipelines.core.models import ReviewStatus
-from opencode_pipelines.core.plan.schema import StateSchema, DefaultSchema
+from opencode_pipelines.core.plan.schema import DefaultSchema, StateSchema
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
 
 
 def validate_plan_detailed(
     plan: Path,
-    schema: Optional[StateSchema] = None,
-    extra_validators: Optional[List[Callable[[Path, str], Tuple[bool, List[str]]]]] = None
-) -> Tuple[bool, list[str]]:
+    schema: StateSchema | None = None,
+    extra_validators: list[Callable[[Path, str], tuple[bool, list[str]]]] | None = None,
+) -> tuple[bool, list[str]]:
     """Validate a pipeline plan file for structural and semantic correctness.
 
     Performs base validation checks common to all pipelines, plus
@@ -68,11 +70,15 @@ def validate_plan_detailed(
     ]
     for pattern in patterns:
         if not re.search(pattern, text):
-            failures.append(f"Pipeline State missing or malformed field matching: {pattern}")
+            failures.append(
+                f"Pipeline State missing or malformed field matching: {pattern}"
+            )
 
     # Must have at least one checklist item — catches blank templates
     if not re.search(r"- \[[ xs]\]", text):
-        failures.append("No checklist items found — plan appears to be an unfilled template")
+        failures.append(
+            "No checklist items found — plan appears to be an unfilled template"
+        )
 
     # Detect planner refusals / conversational filler text written into the plan file
     refusal_patterns = [
@@ -95,8 +101,13 @@ def validate_plan_detailed(
     if is_snapshot:
         class_name = plan.parent.parent.name
         is_temp_dir = "pytest" in class_name or "tmp" in class_name
-        if class_name and class_name != "runs" and not is_temp_dir and class_name not in text:
-             failures.append(
+        if (
+            class_name
+            and class_name != "runs"
+            and not is_temp_dir
+            and class_name not in text
+        ):
+            failures.append(
                 f"Snapshot does not appear to reference its source class '{class_name}' (from parent dir)"
             )
     elif class_stem and class_stem not in text:
@@ -137,8 +148,10 @@ def plan_is_complete(plan: Path) -> bool:
         # Check both the specific QA terminal state and generic COMPLETE
         # (This remains somewhat coupled but allows for migration)
         terminal_states = {"COMPLETE", "ALL_PASSED"}
-        return (state.implementation_status in terminal_states and
-                state.validation_status in terminal_states)
+        return (
+            state.implementation_status in terminal_states
+            and state.validation_status in terminal_states
+        )
     except Exception:
         return False
 

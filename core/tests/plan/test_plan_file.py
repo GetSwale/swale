@@ -4,19 +4,24 @@
 
 from __future__ import annotations
 
-import os
-import pytest
 from pathlib import Path
-import tempfile
 import shutil
-from typing import Any, Generator
+import tempfile
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from opencode_pipelines.core.models import (
+    ImplementationStatus,
+    PlanStatus,
+    ValidationStatus,
+)
 
 # Add the source directory to the path so we can import our modules
-
 from opencode_pipelines.core.plan import PlanFile
-from opencode_pipelines.core.models import (
-    ReviewStatus, PlanStatus, ImplementationStatus, ValidationStatus
-)
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 
 @pytest.fixture
@@ -58,7 +63,7 @@ class TestPlanFileReadState:
         assert state.implementation_status == ImplementationStatus.NOT_STARTED
         assert state.validation_status == ValidationStatus.NOT_STARTED
         assert state.loop_count == 0
-        assert state.last_action == 'planner'
+        assert state.last_action == "planner"
         assert state.requires_human_review is False
 
     def test_read_state_robustness(self, tmp_dir: Path) -> None:
@@ -87,7 +92,7 @@ class TestPlanFileReadState:
         assert state.implementation_status == ImplementationStatus.COMPLETE
         assert state.validation_status == ValidationStatus.PASSING
         assert state.loop_count == 2
-        assert state.last_action == 'review-agent'
+        assert state.last_action == "review-agent"
         assert state.requires_human_review is True
 
 
@@ -103,11 +108,12 @@ class TestPlanFileWriteState:
         state = pf.read_state()
 
         from dataclasses import replace
+
         state = replace(
             state,
             plan_status=PlanStatus.REVIEW_COMPLETE,
             loop_count=5,
-            requires_human_review=True
+            requires_human_review=True,
         )
 
         pf.write_state(state)
@@ -126,6 +132,7 @@ class TestPlanFileWriteState:
         state = pf.read_state()
 
         from dataclasses import replace
+
         state = replace(state, plan_status=PlanStatus.REVIEW_COMPLETE)
         pf.write_state(state)
 

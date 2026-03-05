@@ -4,30 +4,35 @@
 
 from __future__ import annotations
 
-import os
-import pytest
 from pathlib import Path
-import tempfile
 import shutil
-from typing import Any, Generator
+import tempfile
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from opencode_pipelines.core.models import (
+    ImplementationStatus,
+    ValidationStatus,
+)
 
 # Add the source directory to the path so we can import our modules
-
 from opencode_pipelines.core.plan import PlanFile
-from opencode_pipelines.core.models import (
-    PlanStatus, ImplementationStatus, ValidationStatus
-)
 from opencode_pipelines.core.plan.validation import (
-    validate_plan_detailed,
-    snapshot_plan,
     plan_is_complete,
+    snapshot_plan,
+    validate_plan_detailed,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
 # opencode_pipelines.core.plan.validation tests
 
 
 class TestSchema:
     """Custom schema for testing."""
-    
+
     @property
     def field_mapping(self) -> dict[str, str]:
         return {
@@ -89,10 +94,11 @@ class TestPlanIsComplete:
         state = pf.read_state()
 
         from dataclasses import replace
+
         state = replace(
             state,
             implementation_status=ImplementationStatus.COMPLETE,
-            validation_status=ValidationStatus.PASSING
+            validation_status=ValidationStatus.PASSING,
         )
         pf.write_state(state)
 
@@ -107,6 +113,7 @@ class TestPlanIsComplete:
         state = pf.read_state()
 
         from dataclasses import replace
+
         state = replace(state, validation_status=ValidationStatus.NOT_STARTED)
         pf.write_state(state)
 
@@ -140,8 +147,12 @@ class TestValidatePlanDetailed:
     def test_validate_missing_header(self, tmp_dir: Path) -> None:
         """Test validation fails when plan header references wrong class."""
         plan_path = tmp_dir / "MyClass.testing-plan.md"
-        content = VALID_PLAN_CONTENT.replace("# MyClass Testing Plan", "# OtherClass Testing Plan")
-        content = content.replace("- Source class: MyClass", "- Source class: OtherClass")
+        content = VALID_PLAN_CONTENT.replace(
+            "# MyClass Testing Plan", "# OtherClass Testing Plan"
+        )
+        content = content.replace(
+            "- Source class: MyClass", "- Source class: OtherClass"
+        )
         plan_path.write_text(content, encoding="utf-8")
 
         ok, failures = validate_plan_detailed(plan_path)

@@ -1,7 +1,7 @@
 # Generic Pipeline Orchestrator
 
-from typing import Any, List, Optional, TYPE_CHECKING, TypeVar, Generic
 from pathlib import Path
+from typing import TYPE_CHECKING, Generic, Optional, TypeVar
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
@@ -20,12 +20,12 @@ class PipelineOrchestrator(Generic[T]):
 
     def __init__(
         self,
-        registry: Optional[Any] = None,
-        config: Optional[Any] = None,
-        runner: Optional["CommandRunnerProtocol"] = None
+        registry: object | None = None,
+        config: object | None = None,
+        runner: Optional["CommandRunnerProtocol"] = None,
     ) -> None:
-        from opencode_pipelines.core.pipeline_registry import PipelineRegistry
         from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
+        from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 
         self.registry = registry or PipelineRegistry()
         self.config = config or PipelineConfiguration("generic", [], {}, {})
@@ -33,27 +33,25 @@ class PipelineOrchestrator(Generic[T]):
 
     def create_context(
         self,
-        php_file: Path,
-        rel_path: str,
-        rel_noext: str,
-        plan: Path,
-        run_dir: Path,
+        php_file: Path | None = None,
+        rel_path: str | None = None,
+        rel_noext: str | None = None,
+        plan: Path | None = None,
+        run_dir: Path | None = None,
         metadata: T | None = None,
-        **kwargs: Any
     ) -> "PipelineContext[T]":
         """Create a generic pipeline context.
 
         This method is intentionally domain-agnostic and does not depend on any
         specific metadata implementation (QAMetadata, TestMetadata, etc.).
-        
+
         Args:
-            php_file: Absolute path to PHP file being processed
-            rel_path: Relative path string (e.g., 'src/Foo.php')
-            rel_noext: Relative path without extension (e.g., 'src/Foo')
+            php_file: Absolute path to PHP file being processed (stored in metadata)
+            rel_path: Relative path string (e.g., 'src/Foo.php') (stored in metadata)
+            rel_noext: Relative path without extension (e.g., 'src/Foo') (stored in metadata)
             plan: Path to the markdown plan file
             run_dir: Directory for runtime artifacts and logs
             metadata: Optional custom metadata instance (for testing)
-            **kwargs: Additional configuration passed to PipelineContext
 
         Returns:
             PipelineContext[T] with generic metadata type parameter
@@ -61,22 +59,30 @@ class PipelineOrchestrator(Generic[T]):
         from opencode_pipelines.core.models.models import PipelineContext
 
         assert self.runner is not None, "Runner must be provided to orchestrator"
-        
-        # Create default metadata if not provided - caller should override for testing
+        assert plan is not None, "plan is required"
+        assert run_dir is not None, "run_dir is required"
+
+        # Store PHP file info in metadata if available (domain-specific data)
+        # This allows domain implementations like QAMetadata to store these values
+        if metadata is not None and php_file is not None:
+            try:
+                # Try to set php_file on metadata if it supports it
+                object.__setattr__(metadata, "php_file", php_file)  # type: ignore[attr-defined]
+            except AttributeError:
+                pass  # Metadata doesn't support this attribute
+
         ctx: PipelineContext[T] = PipelineContext[T](
             runner=self.runner,
-            php_file=php_file,
-            rel_path=rel_path,
-            rel_noext=rel_noext,
             plan=plan,
             run_dir=run_dir,
             metadata=metadata,
-            **kwargs
         )
 
         return ctx
 
-    def run_pipeline(self, context: Any, step_slugs: Optional[List[str]] = None) -> None:
+    def run_pipeline(
+        self, context: "PipelineContext[T]", step_slugs: list[str] | None = None
+    ) -> None:
         """Run the pipeline with the given context and step sequence."""
         if step_slugs is None:
             # Use all registered steps in order
@@ -84,12 +90,14 @@ class PipelineOrchestrator(Generic[T]):
 
         for slug in step_slugs:
             step = self.registry.get_step(slug)
-            if step and hasattr(step, 'should_run') and not step.should_run(context):
+            if step and hasattr(step, "should_run") and not step.should_run(context):
                 continue
             if step:
                 step._execute(context)  # Phase 1: All steps use _execute()
 
-    def run_pipeline_with_config(self, context: Any, config: Any) -> None:
+    def run_pipeline_with_config(
+        self, context: "PipelineContext[object]", config: object
+    ) -> None:
         """Run the pipeline with a specific configuration."""
         self.config = config
         self.run_pipeline(context, config.step_sequence)

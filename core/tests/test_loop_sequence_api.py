@@ -1,10 +1,8 @@
 """Tests for LoopSequence class to ensure API consistency."""
 
-import pytest
-from typing import Any, Callable, List, Sequence
+from typing import Any
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.composite import StepSequence, LoopSequence, CompositeStep
+from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
 from opencode_pipelines.core.steps.simple import SimpleStep
 
 
@@ -26,7 +24,7 @@ class TestLoopSequenceConstructor:
             name="Test Loop",
             slug="test-loop",
             max_loops=3,
-            steps=inner_seq  # The critical parameter that was accidentally removed
+            steps=inner_seq,  # The critical parameter that was accidentally removed
         )
 
         assert loop.name == "Test Loop"
@@ -42,9 +40,7 @@ class TestLoopSequenceConstructor:
         step2: SimpleStep[Any] = SimpleStep(name="Step 2", slug="step2", fn=lambda c: c)
 
         loop: LoopSequence[Any] = LoopSequence(
-            name="Test Loop",
-            slug="test-loop-2",
-            steps=[step1, step2]
+            name="Test Loop", slug="test-loop-2", steps=[step1, step2]
         )
 
         assert len(loop.steps) == 2
@@ -65,10 +61,12 @@ class TestLoopSequenceConstructor:
         loop: LoopSequence[Any] = LoopSequence(
             name="Test Loop",
             slug="test-loop-4",
-            steps=[]  # Empty list initially
+            steps=[],  # Empty list initially
         )
 
-        step: SimpleStep[Any] = SimpleStep(name="Dynamic Step", slug="dynamic", fn=lambda c: c)
+        step: SimpleStep[Any] = SimpleStep(
+            name="Dynamic Step", slug="dynamic", fn=lambda c: c
+        )
         loop.add(step)
 
         assert len(loop.steps) == 1

@@ -4,9 +4,11 @@ Validates that PipelineContext maintains domain isolation through __slots__
 while supporting checkpoint persistence via Protocol-based metadata design.
 """
 
-import pytest
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
+
+import pytest
+
 from opencode_pipelines.core.models import PipelineContext
 
 
@@ -15,14 +17,22 @@ class TestSlotCompliance:
 
     def test_slots_contains_only_core_fields(self) -> None:
         """Verify that __slots__ contains exactly 11 core fields.
-        
+
         Acceptance criterion: No domain-specific fields (php_file, rel_path, etc.)
         should be present in PipelineContext.__slots__.
         """
         expected_slots: set[str] = {
-            'runner', 'plan', 'run_dir', 'start_at', 'force', 'gating',
-            'total_loops', 'dynamic_fields', 'data_root', 'ignored_paths', 
-            'metadata'
+            "runner",
+            "plan",
+            "run_dir",
+            "start_at",
+            "force",
+            "gating",
+            "total_loops",
+            "dynamic_fields",
+            "data_root",
+            "ignored_paths",
+            "metadata",
         }
 
         actual_slots: set[str] = set(PipelineContext.__slots__)
@@ -32,11 +42,13 @@ class TestSlotCompliance:
         )
 
         # Verify count matches documentation
-        assert len(actual_slots) == 11, "Expected exactly 11 slots for optimal memory layout"
+        assert len(actual_slots) == 11, (
+            "Expected exactly 11 slots for optimal memory layout"
+        )
 
     def test_no_dynamic_attribute_addition(self) -> None:
         """Verify that __slots__ prevents arbitrary attribute assignment.
-        
+
         This is the primary purpose of __slots__ - to enforce schema compliance
         and prevent accidental state leakage.
         """
@@ -47,7 +59,7 @@ class TestSlotCompliance:
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
-            metadata=metadata
+            metadata=metadata,
         )
 
         # Valid slot assignment should work
@@ -63,7 +75,7 @@ class TestSlotCompliance:
 
     def test_to_dict_excludes_non_serializable(self) -> None:
         """Verify that to_dict() only serializes slot fields.
-        
+
         This prevents accidental leakage of non-persistable objects
         (e.g., runner protocol, gating manager) into checkpoints.
         """
@@ -76,7 +88,7 @@ class TestSlotCompliance:
             runner=mock_runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
-            metadata=metadata
+            metadata=metadata,
         )
 
         ctx_dict: dict[str, Any] = ctx.to_dict()
@@ -91,7 +103,7 @@ class TestSlotCompliance:
 
     def test_replace_enforces_slot_validation(self) -> None:
         """Verify that replace() rejects invalid field names.
-        
+
         This provides early error detection for typos and schema violations.
         """
         runner: Any = None
@@ -101,7 +113,7 @@ class TestSlotCompliance:
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
-            metadata=metadata
+            metadata=metadata,
         )
 
         # Valid field update should work
@@ -117,7 +129,7 @@ class TestSlotCompliance:
 
     def test_memory_footprint(self) -> None:
         """Verify that __slots__ reduces memory overhead.
-        
+
         __slots__ should eliminate __dict__ allocation (~64 bytes per instance).
         Each slot reference is ~8 bytes on 64-bit Python.
         """
@@ -130,11 +142,11 @@ class TestSlotCompliance:
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
-            metadata=metadata
+            metadata=metadata,
         )
 
         # Check that __dict__ doesn't exist (slots optimization)
-        assert not hasattr(ctx, '__dict__'), "__slots__ should eliminate __dict__"
+        assert not hasattr(ctx, "__dict__"), "__slots__ should eliminate __dict__"
 
         # Estimate memory footprint: 11 slots × 8 bytes = ~88 bytes
         # Actual size may vary slightly due to object overhead
@@ -143,7 +155,7 @@ class TestSlotCompliance:
 
     def test_replace_returns_new_instance(self) -> None:
         """Verify that replace() creates new instance rather than mutating.
-        
+
         This maintains immutability semantics and prevents accidental state changes.
         """
         runner: Any = None
@@ -153,7 +165,7 @@ class TestSlotCompliance:
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
-            metadata=metadata
+            metadata=metadata,
         )
 
         # Original should be unchanged
@@ -168,22 +180,24 @@ class TestSlotCompliance:
 
     def test_slots_order_matches_attribute_declaration(self) -> None:
         """Verify that __slots__ order matches class attribute declarations.
-        
+
         This ensures consistent memory layout and predictable attribute access.
         """
         # Extract declared attributes from class (excluding methods, dunder)
         # Only include actual type annotations at class level
         declared_attrs: list[str] = [
-            name for name in dir(PipelineContext)
-            if not name.startswith('_') and not callable(getattr(PipelineContext, name))
+            name
+            for name in dir(PipelineContext)
+            if not name.startswith("_") and not callable(getattr(PipelineContext, name))
         ]
 
         # __slots__ should match declared attribute order (subset check)
         slots_set: set[str] = set(PipelineContext.__slots__)
         declared_set: set[str] = set(declared_attrs)
 
-        assert slots_set == declared_set, \
+        assert slots_set == declared_set, (
             f"Slots mismatch. Slots: {sorted(slots_set)}, Declared: {sorted(declared_set)}"
+        )
 
 
 if __name__ == "__main__":

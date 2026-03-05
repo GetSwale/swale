@@ -1,33 +1,32 @@
 # Test for Pipeline Registry functionality
-import pytest
-from typing import Any, Dict, Generic, Optional, TypeVar
+from typing import Any, TypeVar
 
 if __name__ != "__main__":
     from opencode_pipelines.core.pipeline_registry import PipelineRegistry
     from opencode_pipelines.core.steps.base import BaseStep
 
-    T = TypeVar('T')
-
+    T = TypeVar("T")
 
     class MockStep(BaseStep[Any]):
         should_run_result: bool
         run_called: bool
 
-        def __init__(self, slug: str, name: str, should_run_result: bool = True) -> None:
+        def __init__(
+            self, slug: str, name: str, should_run_result: bool = True
+        ) -> None:
             super().__init__(name=name, slug=slug)
             self.should_run_result = should_run_result
             self.run_called = False
 
-        def should_run(self, ctx: Any) -> bool:
+        def should_run(self, ctx: object) -> bool:
             return self.should_run_result
 
-        def _execute(self, ctx: Any) -> Any:
+        def _execute(self, ctx: object) -> None:
             self.run_called = True
             return ctx
 
         def contains_slug(self, slug: str) -> bool:
             return self.slug == slug
-
 
     def test_pipeline_registry() -> None:
         """Test the PipelineRegistry functionality."""
@@ -67,7 +66,6 @@ if __name__ != "__main__":
         registry.clear()
         assert len(registry.get_all_steps()) == 0
         assert len(registry.get_step_slugs()) == 0
-
 
     def test_pipeline_registry_empty() -> None:
         """Test empty registry behavior."""

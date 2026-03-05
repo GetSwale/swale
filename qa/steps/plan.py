@@ -8,33 +8,40 @@ Core plan generation step for the QA pipeline.
 Creates, validates, and executes the QA testing plan.
 """
 
-import os
-import sys
-import re
+from datetime import datetime
 from pathlib import Path
 import shutil
-from dataclasses import dataclass
+import sys
 
-from datetime import datetime
-from typing import Any
-from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args, PROJECT_ROOT
-# Import domain types for status checking
-from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus
-from opencode_pipelines.qa.models import QAMetadata, QACtx
+from opencode_pipelines.core.runner import (
+    DATA_ROOT,
+    PROJECT_ROOT,
+    CommandRunner,
+    translate_args,
+)
 from opencode_pipelines.core.steps.base import BaseStep
+
+# Import domain types for status checking
+from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 # Resolve OC_RUN
 SCRIPT_DIR = Path(__file__).resolve().parent
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 PHP_EXCLUDE = {"tests", "Tests", "vendor", "node_modules", ".opencode"}
-from opencode_pipelines.core.models import PipelineContext, ReviewStatus
-from opencode_pipelines.core.plan import (
-    PlanFile, validate_plan_detailed, snapshot_plan, plan_is_complete
-)
-from opencode_pipelines.qa.plan_validator import validate_qa_plan_features, QASchema
+from typing import TYPE_CHECKING
+
 from opencode_pipelines.core.exceptions import PipelineStop
-from opencode_pipelines.core.gating import create_gating_manager_from_context
+from opencode_pipelines.core.plan import (
+    PlanFile,
+    plan_is_complete,
+    snapshot_plan,
+    validate_plan_detailed,
+)
+from opencode_pipelines.qa.plan_validator import QASchema, validate_qa_plan_features
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models import PipelineContext
 
 
 def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
@@ -43,8 +50,8 @@ def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
     Returns True if restored, False otherwise.
     """
     # Import inside to avoid circular deps if they existed, though core.blueprint is low level.
-    from opencode_pipelines.core.runner import DATA_ROOT
     from opencode_pipelines.core.plan import validate_plan_detailed
+    from opencode_pipelines.core.runner import DATA_ROOT
 
     runs_dir = DATA_ROOT / "runs" / rel_noext
     if not runs_dir.exists():
@@ -54,19 +61,18 @@ def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
     snapshots = sorted(runs_dir.glob("*/plan-snapshot-planned.md"), reverse=True)
     for snapshot in snapshots:
         ok, reasons = validate_plan_detailed(
-            snapshot,
-            schema=QASchema(),
-            extra_validators=[validate_qa_plan_features]
+            snapshot, schema=QASchema(), extra_validators=[validate_qa_plan_features]
         )
 
         if ok:
-            print(f"🔄  Restoring plan from snapshot: {snapshot.relative_to(DATA_ROOT)}")
+            print(
+                f"🔄  Restoring plan from snapshot: {snapshot.relative_to(DATA_ROOT)}"
+            )
             shutil.copy2(snapshot, plan)
             return True
-        else:
-            print(f"⚠️  Snapshot {snapshot.name} is invalid, skipping")
-            for reason in reasons:
-                print(f"    - {reason}")
+        print(f"⚠️  Snapshot {snapshot.name} is invalid, skipping")
+        for reason in reasons:
+            print(f"    - {reason}")
 
     return False
 
@@ -121,7 +127,7 @@ class PlanStep(BaseStep[QAMetadata]):
             ok, reasons = validate_plan_detailed(
                 ctx.plan,
                 schema=QASchema(),
-                extra_validators=[validate_qa_plan_features]
+                extra_validators=[validate_qa_plan_features],
             )
             if ok:
                 if ctx.start_at == self.slug:
@@ -145,7 +151,11 @@ class PlanStep(BaseStep[QAMetadata]):
         else:
             activity_log = ""
 
-        analysis_arg = f", analysis: {ctx.metadata.analysis_file}" if ctx.metadata.analysis_file and ctx.metadata.analysis_file.exists() else ""
+        analysis_arg = (
+            f", analysis: {ctx.metadata.analysis_file}"
+            if ctx.metadata.analysis_file and ctx.metadata.analysis_file.exists()
+            else ""
+        )
         prompt = (
             f"your file is: {ctx.metadata.php_file}{analysis_arg}, plan output path: {ctx.plan}. "
             f"CRITICAL: The plan MUST contain the following sections: '## Pipeline State', '## Summary', and '## Activity Log'. "
@@ -164,7 +174,7 @@ class PlanStep(BaseStep[QAMetadata]):
             ok, reasons = validate_plan_detailed(
                 ctx.plan,
                 schema=QASchema(),
-                extra_validators=[validate_qa_plan_features]
+                extra_validators=[validate_qa_plan_features],
             )
             if ok:
                 break
@@ -174,32 +184,41 @@ class PlanStep(BaseStep[QAMetadata]):
                 print(f"    - {r}")
 
             if attempt < max_retries:
-                print(f"🔄  Retrying plan generation...")
+                print("🔄  Retrying plan generation...")
                 # Optional: Append a hint to the prompt for the retry
-                retry_prompt = translated_prompt + f"\n\nIMPORTANT: Your previous output was invalid for the following reasons: {'; '.join(reasons)}. Please fix the structure."
+                retry_prompt = (
+                    translated_prompt
+                    + f"\n\nIMPORTANT: Your previous output was invalid for the following reasons: {'; '.join(reasons)}. Please fix the structure."
+                )
                 translated_prompt = retry_prompt
             else:
                 failure_summary = "; ".join(reasons)
                 PlanFile(ctx.plan, schema=QASchema()).append_activity(
                     f"Orchestrator: Plan validation failed after {max_retries} attempts — {failure_summary}",
                 )
-                raise PipelineStop(f"Planner produced an invalid plan after {max_retries} attempts: {failure_summary}")
+                raise PipelineStop(
+                    f"Planner produced an invalid plan after {max_retries} attempts: {failure_summary}"
+                )
 
         snapshot_plan(ctx.plan, ctx.run_dir, "planned")
 
         # Programmatically update the Pipeline State after the planner finishes
         # Extract number of gaps for the activity log
         plan_content = ctx.plan.read_text(encoding="utf-8")
-        total_gaps = plan_content.count("- [ ]") + plan_content.count("- [x]") + plan_content.count("- [s]")
+        total_gaps = (
+            plan_content.count("- [ ]")
+            + plan_content.count("- [x]")
+            + plan_content.count("- [s]")
+        )
 
         action_msg = f"Planner: Initial draft generated with {total_gaps} gaps"
         if strat_iter > 1:
-            action_msg = f"Planner: Strategic re-evaluation complete. Loop {strat_iter}."
+            action_msg = (
+                f"Planner: Strategic re-evaluation complete. Loop {strat_iter}."
+            )
 
         PlanFile(ctx.plan, schema=QASchema()).record_action(
-            agent_slug="planner",
-            log_message=action_msg,
-            loop_count=strat_iter
+            agent_slug="planner", log_message=action_msg, loop_count=strat_iter
         )
 
         print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")
@@ -244,7 +263,9 @@ def find_php_files(directory: Path) -> list[Path]:
 
 def main(runner: CommandRunner | None = None) -> None:
     import argparse
+
     from opencode_pipelines.core.models.models import PipelineContext
+
     parser = argparse.ArgumentParser()
     parser.add_argument("target")
     args = parser.parse_args()
@@ -294,12 +315,15 @@ def main(runner: CommandRunner | None = None) -> None:
         ctx = PipelineContext[QAMetadata](
             runner=runner,
             plan=plan_path,
-            run_dir=DATA_ROOT / "runs" / rel_noext / datetime.now().strftime("%Y%m%d_%H%M%S"),
+            run_dir=DATA_ROOT
+            / "runs"
+            / rel_noext
+            / datetime.now().strftime("%Y%m%d_%H%M%S"),
             metadata=metadata,
             start_at=None,
             gating=None,
             force=False,
-            data_root=DATA_ROOT
+            data_root=DATA_ROOT,
         )
         ctx.run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -313,4 +337,4 @@ def main(runner: CommandRunner | None = None) -> None:
 if __name__ == "__main__":
     main()
 
-__all__ = ['PlanStep', 'plan_is_complete', 'restore_plan_from_snapshot']
+__all__ = ["PlanStep", "plan_is_complete", "restore_plan_from_snapshot"]

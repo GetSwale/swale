@@ -4,12 +4,12 @@
 
 from __future__ import annotations
 
-from typing import Optional, Generic, TypeVar, TYPE_CHECKING
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.pipeline_registry import PipelineRegistry
-    from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
     from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
+    from opencode_pipelines.core.pipeline_registry import PipelineRegistry
     from opencode_pipelines.core.steps.base import BaseStep
 
 T = TypeVar("T")
@@ -30,11 +30,15 @@ class BasePipeline(Generic[T]):
 
     registry: PipelineRegistry[T]
     config: PipelineConfiguration
-    context: Optional[PipelineContext[T]]
+    context: PipelineContext[T] | None
 
-    def __init__(self, registry: Optional[PipelineRegistry[T]] = None, config: Optional[PipelineConfiguration] = None) -> None:
-        from opencode_pipelines.core.pipeline_registry import PipelineRegistry
+    def __init__(
+        self,
+        registry: PipelineRegistry[T] | None = None,
+        config: PipelineConfiguration | None = None,
+    ) -> None:
         from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
+        from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 
         self.registry = registry or PipelineRegistry[T]()
         self.config = config or PipelineConfiguration("generic", [], {}, {})
@@ -63,7 +67,7 @@ class BasePipeline(Generic[T]):
         # This is a generic implementation that can be overridden by specific pipeline types
         raise NotImplementedError("Subclasses must implement run_pipeline method")
 
-    def get_step(self, slug: str) -> Optional[BaseStep[T]]:
+    def get_step(self, slug: str) -> BaseStep[T] | None:
         """Get a registered step by slug.
 
         Args:

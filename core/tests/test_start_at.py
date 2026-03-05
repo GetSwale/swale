@@ -1,12 +1,11 @@
-from typing import Any
-
 from pathlib import Path
+from typing import Any
 
 from opencode_pipelines.core.steps import StepSequence
 from opencode_pipelines.core.tests.conftest import (
-    MockPipelineContext, 
     MetadataFixture,
-    MockCommandRunner
+    MockCommandRunner,
+    MockPipelineContext,
 )
 
 
@@ -14,34 +13,34 @@ def test_step_sequence_start_at() -> None:
     """Test that StepSequence respects start_at."""
     executed: list[str] = []
 
-    def step1(ctx: Any) -> Any:
+    def step1(ctx: object) -> None:
         executed.append("step1")
         return ctx
 
-    def step2(ctx: Any) -> Any:
+    def step2(ctx: object) -> None:
         executed.append("step2")
         return ctx
 
-    def step3(ctx: Any) -> Any:
+    def step3(ctx: object) -> None:
         executed.append("step3")
         return ctx
 
     tmp_path = Path("/tmp/test_start_at")
-    
+
     # Case 1: Start at the beginning
     runner = MockCommandRunner()
     seq: StepSequence[Any] = StepSequence(start_at=None)
     seq.add("step1", "Step 1", step1)
     seq.add("step2", "Step 2", step2)
     seq.add("step3", "Step 3", step3)
-    
+
     ctx: MockPipelineContext[MetadataFixture] = MockPipelineContext(
-        runner=runner,
-        plan=tmp_path / "plan.md",
-        run_dir=tmp_path / "run"
+        runner=runner, plan=tmp_path / "plan.md", run_dir=tmp_path / "run"
     )
     seq._execute(ctx)
-    assert executed == ["step1", "step2", "step3"], f"Expected [step1, step2, step3], got {executed}"
+    assert executed == ["step1", "step2", "step3"], (
+        f"Expected [step1, step2, step3], got {executed}"
+    )
 
     # Case 2: Start at step2
     executed = []
@@ -49,7 +48,7 @@ def test_step_sequence_start_at() -> None:
         runner=runner,
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
-        start_at="step2"
+        start_at="step2",
     )
     seq2: StepSequence[Any] = StepSequence()
     seq2.add("step1", "Step 1", step1)
@@ -63,19 +62,19 @@ def test_nested_step_sequence_start_at() -> None:
     """Test that nested StepSequences respect start_at."""
     executed: list[str] = []
 
-    def step1(ctx: Any) -> Any:
+    def step1(ctx: object) -> None:
         executed.append("step1")
         return ctx
 
-    def step2_1(ctx: Any) -> Any:
+    def step2_1(ctx: object) -> None:
         executed.append("step2_1")
         return ctx
 
-    def step2_2(ctx: Any) -> Any:
+    def step2_2(ctx: object) -> None:
         executed.append("step2_2")
         return ctx
 
-    def step3(ctx: Any) -> Any:
+    def step3(ctx: object) -> None:
         executed.append("step3")
         return ctx
 
@@ -96,11 +95,13 @@ def test_nested_step_sequence_start_at() -> None:
         runner=runner,
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
-        start_at="step2_2"
+        start_at="step2_2",
     )
     seq._execute(ctx)
 
-    assert executed == ["step2_2", "step3"], f"Expected [step2_2, step3], got {executed}"
+    assert executed == ["step2_2", "step3"], (
+        f"Expected [step2_2, step3], got {executed}"
+    )
 
 
 def test_full_qa_sim() -> None:
@@ -108,33 +109,42 @@ def test_full_qa_sim() -> None:
     executed: list[str] = []
 
     def step_fn(slug: str) -> Any:
-        def fn(ctx: Any) -> Any:
+        def fn(ctx: object) -> None:
             executed.append(slug)
             return ctx
+
         return fn
 
     tmp_path = Path("/tmp/test_full_qa_sim")
     runner = MockCommandRunner()
 
     # Tactical sequence
-    def get_tactical_sequence(ctx: Any) -> StepSequence[Any]:
-        seq: StepSequence[Any] = (StepSequence()
-                .add("implement", "Implement", step_fn("implement"))
-                .add("run_tests", "Run Tests", step_fn("run_tests"))
-                .add("validate", "Validate", step_fn("validate")))
+    def get_tactical_sequence(ctx: object) -> StepSequence[Any]:
+        seq: StepSequence[Any] = (
+            StepSequence()
+            .add("implement", "Implement", step_fn("implement"))
+            .add("run_tests", "Run Tests", step_fn("run_tests"))
+            .add("validate", "Validate", step_fn("validate"))
+        )
         return seq
 
-    def tactical_iteration(ctx: Any) -> Any:
-        ctx = get_tactical_sequence(ctx)._execute(ctx)
-        return ctx
+    def tactical_iteration(ctx: object) -> None:
+        return get_tactical_sequence(ctx)._execute(ctx)
 
     # Strategic sequence
-    def get_strategic_sequence(ctx: Any) -> StepSequence[Any]:
-        seq: StepSequence[Any] = (StepSequence()
-                .add("analyze", "Analyze", step_fn("analyze"))
-                .add("plan", "Plan", step_fn("plan"))
-                .add("review", "Review", step_fn("review"))
-                .add("tactical", "Tactical Loop", tactical_iteration, child_slugs=["implement", "run_tests", "validate"]))
+    def get_strategic_sequence(ctx: object) -> StepSequence[Any]:
+        seq: StepSequence[Any] = (
+            StepSequence()
+            .add("analyze", "Analyze", step_fn("analyze"))
+            .add("plan", "Plan", step_fn("plan"))
+            .add("review", "Review", step_fn("review"))
+            .add(
+                "tactical",
+                "Tactical Loop",
+                tactical_iteration,
+                child_slugs=["implement", "run_tests", "validate"],
+            )
+        )
         return seq
 
     # Case: start-at="implement" but from strategic level
@@ -144,9 +154,10 @@ def test_full_qa_sim() -> None:
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
         start_at="implement",
-        metadata=MetadataFixture()
+        metadata=MetadataFixture(),
     )
     seq: StepSequence[Any] = get_strategic_sequence(ctx)
     seq._execute(ctx)
-    assert executed == ["implement", "run_tests", "validate"], f"Expected [implement, run_tests, validate], got {executed}"
-
+    assert executed == ["implement", "run_tests", "validate"], (
+        f"Expected [implement, run_tests, validate], got {executed}"
+    )

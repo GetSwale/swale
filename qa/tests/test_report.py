@@ -1,10 +1,12 @@
-import pytest
-from typing import Any
 from pathlib import Path
-from opencode_pipelines.qa.steps import report
-from opencode_pipelines.core.runner import CommandRunner
+from typing import Any
+
+import pytest
+
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.qa.models import QAMetadata
+from opencode_pipelines.qa.steps import report
+
 
 def test_parse_gaps() -> None:
     plan_text = """
@@ -30,18 +32,22 @@ def test_parse_gaps() -> None:
     assert gaps[4].state == "x"
     assert gaps[4].section == "Kernel Test Gaps"
 
+
 def test_parse_loop_count() -> None:
     plan_text = "Loop count: 5"
     assert report._parse_loop_count(plan_text) == 5
     assert report._parse_loop_count("no count") == 0
 
+
 @pytest.fixture
 def fake_runner(tmp_path: Path) -> Any:
     """Create a mock runner for testing."""
+
     class FakeRunner:
         project_root = str(tmp_path)
-    
+
     return FakeRunner()
+
 
 def test_report_run(tmp_path: Path, fake_runner: Any) -> None:
     plan_path = tmp_path / "Test.testing-plan.md"

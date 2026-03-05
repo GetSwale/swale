@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
-from typing import Tuple, Dict
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class QASchema:
@@ -17,7 +19,7 @@ class QASchema:
     """
 
     @property
-    def field_mapping(self) -> Dict[str, str]:
+    def field_mapping(self) -> dict[str, str]:
         return {
             "plan_status": "Plan status",
             "implementation_status": "Implementation status",
@@ -32,7 +34,7 @@ class QASchema:
         return ["## Pipeline State", "## Summary", "## Activity Log"]
 
 
-def validate_qa_plan_features(plan: Path, text: str) -> Tuple[bool, list[str]]:
+def validate_qa_plan_features(plan: Path, text: str) -> tuple[bool, list[str]]:
     """QA-specific validation checks.
 
     Checks for:
@@ -48,7 +50,8 @@ def validate_qa_plan_features(plan: Path, text: str) -> Tuple[bool, list[str]]:
     elif int(summary_match.group(1)) == 0:
         has_existing_tests = (
             re.search(r"- \[[x]\]", text, re.IGNORECASE) is not None
-            or re.search(r"### Existing Tests\s*\n(?!.*None identified)", text) is not None
+            or re.search(r"### Existing Tests\s*\n(?!.*None identified)", text)
+            is not None
         )
         if not has_existing_tests:
             failures.append(

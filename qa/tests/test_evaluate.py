@@ -4,17 +4,15 @@
 import json
 from pathlib import Path
 
-import pytest
-
 from opencode_pipelines.qa.steps.evaluate import (
     ResultRecord,
-    parse_json_result,
-    parse_unit_log,
-    parse_kernel_log,
-    extract_module_from_test_name,
-    extract_filename_from_test_name,
-    serialize_results,
     _module_root_from_php,
+    extract_filename_from_test_name,
+    extract_module_from_test_name,
+    parse_json_result,
+    parse_kernel_log,
+    parse_unit_log,
+    serialize_results,
 )
 
 
@@ -35,7 +33,7 @@ class TestParseJsonResult:
                 "success": 0,
                 "incomplete": 0,
                 "risky": 0,
-                "skipped": 0
+                "skipped": 0,
             },
             "failed": [
                 {
@@ -43,9 +41,9 @@ class TestParseJsonResult:
                     "test_method": "testAdd",
                     "message": "Failed asserting that 3 is equal to 4.",
                     "exception_class": "PHPUnit\\Framework\\ExpectationFailedException",
-                    "line": 42
+                    "line": 42,
                 }
-            ]
+            ],
         }
 
         tests, assertions, errors, results = parse_json_result(json_data, "Unit")
@@ -56,7 +54,9 @@ class TestParseJsonResult:
         assert len(results) == 1
 
         result = results[0]
-        assert result.name == r"Drupal\Tests\qa_pipe_test\Unit\Service\AdderTest::testAdd"
+        assert (
+            result.name == r"Drupal\Tests\qa_pipe_test\Unit\Service\AdderTest::testAdd"
+        )
         assert result.state == "ERROR"
         assert result.category == "Unit"
         assert result.line == 42
@@ -70,25 +70,25 @@ class TestParseJsonResult:
                 "failed": 2,
                 "assertions": 5,
                 "errors": 1,
-                "success": 0
+                "success": 0,
             },
             "failed": [
                 {
                     "test_class": "Drupal\\Tests\\qa_pipe_test\\Unit\\Service\\AdderTest",
                     "test_method": "testAdd",
                     "message": "Failed asserting that 3 is equal to 4.",
-                    "line": 42
+                    "line": 42,
                 },
                 {
                     "test_class": "Drupal\\Tests\\qa_pipe_test\\Unit\\Service\\AdderTest",
                     "test_method": "testSubtract",
                     "message": "Failed asserting that -1 is equal to 0.",
-                    "line": 56
-                }
-            ]
+                    "line": 56,
+                },
+            ],
         }
 
-        tests, assertions, errors, results = parse_json_result(json_data, "Unit")
+        _tests, _assertions, _errors, results = parse_json_result(json_data, "Unit")
 
         assert len(results) == 2
         assert all(r.category == "Unit" for r in results)
@@ -101,9 +101,9 @@ class TestParseJsonResult:
                 "failed": 0,
                 "assertions": 6,
                 "errors": 0,
-                "success": 3
+                "success": 3,
             },
-            "failed": []
+            "failed": [],
         }
 
         tests, assertions, errors, results = parse_json_result(json_data, "Unit")
@@ -121,19 +121,19 @@ class TestParseJsonResult:
                 "failed": 1,
                 "assertions": 2,
                 "errors": 0,
-                "success": 0
+                "success": 0,
             },
             "failed": [
                 {
                     "class_name": "Drupal\\Tests\\qa_pipe_test\\Unit\\Service\\AdderTest",
                     "method_name": "testAdd",
                     "line_number": 42,
-                    "failure_reason": "Failed asserting that 3 is equal to 4."
+                    "failure_reason": "Failed asserting that 3 is equal to 4.",
                 }
-            ]
+            ],
         }
 
-        tests, assertions, errors, results = parse_json_result(json_data, "Unit")
+        tests, _assertions, _errors, results = parse_json_result(json_data, "Unit")
 
         assert tests == 1
         assert len(results) == 1
@@ -150,18 +150,18 @@ class TestParseJsonResult:
                     "class_name": "Drupal\\Tests\\qa_pipe_test\\Unit\\Service\\AdderTest",
                     "method_name": "testAdd",
                     "line_number": 42,
-                    "failure_reason": "Error message"
+                    "failure_reason": "Error message",
                 },
                 {
                     "test_class": "Drupal\\Tests\\qa_pipe_test\\Unit\\Service\\SubtractorTest",
                     "test_method": "testSubtract",
                     "message": "Another error",
-                    "line": 56
-                }
-            ]
+                    "line": 56,
+                },
+            ],
         }
 
-        tests, assertions, errors, results = parse_json_result(json_data, "Unit")
+        _tests, _assertions, _errors, results = parse_json_result(json_data, "Unit")
 
         assert len(results) == 2
         # First result uses new format fields
@@ -180,12 +180,12 @@ class TestParseJsonResult:
                     "class_name": "Drupal\\Tests\\qa_pipe_test\\Unit\\Service\\AdderTest",
                     "method_name": "testAdd",
                     "line_number": 42,
-                    "failure_reason": "Fatal error occurred"
+                    "failure_reason": "Fatal error occurred",
                 }
-            ]
+            ],
         }
 
-        tests, assertions, errors_count, results = parse_json_result(json_data, "Unit")
+        tests, _assertions, errors_count, results = parse_json_result(json_data, "Unit")
 
         assert tests == 2
         assert errors_count == 1
@@ -201,12 +201,14 @@ class TestParseJsonResult:
                     "class_name": "Drupal\\Tests\\qa_pipe_test\\Unit\\Service\\AdderTest",
                     "method_name": "testSkip",
                     "line_number": 30,
-                    "failure_reason": "Skipped: requires external service"
+                    "failure_reason": "Skipped: requires external service",
                 }
-            ]
+            ],
         }
 
-        tests, assertions, errors_count, results = parse_json_result(json_data, "Unit")
+        tests, _assertions, _errors_count, results = parse_json_result(
+            json_data, "Unit"
+        )
 
         assert tests == 3
         assert len(results) == 1
@@ -221,19 +223,21 @@ class TestParseJsonResult:
                 "failed": 1,
                 "assertions": 4,
                 "errors": 0,
-                "success": 1
+                "success": 1,
             },
             "tests": [
                 {
                     "test_class": "Drupal\\Tests\\qa_pipe_test\\Unit\\Service\\AdderTest",
                     "test_method": "testAdd",
                     "message": "Legacy format error",
-                    "line": 42
+                    "line": 42,
                 }
-            ]
+            ],
         }
 
-        tests, assertions, errors_count, results = parse_json_result(json_data, "Unit")
+        tests, _assertions, _errors_count, results = parse_json_result(
+            json_data, "Unit"
+        )
 
         assert tests == 2
         assert len(results) == 1
@@ -251,7 +255,7 @@ class TestParseUnitLog:
                 "failed": 1,
                 "assertions": 2,
                 "errors": 0,
-                "success": 0
+                "success": 0,
             },
             "failed": [
                 {
@@ -259,9 +263,9 @@ class TestParseUnitLog:
                     "test_method": "testAdd",
                     "message": "Invalid value",
                     "exception_class": "UnexpectedValueException",
-                    "line": 42
+                    "line": 42,
                 }
-            ]
+            ],
         }
 
         log_path = tmp_path / "phpunit-results.json"
@@ -276,7 +280,9 @@ class TestParseUnitLog:
 
     def test_nonexistent_file(self) -> None:
         """Test handling nonexistent file."""
-        tests, assertions, errors, results = parse_unit_log(Path("/nonexistent/log.json"))
+        tests, assertions, errors, results = parse_unit_log(
+            Path("/nonexistent/log.json")
+        )
         assert tests == 0
         assert assertions == 0
         assert errors == 0
@@ -305,7 +311,7 @@ class TestParseKernelLog:
                 "failed": 1,
                 "assertions": 2,
                 "errors": 0,
-                "success": 0
+                "success": 0,
             },
             "failed": [
                 {
@@ -313,9 +319,9 @@ class TestParseKernelLog:
                     "test_method": "testAdd",
                     "message": "Invalid value",
                     "exception_class": "UnexpectedValueException",
-                    "line": 42
+                    "line": 42,
                 }
-            ]
+            ],
         }
 
         log_path = tmp_path / "phpunit-kernel-results.json"
@@ -330,7 +336,9 @@ class TestParseKernelLog:
 
     def test_nonexistent_file(self) -> None:
         """Test handling nonexistent file."""
-        tests, assertions, errors, results = parse_kernel_log(Path("/nonexistent/log.json"))
+        tests, assertions, errors, results = parse_kernel_log(
+            Path("/nonexistent/log.json")
+        )
         assert tests == 0
         assert assertions == 0
         assert errors == 0
@@ -387,7 +395,7 @@ class TestSerializeResults:
     def test_basic_serialization(self) -> None:
         """Test basic serialization with no results."""
         from opencode_pipelines.qa.steps.evaluate import ResultRecord
-        
+
         results: list[ResultRecord] = []
         exit_code = 0
         json_output = serialize_results(results, exit_code)
@@ -410,7 +418,7 @@ class TestSerializeResults:
                 message=None,
                 line=None,
                 details=None,
-                status="OK"
+                status="OK",
             )
         ]
         exit_code = 0
@@ -433,7 +441,7 @@ class TestSerializeResults:
                 message=None,
                 line=None,
                 details=None,
-                status="OK"
+                status="OK",
             )
         ]
         json_output = serialize_results(results, 0)
@@ -447,7 +455,9 @@ class TestModuleRootExtraction:
     def test_absolute_path(self) -> None:
         """Test absolute path extraction."""
         project_root = Path("/var/www/html")
-        php_file = project_root / "web/modules/custom" / "test_module" / "src" / "Service.php"
+        php_file = (
+            project_root / "web/modules/custom" / "test_module" / "src" / "Service.php"
+        )
         root = _module_root_from_php(php_file, project_root)
         assert root == "web/modules/custom/test_module"
 
@@ -483,7 +493,7 @@ class TestIntegration:
                 "success": 2,
                 "incomplete": 0,
                 "risky": 0,
-                "skipped": 0
+                "skipped": 0,
             },
             "failed": [
                 {
@@ -491,9 +501,9 @@ class TestIntegration:
                     "test_method": "testAdd",
                     "message": "Failed asserting that 3 is equal to 4.",
                     "exception_class": "PHPUnit\\Framework\\ExpectationFailedException",
-                    "line": 42
+                    "line": 42,
                 }
-            ]
+            ],
         }
 
         log_path = tmp_path / "phpunit-results.json"
@@ -507,7 +517,9 @@ class TestIntegration:
         assert len(results) == 1
 
         result = results[0]
-        assert result.name == r"Drupal\Tests\qa_pipe_test\Unit\Service\AdderTest::testAdd"
+        assert (
+            result.name == r"Drupal\Tests\qa_pipe_test\Unit\Service\AdderTest::testAdd"
+        )
         assert result.state == "ERROR"
         assert result.module == "qa_pipe_test"
 
@@ -524,7 +536,7 @@ class TestIntegration:
                 message=None,
                 line=None,
                 details=None,
-                status="OK"
+                status="OK",
             )
         ]
 

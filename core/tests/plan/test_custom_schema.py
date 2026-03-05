@@ -1,19 +1,22 @@
 # Test Custom Schema
 
-import pytest
 from pathlib import Path
-from typing import Dict, List
-from opencode_pipelines.core.plan.file import PlanFile
-from opencode_pipelines.core.plan.schema import StateSchema
+
 from opencode_pipelines.core.models import (
-    PipelineState, ReviewStatus, PlanStatus, ImplementationStatus, ValidationStatus
+    ImplementationStatus,
+    PipelineState,
+    PlanStatus,
+    ValidationStatus,
 )
+from opencode_pipelines.core.plan.file import PlanFile
 from opencode_pipelines.core.plan.validation import validate_plan_detailed
+
 
 class DocSchema:
     """Custom schema for a hypothetical Documentation Pipeline."""
+
     @property
-    def field_mapping(self) -> Dict[str, str]:
+    def field_mapping(self) -> dict[str, str]:
         return {
             "plan_status": "Doc status",
             "implementation_status": "Writing status",
@@ -24,8 +27,9 @@ class DocSchema:
         }
 
     @property
-    def required_sections(self) -> List[str]:
+    def required_sections(self) -> list[str]:
         return ["## Documentation State", "## Outline"]
+
 
 def test_custom_schema_read_write(tmp_path: Path) -> None:
     plan_path = tmp_path / "manual.doc-plan.md"
@@ -62,7 +66,7 @@ def test_custom_schema_read_write(tmp_path: Path) -> None:
         validation_status=ValidationStatus.NOT_STARTED,
         loop_count=6,
         last_action="editing",
-        requires_human_review=False
+        requires_human_review=False,
     )
     pf.write_state(state)
 
@@ -73,6 +77,7 @@ def test_custom_schema_read_write(tmp_path: Path) -> None:
     assert "Revision count: 6" in new_content
     assert "Current step: editing" in new_content
     assert "Needs editor: `NO`" in new_content
+
 
 def test_custom_schema_validation(tmp_path: Path) -> None:
     plan_path = tmp_path / "manual.doc-plan.md"

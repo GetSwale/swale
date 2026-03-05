@@ -1,15 +1,16 @@
 """Execution middleware for cross-cutting concerns like checkpointing."""
 
-from abc import ABC, abstractmethod
-from typing import Generic, TypeVar, Any
-from opencode_pipelines.core.steps.base import BaseStep
-from opencode_pipelines.core.models import PipelineContext
+from abc import ABC
+from pathlib import Path
+from typing import Any, Generic, TypeVar
+
 from opencode_pipelines.core.checkpoint import (
     StateCheckpoint,
-    should_create_checkpoint,
     extract_loop_counters_from_context,
+    should_create_checkpoint,
 )
-from pathlib import Path
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.steps.base import BaseStep
 
 T = TypeVar("T")
 
@@ -51,7 +52,9 @@ class ExecutionMiddleware(ABC, Generic[T]):
         """
         pass
 
-    def on_exception(self, step: BaseStep[T] | None, ctx: PipelineContext[T], exception: Exception) -> None:
+    def on_exception(
+        self, step: BaseStep[T] | None, ctx: PipelineContext[T], exception: Exception
+    ) -> None:
         """Hook called when a step raises an exception.
 
         Args:
@@ -108,6 +111,7 @@ class MiddlewareChain(Generic[T]):
                 mw.before_step(None, ctx)
             except Exception as e:
                 import traceback
+
                 print(f"⚠️  Middleware before_step failed: {e}")
                 print(traceback.format_exc())
 
@@ -126,6 +130,7 @@ class MiddlewareChain(Generic[T]):
                 mw.after_step(None, ctx)
             except Exception as e:
                 import traceback
+
                 print(f"⚠️  Middleware after_step failed: {e}")
                 print(traceback.format_exc())
 
@@ -144,6 +149,7 @@ class MiddlewareChain(Generic[T]):
                 mw.before_step(step, ctx)
             except Exception as e:
                 import traceback
+
                 print(f"⚠️  Before-step middleware failed for '{step.slug}': {e}")
                 print(traceback.format_exc())
 
@@ -162,10 +168,13 @@ class MiddlewareChain(Generic[T]):
                 mw.after_step(step, ctx)
             except Exception as e:
                 import traceback
+
                 print(f"⚠️  After-step middleware failed for '{step.slug}': {e}")
                 print(traceback.format_exc())
 
-    def on_exception(self, step: BaseStep[T], ctx: PipelineContext[T], exception: Exception) -> None:
+    def on_exception(
+        self, step: BaseStep[T], ctx: PipelineContext[T], exception: Exception
+    ) -> None:
         """Call on_exception on all middlewares when a step fails.
 
         Args:
@@ -224,7 +233,9 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
             loop_counters = extract_loop_counters_from_context(ctx)
 
             from opencode_pipelines.core.domain_types import (
-                PlanStatus, ImplementationStatus, ValidationStatus
+                ImplementationStatus,
+                PlanStatus,
+                ValidationStatus,
             )
 
             # Extract domain-specific fields from metadata container (lines 691-703)
@@ -241,12 +252,10 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
                 implementation_status = getattr(
                     ctx.metadata,
                     "implementation_status",
-                    ImplementationStatus.NOT_STARTED
+                    ImplementationStatus.NOT_STARTED,
                 )
                 validation_status = getattr(
-                    ctx.metadata,
-                    "validation_status",
-                    ValidationStatus.NOT_STARTED
+                    ctx.metadata, "validation_status", ValidationStatus.NOT_STARTED
                 )
                 analysis_file = str(getattr(ctx.metadata, "analysis_file", ""))
 
@@ -257,15 +266,11 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
                 plan_status = getattr(ctx, "plan_status", PlanStatus.DRAFT)
             if implementation_status == ImplementationStatus.NOT_STARTED:
                 implementation_status = getattr(
-                    ctx,
-                    "implementation_status",
-                    ImplementationStatus.NOT_STARTED
+                    ctx, "implementation_status", ImplementationStatus.NOT_STARTED
                 )
             if validation_status == ValidationStatus.NOT_STARTED:
                 validation_status = getattr(
-                    ctx,
-                    "validation_status",
-                    ValidationStatus.NOT_STARTED
+                    ctx, "validation_status", ValidationStatus.NOT_STARTED
                 )
             if not analysis_file:
                 analysis_file = str(getattr(ctx, "analysis_file", ""))
@@ -286,9 +291,11 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
                 validation_status=validation_status,
                 start_at=getattr(ctx, "start_at", None),
                 force=getattr(ctx, "force", False),
-                data_root=str(getattr(ctx, "data_root", "")) if getattr(ctx, "data_root", None) else None,
+                data_root=str(getattr(ctx, "data_root", ""))
+                if getattr(ctx, "data_root", None)
+                else None,
                 analysis_file=analysis_file,
-                ignored_paths=getattr(ctx, "ignored_paths", [])
+                ignored_paths=getattr(ctx, "ignored_paths", []),
             )
 
             checkpoint.metadata.step_slug = step.slug
@@ -303,5 +310,6 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
         except Exception as e:
             # Log checkpoint creation failures but don't break execution (lines 754-758)
             import traceback
+
             print(f"⚠️  Checkpoint save failed for step '{step.slug}': {e}")
             print(f"     Traceback: {traceback.format_exc()}")

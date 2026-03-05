@@ -4,10 +4,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Optional, Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 T = TypeVar("T")
 
@@ -18,13 +18,17 @@ if TYPE_CHECKING:
         GatingManagerProtocol,
     )
 from opencode_pipelines.core.domain_types import (
-    PlanStatus, ImplementationStatus, ValidationStatus
+    ImplementationStatus,
+    PlanStatus,
+    ValidationStatus,
 )
+
 
 class ReviewStatus(str, Enum):
     """Review status enumeration for plan approval states."""
-    DRAFT = 'DRAFT'
-    REVIEW_COMPLETE = 'REVIEW_COMPLETE'
+
+    DRAFT = "DRAFT"
+    REVIEW_COMPLETE = "REVIEW_COMPLETE"
 
 
 @dataclass(frozen=False)
@@ -46,6 +50,7 @@ class PipelineMetadata:
         strategic_max_loops: Maximum strategic iterations allowed
         tactical_max_loops: Maximum tactical iterations allowed
     """
+
     plan_status: PlanStatus = PlanStatus.DRAFT
     implementation_status: ImplementationStatus = ImplementationStatus.NOT_STARTED
     validation_status: ValidationStatus = ValidationStatus.NOT_STARTED
@@ -71,13 +76,14 @@ class PipelineState:
         requires_human_review: Flag indicating manual intervention needed
         activity: Activity log or description string
     """
+
     plan_status: PlanStatus = PlanStatus.DRAFT
     implementation_status: ImplementationStatus = ImplementationStatus.NOT_STARTED
     validation_status: ValidationStatus = ValidationStatus.NOT_STARTED
     loop_count: int = 0
-    last_action: str = ''
+    last_action: str = ""
     requires_human_review: bool = False
-    activity: str = ''
+    activity: str = ""
 
 
 class PipelineContext(Generic[T]):
@@ -118,50 +124,53 @@ class PipelineContext(Generic[T]):
     """
 
     # Core dependencies
-    runner: "CommandRunnerProtocol"
+    runner: CommandRunnerProtocol
     plan: Path
     run_dir: Path
 
     # Execution control
-    start_at: Optional[str | int]
+    start_at: str | int | None
     force: bool
-    gating: "GatingManagerProtocol | None"
+    gating: GatingManagerProtocol | None
 
     # Computed state (persisted)
     total_loops: int
-    dynamic_fields: dict[str, Any]
+    dynamic_fields: dict[str, object]
 
     # Configuration (not persisted)
-    data_root: Optional[Path]
+    data_root: Path | None
     ignored_paths: list[str]
 
     # Domain container
     metadata: T
 
     __slots__ = (
-        'runner',      # CommandRunnerProtocol - execution interface
-        'plan',        # Path to markdown plan file
-        'run_dir',     # Runtime artifact directory
-        'start_at',    # Optional resume point (slug or index)
-        'force',       # Bypass gating flag
-        'gating',      # GatingManagerProtocol for step control
-        'total_loops', # Iteration counter (persisted in checkpoints)
-        'dynamic_fields',  # Arbitrary loop counters and state dict
-        'data_root',   # Base directory override (not persisted)
-        'ignored_paths', # Paths to exclude from processing
-        'metadata'     # Domain-specific data container (Generic[T])
+        "data_root",  # Base directory override (not persisted)
+        "dynamic_fields",  # Arbitrary loop counters and state dict
+        "force",  # Bypass gating flag
+        "gating",  # GatingManagerProtocol for step control
+        "ignored_paths",  # Paths to exclude from processing
+        "metadata",  # Domain-specific data container (Generic[T])
+        "plan",  # Path to markdown plan file
+        "run_dir",  # Runtime artifact directory
+        "runner",  # CommandRunnerProtocol - execution interface
+        "start_at",  # Optional resume point (slug or index)
+        "total_loops",  # Iteration counter (persisted in checkpoints)
     )
 
     def __init__(
         self,
-        runner: "CommandRunnerProtocol",
+        runner: CommandRunnerProtocol,
         plan: Path,
         run_dir: Path,
         metadata: T | None = None,
-        start_at: Optional[str | int] = None,
+        start_at: str | int | None = None,
         force: bool = False,
-        gating: "GatingManagerProtocol | None" = None,
-        **kwargs: Any
+        gating: GatingManagerProtocol | None = None,
+        total_loops: int = 0,
+        dynamic_fields: dict[str, object] | None = None,
+        data_root: Path | None = None,
+        ignored_paths: list[str] | None = None,
     ) -> None:
         """Initialize pipeline execution context with strict slot compliance.
 
@@ -198,11 +207,10 @@ class PipelineContext(Generic[T]):
                 - Manages which steps have already completed
                 - Required when start_at is specified to prevent state corruption
 
-            **kwargs: Additional configuration passed to dynamic_fields
-                - data_root: Override base directory (not persisted)
-                - ignored_paths: Paths to exclude from processing (not persisted)
-                - total_loops: Initial loop counter (persisted in checkpoints)
-                - Any other arbitrary key-value pairs stored in dynamic_fields
+            total_loops: Initial loop counter (persisted in checkpoints)
+            dynamic_fields: Dict of arbitrary loop counters and state
+            data_root: Override base directory (not persisted)
+            ignored_paths: Paths to exclude from processing (not persisted)
 
         Raises:
             ValueError: If start_at is specified but gating manager not provided
@@ -256,24 +264,17 @@ class PipelineContext(Generic[T]):
         self.gating = gating
 
         # Domain container (generic type parameter)
-        object.__setattr__(self, 'metadata', metadata)
+        object.__setattr__(self, "metadata", metadata)
 
-        # Computed state (persisted in checkpoints) - from kwargs
-        self.total_loops = kwargs.get('total_loops', 0)
+        # Computed state (persisted in checkpoints)
+        self.total_loops = total_loops
 
         # Dynamic fields storage for arbitrary loop slugs and iteration counters
-        self.dynamic_fields = kwargs.get('dynamic_fields', {})
+        self.dynamic_fields = dynamic_fields if dynamic_fields is not None else {}
 
         # Configuration (CLI-configurable overrides, not persisted in checkpoints)
-        self.data_root = kwargs.get('data_root')
-        self.ignored_paths = kwargs.get('ignored_paths', [])
-
-        # Store remaining kwargs as dynamic fields for backward compatibility
-        # This allows passing arbitrary data without modifying __slots__
-        valid_slot_keys = set(self.__slots__)
-        for key, value in kwargs.items():
-            if key not in valid_slot_keys:
-                self.dynamic_fields[key] = value
+        self.data_root = data_root
+        self.ignored_paths = ignored_paths if ignored_paths is not None else []
 
         # Rehydrate state from checkpoint if run_dir exists and start_at is set
         if self.run_dir and self.start_at is not None:
@@ -288,7 +289,7 @@ class PipelineContext(Generic[T]):
                 "Either provide gating explicitly or set start_at=None."
             )
 
-    def _rehydrate_from_checkpoint(self, checkpoint_data: Dict[str, Any]) -> None:
+    def _rehydrate_from_checkpoint(self, checkpoint_data: dict[str, object]) -> None:
         """Restore state from a loaded checkpoint.
 
         This method merges checkpoint data back into the context after initialization
@@ -312,26 +313,32 @@ class PipelineContext(Generic[T]):
             >>> assert ctx.total_loops == 5
         """
         # Extract context data (handle both nested and flat structures)
-        ctx_dict = checkpoint_data.get("context", checkpoint_data)
+        ctx_dict_value = checkpoint_data.get("context", checkpoint_data)
+        ctx_dict = dict(ctx_dict_value) if isinstance(ctx_dict_value, dict) else {}
 
         # Restore core computed state values (agnostic fields only)
-        self.total_loops = ctx_dict.get('total_loops', 0)
-        self.dynamic_fields = ctx_dict.get('dynamic_fields', {})
+        total_loops_val = ctx_dict.get("total_loops")
+        self.total_loops = int(total_loops_val) if total_loops_val is not None else 0
+
+        dynamic_fields_val = ctx_dict.get("dynamic_fields")
+        self.dynamic_fields = (
+            dict(dynamic_fields_val) if isinstance(dynamic_fields_val, dict) else {}
+        )
 
         # Delegate domain-specific rehydration to metadata if it supports the hook
         # This enables domain-agnostic core while allowing flexible domain implementations
-        if self.metadata is not None and hasattr(self.metadata, 'rehydrate_from_dict'):
+        if self.metadata is not None and hasattr(self.metadata, "rehydrate_from_dict"):  # type: ignore[attr-defined]
             try:
-                self.metadata.rehydrate_from_dict(ctx_dict)
+                self.metadata.rehydrate_from_dict(ctx_dict)  # type: ignore[attr-defined]
             except Exception as _e:
                 # Log but don't fail - rehydration should be best-effort
                 print(f"  ⚠️ Metadata rehydration failed: {_e}")
 
         # Initialize dynamic_fields if not set (for contexts without metadata)
-        if not hasattr(self, 'dynamic_fields') or self.dynamic_fields is None:
-            object.__setattr__(self, 'dynamic_fields', {})
+        if not hasattr(self, "dynamic_fields") or self.dynamic_fields is None:
+            object.__setattr__(self, "dynamic_fields", {})
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Convert context to dictionary for persistence.
 
         This method serializes only fields defined in __slots__, ensuring that
@@ -350,7 +357,7 @@ class PipelineContext(Generic[T]):
                 "dynamic_fields": dict,         # Arbitrary loop counters
                 "data_root": Optional[str],     # Base directory override (stringified)
                 "ignored_paths": list[str],     # Excluded paths
-                "metadata": Any                 # Domain-specific data (delegated)
+                "metadata": object | None  # Domain-specific data (delegated)
             }
 
         Design Principle:
@@ -385,7 +392,7 @@ class PipelineContext(Generic[T]):
         3. Cache-friendly contiguous memory layout
         """
         # Build serialization dict from slots only (prevents accidental leakage)
-        result: dict[str, Any] = {}
+        result: dict[str, object] = {}
 
         for slot_name in self.__slots__:
             value = getattr(self, slot_name)
@@ -395,8 +402,10 @@ class PipelineContext(Generic[T]):
                 result[slot_name] = str(value)
             elif isinstance(value, list):
                 # Handle list of Paths (e.g., ignored_paths)
-                result[slot_name] = [str(item) if isinstance(item, Path) else item for item in value]
-            elif hasattr(value, 'to_dict'):
+                result[slot_name] = [
+                    str(item) if isinstance(item, Path) else item for item in value
+                ]
+            elif hasattr(value, "to_dict"):
                 # Delegate domain-specific serialization to metadata
                 result[slot_name] = value.to_dict()
             else:
@@ -405,25 +414,37 @@ class PipelineContext(Generic[T]):
 
         return result
 
-    def replace(self, **kwargs: Any) -> "PipelineContext[T]":
+    def replace(
+        self,
+        runner: CommandRunnerProtocol | None = None,
+        plan: Path | None = None,
+        run_dir: Path | None = None,
+        metadata: T | None = None,
+        start_at: str | int | None = None,
+        force: bool | None = None,
+        gating: GatingManagerProtocol | None = None,
+        total_loops: int | None = None,
+        dynamic_fields: dict[str, object] | None = None,
+        data_root: Path | None = None,
+        ignored_paths: list[str] | None = None,
+    ) -> PipelineContext[T]:
         """Return a new instance with the specified fields updated.
 
         This method mimics dataclasses.replace() behavior for our non-dataclass
         slotted object, but enforces that only __slots__ fields can be modified.
 
         Args:
-            **kwargs: Fields to update (must be defined in __slots__)
-                - runner: CommandRunnerProtocol instance
-                - plan: Path to plan file
-                - run_dir: Runtime directory
-                - start_at: Optional resume point
-                - force: Force execution flag
-                - gating: GatingManagerProtocol instance
-                - total_loops: Iteration counter
-                - dynamic_fields: Dict of arbitrary loop counters
-                - data_root: Base directory override
-                - ignored_paths: List of paths to exclude
-                - metadata: Domain-specific data container
+            runner: CommandRunnerProtocol instance (use None to keep current value)
+            plan: Path to plan file (use None to keep current value)
+            run_dir: Runtime directory (use None to keep current value)
+            metadata: Domain-specific data container (use None to keep current value)
+            start_at: Optional resume point (use None to keep current value)
+            force: Force execution flag (use None to keep current value)
+            gating: GatingManagerProtocol instance (use None to keep current value)
+            total_loops: Iteration counter (use None to keep current value)
+            dynamic_fields: Dict of arbitrary loop counters (use None to keep current value)
+            data_root: Base directory override (use None to keep current value)
+            ignored_paths: List of paths to exclude (use None to keep current value)
 
         Returns:
             New PipelineContext instance with updated values
@@ -432,19 +453,12 @@ class PipelineContext(Generic[T]):
             maintain immutability semantics for slot fields. This prevents
             accidental state mutations during pipeline execution.
 
-        Raises:
-            TypeError: If any kwarg key is not in __slots__
-                - This enforces schema compliance and prevents typos
-                - Example: replace(phf_file=...) would raise TypeError
-
         Example Usage:
         -------------
             >>> ctx = PipelineContext(runner=None, plan=Path("plan.md"), run_dir=Path("./run"))
             >>> new_ctx = ctx.replace(total_loops=5)
             >>> assert new_ctx.total_loops == 5
             >>> assert ctx.total_loops == 0  # Original unchanged
-
-            >>> ctx.replace(fake_field="value")  # Raises TypeError immediately
 
         Design Rationale:
         -----------------
@@ -459,30 +473,38 @@ class PipelineContext(Generic[T]):
         Creating a new instance is O(1) because __slots__ has fixed size.
         No dictionary copying or attribute enumeration overhead.
         """
-        # Validate all kwargs against slots before creating new instance
-        valid_keys = set(self.__slots__)
-        invalid_keys = set(kwargs.keys()) - valid_keys
+        # Use provided values or current values if None
+        runner_val = runner if runner is not None else self.runner
+        plan_val = plan if plan is not None else self.plan
+        run_dir_val = run_dir if run_dir is not None else self.run_dir
+        metadata_val = metadata if metadata is not None else self.metadata
+        start_at_val = start_at if start_at is not None else self.start_at
+        force_val = force if force is not None else self.force
+        gating_val = gating if gating is not None else self.gating
+        total_loops_val = total_loops if total_loops is not None else self.total_loops
+        dynamic_fields_val = (
+            dynamic_fields if dynamic_fields is not None else self.dynamic_fields
+        )
+        data_root_val = data_root if data_root is not None else self.data_root
+        ignored_paths_val = (
+            ignored_paths if ignored_paths is not None else self.ignored_paths
+        )
 
-        if invalid_keys:
-            raise TypeError(
-                f"replace() got unexpected keyword argument(s): {invalid_keys}. "
-                f"Valid keys are: {valid_keys}"
-            )
+        return PipelineContext(
+            runner=runner_val,
+            plan=plan_val,
+            run_dir=run_dir_val,
+            metadata=metadata_val,
+            start_at=start_at_val,
+            force=force_val,
+            gating=gating_val,
+            total_loops=total_loops_val,
+            dynamic_fields=dynamic_fields_val,
+            data_root=data_root_val,
+            ignored_paths=ignored_paths_val,
+        )
 
-        # Build new instance dict from current slots + updates
-        all_fields: dict[str, Any] = {}
-
-        for slot_name in self.__slots__:
-            if slot_name in kwargs:
-                # Use updated value from kwargs
-                all_fields[slot_name] = kwargs[slot_name]
-            else:
-                # Preserve existing value from current instance
-                all_fields[slot_name] = getattr(self, slot_name)
-
-        return PipelineContext(**all_fields)
-
-    def _rehydrate_from_checkpoint_file(self) -> Optional[Dict[str, Any]]:
+    def _rehydrate_from_checkpoint_file(self) -> dict[str, object] | None:
         """Load checkpoint file and return deserialized data.
 
         Returns the raw JSON structure for manual merging into context.
@@ -497,21 +519,23 @@ class PipelineContext(Generic[T]):
 
             # check if start_at is iterable (like a list of slugs)
             if not isinstance(self.start_at, (str, int)) and self.start_at is not None:
-                 return None
+                return None
 
-            run_path = Path(self.run_dir) if isinstance(self.run_dir, str) else self.run_dir
+            run_path = (
+                Path(self.run_dir) if isinstance(self.run_dir, str) else self.run_dir
+            )
 
             # If we're starting at the beginning, we don't rehydrate
             # But gating manager uses start_at as target.
 
             # Resolve checkpoint relative to run_dir's parent if it's a specific timestamped dir
             # The checkpoint system often saves to run_dir directly or one level up.
-            from opencode_pipelines.core.checkpoint import StateCheckpoint  # noqa: E402
+            from opencode_pipelines.core.checkpoint import StateCheckpoint
 
             # Try run_dir first, then parent if run_dir ends with a timestamp
             checkpoint_file = StateCheckpoint.load_latest(run_path)
             if not checkpoint_file:
-                 # Check parent directory in case run_dir is a new timestamped dir
+                # Check parent directory in case run_dir is a new timestamped dir
                 checkpoint_file = StateCheckpoint.load_latest(run_path.parent)
 
             if not checkpoint_file:
@@ -521,15 +545,18 @@ class PipelineContext(Generic[T]):
                 f"{k}={v}" for k, v in checkpoint_file.dynamic_fields.items()
             )
 
-            print(f"  ℹ️ Rehydrating from checkpoint: {checkpoint_file.metadata.created_at}")  # noqa: T201
+            print(
+                f"  ℹ️ Rehydrating from checkpoint: {checkpoint_file.metadata.created_at}"
+            )
             if loop_status:
-                print(f"      Loop counters: [{loop_status}]")  # noqa: T201
+                print(f"      Loop counters: [{loop_status}]")
 
             return checkpoint_file.to_dict()
 
         except Exception as e:
-            print(f"  ⚠️ Checkpoint rehydration failed (non-fatal): {e}")  # noqa: T201
-            import traceback  # noqa: F401
+            print(f"  ⚠️ Checkpoint rehydration failed (non-fatal): {e}")
+            import traceback
+
             traceback.print_exc()
             return None
 
@@ -554,17 +581,19 @@ class PipelineContext(Generic[T]):
             "Use QAPipeline._update_plan_statuses() instead."
         )
 
-
     @staticmethod
     def with_gating(
-        runner: "CommandRunnerProtocol",
+        runner: CommandRunnerProtocol,
         plan: Path,
         run_dir: Path,
         metadata: T | None = None,
-        start_at: Optional[str | int] = None,
+        start_at: str | int | None = None,
         force: bool = False,
-        **kwargs: Any
-    ) -> "PipelineContext[T]":
+        total_loops: int = 0,
+        dynamic_fields: dict[str, object] | None = None,
+        data_root: Path | None = None,
+        ignored_paths: list[str] | None = None,
+    ) -> PipelineContext[T]:
         """Factory method that creates PipelineContext with auto-generated gating.
 
         This factory simplifies context creation when you want automatic gating
@@ -597,11 +626,10 @@ class PipelineContext(Generic[T]):
                 - If True: ignore all gating conditions
                 - If False: respect gating manager's decisions
 
-            **kwargs: Additional configuration passed to dynamic_fields
-                - data_root: Override base directory
-                - ignored_paths: Paths to exclude from processing
-                - total_loops: Initial loop counter
-                - Any other arbitrary key-value pairs
+            total_loops: Initial loop counter (persisted in checkpoints)
+            dynamic_fields: Dict of arbitrary loop counters and state
+            data_root: Override base directory (not persisted)
+            ignored_paths: Paths to exclude from processing (not persisted)
 
         Returns:
             PipelineContext with gating manager created from start_at
@@ -683,16 +711,19 @@ class PipelineContext(Generic[T]):
             start_at=start_at,
             force=force,
             gating=gating,
-            **kwargs
+            total_loops=total_loops,
+            dynamic_fields=dynamic_fields,
+            data_root=data_root,
+            ignored_paths=ignored_paths,
         )
 
 
 __all__ = [
+    "ImplementationStatus",
     "PipelineContext",
     "PipelineMetadata",
     "PipelineState",
-    "ReviewStatus",
     "PlanStatus",
-    "ImplementationStatus",
+    "ReviewStatus",
     "ValidationStatus",
 ]

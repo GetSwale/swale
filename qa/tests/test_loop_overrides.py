@@ -3,16 +3,17 @@ Integration tests for QA pipeline loop override functionality.
 Tests end-to-end flow of CLI args -> orchestration -> LoopSequence creation.
 """
 
-import sys
 from pathlib import Path
-import tempfile
 import shutil
-from typing import Any, Optional
+import sys
+import tempfile
+from typing import Any
 
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import pytest
+
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.plan import PlanFile
 from opencode_pipelines.qa.models import QAMetadata
@@ -34,22 +35,22 @@ class FakeRunner:
     def oc_run_path(self) -> Path:
         return self._tmp_dir / "oc-run.sh"
 
-    def run(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> int:
+    def run(self, cmd: list[str], log_file: Path | None = None, **kwargs: Any) -> int:
         self.calls.append(("run", str(cmd)))
         return 0
 
     def run_captured(
-        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
     ) -> tuple[int, str]:
         return 0, ""
 
     def run_oc(
-        self, agent: str, prompt: str, pipeline_name: Optional[str] = None, **kwargs: Any
+        self, agent: str, prompt: str, pipeline_name: str | None = None, **kwargs: Any
     ) -> int:
         return 0
 
     def run_ddev(
-        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
     ) -> tuple[int, str]:
         return 0, ""
 
@@ -156,8 +157,9 @@ class TestPipelineLoopOverrides:
 
     def test_orchestrate_file_signature(self) -> None:
         """Test that run_pipeline accepts the new loop parameters."""
-        from opencode_pipelines.qa.orchestrate_file import run_pipeline
         import inspect
+
+        from opencode_pipelines.qa.orchestrate_file import run_pipeline
 
         sig = inspect.signature(run_pipeline)
         params = list(sig.parameters.keys())
@@ -173,8 +175,10 @@ class TestPipelineLoopOverrides:
         sys.argv = [
             "test",
             str(tmp_dir / "TestClass.php"),
-            "--strategic-max-loops", "3",
-            "--tactical-max-loops", "5"
+            "--strategic-max-loops",
+            "3",
+            "--tactical-max-loops",
+            "5",
         ]
 
         args = parse_pipeline_args()
@@ -196,7 +200,7 @@ class TestPipelineLoopOverrides:
             run_dir=tmp_dir / "run",
             metadata=QAMetadata(
                 strategic_max_loops=1,  # Override default of 2
-                tactical_max_loops=5,   # Override default of 3
+                tactical_max_loops=5,  # Override default of 3
             ),
             start_at=None,
             force=False,
@@ -213,7 +217,7 @@ class TestPipelineLoopOverrides:
         assert callable(blueprint)
 
         # Create tactical sequence to verify it uses context values
-        tactical_seq = pipeline._tactical_sequence(ctx)
+        pipeline._tactical_sequence(ctx)
         # The tactical loop max_loops is set in _build_pipeline_blueprint
         # to ctx.tactical_max_loops which should be 5
 
@@ -292,7 +296,7 @@ class TestLoopOverridesEndToEnd:
         )
 
         # Old max_loops field should not exist
-        assert not hasattr(ctx, 'max_loops')
+        assert not hasattr(ctx, "max_loops")
 
         # New fields should exist in metadata when provided
         assert ctx.metadata.strategic_max_loops == 2

@@ -16,12 +16,12 @@ Options:
   --force                     Force execution even if plan is complete
 """
 
-import argparse
 import os
-import sys
 from pathlib import Path
+import sys
+
+from opencode_pipelines.core.cli import PipelineArgs, parse_pipeline_args
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.cli import parse_pipeline_args, PipelineArgs
 
 # Resolve PROJECT_ROOT:
 # Since this file is in .opencode/pipelines/src/opencode_pipelines/qa/orchestrate.py
@@ -70,10 +70,13 @@ def run_file_pipeline(php_file: Path, args: PipelineArgs, runner: CommandRunner)
     cmd = [
         "python3",
         "-u",
-        "-m", "opencode_pipelines.qa.orchestrate_file",
+        "-m",
+        "opencode_pipelines.qa.orchestrate_file",
         str(php_file),
-        "--strategic-max-loops", str(args.strategic_max_loops),
-        "--tactical-max-loops", str(args.tactical_max_loops),
+        "--strategic-max-loops",
+        str(args.strategic_max_loops),
+        "--tactical-max-loops",
+        str(args.tactical_max_loops),
     ]
     if args.start_at is not None:
         cmd.extend(["--start-at", str(args.start_at)])

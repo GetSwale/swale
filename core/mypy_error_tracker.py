@@ -9,12 +9,25 @@ Usage:
     ddev exec python3 /var/www/html/src/opencode_pipelines/core/mypy_error_tracker.py --report mypy_errors.md
 """
 
-import subprocess
-import json
-import re
-from pathlib import Path
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional, Any
+import json
+from pathlib import Path
+import re
+import subprocess
+
+# Use dataclass for structured error tracking instead of dict[str, object]
+
+
+@dataclass(frozen=False)
+class MypyError:
+    """Structured representation of a MyPy error."""
+
+    file: str
+    line: int
+    column: int
+    type: str
+    message: str
 
 
 class MypyErrorTracker:
@@ -22,12 +35,15 @@ class MypyErrorTracker:
 
     def __init__(self, project_root: str = "/var/www/html") -> None:
         self.project_root = Path(project_root)
-        self.pipelines_dir = self.project_root / ".opencode/pipelines/src/opencode_pipelines"
+        self.pipelines_dir = (
+            self.project_root / ".opencode/pipelines/src/opencode_pipelines"
+        )
 
     def run_mypy(self, strict_mode: bool = True) -> tuple[int, str]:
         """Run MyPy and return exit code and output."""
         # Check if we're already inside DDEV container
         import os
+
         is_in_ddev = os.environ.get("IS_DDEV_PROJECT") == "true"
 
         if is_in_ddev:
@@ -50,26 +66,22 @@ class MypyErrorTracker:
         cmd.append(rel_path)
 
         result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            cwd=str(self.project_root),
-            shell=False
+            cmd, capture_output=True, text=True, cwd=str(self.project_root), shell=False
         )
 
         return result.returncode, result.stdout + result.stderr
 
-    def parse_errors(self, output: str) -> list[dict[str, Any]]:
+    def parse_errors(self, output: str) -> list[MypyError]:
         """Parse MyPy output into structured error objects."""
-        errors = []
+        errors: list[MypyError] = []
 
-        lines = output.strip().split('\n')
+        lines = output.strip().split("\n")
         i = 0
         while i < len(lines):
             line = lines[i]
 
             # Check if this is an error header line
-            match = re.match(r'^(.+?):(\d+):\s+error:\s*(.*)$', line)
+            match = re.match(r"^(.+?):(\d+):\s+error:\s*(.*)$", line)
 
             if match:
                 file_path, line_num, message_part = match.groups()
@@ -82,7 +94,7 @@ class MypyErrorTracker:
                     current_line = lines[i]
 
                     # Check if this is a new error header (skip notes)
-                    if re.match(r'^.+?:\d+:\s+(error|note):', current_line):
+                    if re.match(r"^.+?:\d+:\s+(error|note):", current_line):
                         break
 
                     # Collect continuation lines
@@ -92,43 +104,54 @@ class MypyErrorTracker:
                     i += 1
 
                 # Join message parts and extract error type from brackets
-                message = ' '.join(full_message_lines)
+                message = " ".join(full_message_lines)
 
                 # Extract error type from the message (last bracketed item)
                 # Pattern matches alphanumeric, underscores, and hyphens in brackets
-                bracket_matches = re.findall(r'\[([a-zA-Z0-9_-]+)\]', message)
+                bracket_matches = re.findall(r"\[([a-zA-Z0-9_-]+)\]", message)
                 error_type = bracket_matches[-1] if bracket_matches else "unknown"
 
                 # Check for specific error groups as per Task requirements
-                if "missing return type" in message.lower() or "has no return type" in message.lower() \
-                   or "is missing a return type annotation" in message.lower():
+                if (
+                    "missing return type" in message.lower()
+                    or "has no return type" in message.lower()
+                    or "is missing a return type annotation" in message.lower()
+                ):
                     error_type = "missing-return-type"
-                elif "cannot be assigned to parameter" in message.lower() or "incompatible type" in message.lower():
+                elif (
+                    "cannot be assigned to parameter" in message.lower()
+                    or "incompatible type" in message.lower()
+                ):
                     error_type = "assignment-error"
-                elif "has no attribute" in message.lower() or "cannot access attribute" in message.lower():
+                elif (
+                    "has no attribute" in message.lower()
+                    or "cannot access attribute" in message.lower()
+                ):
                     error_type = "attribute-error"
 
-                errors.append({
-                    "file": file_path,
-                    "line": int(line_num),
-                    "column": 0,
-                    "type": error_type,
-                    "message": message.strip()
-                })
+                errors.append(
+                    MypyError(
+                        file=file_path,
+                        line=int(line_num),
+                        column=0,
+                        type=error_type,
+                        message=message.strip(),
+                    )
+                )
             else:
                 i += 1
 
         return errors
 
-    def generate_report(self, output_file: Optional[str] = None) -> str:
+    def generate_report(self, output_file: str | None = None) -> str:
         """Generate markdown report of current MyPy errors."""
         exit_code, output = self.run_mypy(strict_mode=True)
         errors = self.parse_errors(output)
 
         # Group errors by file
-        errors_by_file: dict[str, list[dict[str, Any]]] = {}
+        errors_by_file: dict[str, list[MypyError]] = {}
         for error in errors:
-            file_path = error["file"]
+            file_path = error.file
             if file_path not in errors_by_file:
                 errors_by_file[file_path] = []
             errors_by_file[file_path].append(error)
@@ -138,7 +161,7 @@ class MypyErrorTracker:
         report = f"""# MyPy Error Report
 
 **Generated:** {timestamp}
-**Status:** {'PASS' if exit_code == 0 else 'FAIL'}
+**Status:** {"PASS" if exit_code == 0 else "FAIL"}
 **Total Errors:** {len(errors)}
 
 ## Summary by Error Type
@@ -148,7 +171,7 @@ class MypyErrorTracker:
         # Count by error type
         error_types: dict[str, int] = {}
         for error in errors:
-            etype = error["type"]
+            etype = error.type
             error_types[etype] = error_types.get(etype, 0) + 1
 
         for etype, count in sorted(error_types.items(), key=lambda x: -x[1]):
@@ -157,11 +180,13 @@ class MypyErrorTracker:
         report += "\n## Errors by File\n\n"
 
         # Report errors by file (sorted by error count)
-        for file_path, file_errors in sorted(errors_by_file.items(), key=lambda x: -len(x[1])):
+        for file_path, file_errors in sorted(
+            errors_by_file.items(), key=lambda x: -len(x[1])
+        ):
             report += f"### {file_path}\n\n"
 
             for error in file_errors[:20]:  # Limit to first 20 per file
-                report += f"- Line {error['line']}: [{error['type']}] {error['message']}\n"
+                report += f"- Line {error.line}: [{error.type}] {error.message}\n"
 
             if len(file_errors) > 20:
                 report += f"... and {len(file_errors) - 20} more errors\n"
@@ -171,20 +196,22 @@ class MypyErrorTracker:
         # Save to file if specified
         if output_file:
             output_path = self.project_root / output_file
-            with open(output_path, 'w') as f:
+            with open(output_path, "w") as f:
                 f.write(report)
             print(f"Report saved to: {output_path}")
 
         return report
 
-    def compare_reports(self, baseline_file: str, current_file: Optional[str] = None) -> "dict[str, Any]":
+    def compare_reports(
+        self, baseline_file: str, current_file: str | None = None
+    ) -> "dict[str, object]":
         """Compare two error reports and calculate reduction."""
         # This would parse existing markdown files for comparison
         # For now, return structure for future implementation
         return {
             "baseline": baseline_file,
             "current": current_file or "latest",
-            "comparison": "Pending"
+            "comparison": "Pending",
         }
 
 
@@ -195,8 +222,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Track MyPy errors across phases")
     parser.add_argument("--report", "-r", help="Output report filename (markdown)")
     parser.add_argument("--compare-with", "-c", help="Baseline file for comparison")
-    parser.add_argument("--output-format", choices=["text", "json", "markdown"],
-                       default="markdown", help="Report output format")
+    parser.add_argument(
+        "--output-format",
+        choices=["text", "json", "markdown"],
+        default="markdown",
+        help="Report output format",
+    )
 
     args = parser.parse_args()
 
@@ -213,16 +244,16 @@ def main() -> None:
         exit_code, output = tracker.run_mypy(strict_mode=True)
         errors = tracker.parse_errors(output)
 
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print("MyPy Error Summary")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
         print(f"Status: {'PASS ✓' if exit_code == 0 else 'FAIL ✗'}")
         print(f"Total Errors: {len(errors)}\n")
 
         # Count by type
         error_types: dict[str, int] = {}
         for error in errors:
-            etype = error["type"]
+            etype = error.type
             error_types[etype] = error_types.get(etype, 0) + 1
 
         print("Errors by Type:")

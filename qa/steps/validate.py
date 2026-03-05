@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 # Import domain types for status checking
-from opencode_pipelines.core.domain_types import ValidationStatus, ImplementationStatus
-from opencode_pipelines.core.runner import CommandRunner
+from opencode_pipelines.core.domain_types import ImplementationStatus, ValidationStatus
+
 #!/usr/bin/env python3
 """
 qa_validate.py
@@ -18,17 +18,18 @@ status is not ALL_PASSED. Skips plans where Requires human review is YES.
 """
 
 import os
-import subprocess
-import sys
 from pathlib import Path
+import sys
+from typing import TYPE_CHECKING
 
-from opencode_pipelines.qa.models import QAMetadata, QACtx, QAStatus
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.plan import (
-    PlanFile, validate_plan_detailed, snapshot_plan
-)
 from opencode_pipelines.core.exceptions import PipelineStop
+from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
 from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.qa.models import QACtx, QAMetadata
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.runner import CommandRunner
 
 
 class ValidateStep(BaseStep[QAMetadata]):
@@ -93,17 +94,26 @@ class ValidateStep(BaseStep[QAMetadata]):
 
         # Translate all project root paths to /workspace for the agent
         from opencode_pipelines.core.runner import translate_args
+
         translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
 
         # Disable TTY for agent runs within the pipeline to avoid \r artifacts
         import os
+
         env = os.environ.copy()
         env["OPENCODE_NO_TTY"] = "true"
 
         # We use run_captured with the direct command to bash oc-run.sh
         # because CommandRunner.run_oc does not yet support log_file correctly
         # with the Popen implementation in run_captured.
-        cmd = ["bash", str(ctx.runner.oc_run_path), "run", "--agent", "qa-validator", translated_prompt]
+        cmd = [
+            "bash",
+            str(ctx.runner.oc_run_path),
+            "run",
+            "--agent",
+            "qa-validator",
+            translated_prompt,
+        ]
         ec, _ = ctx.runner.run_captured(cmd, log_file=log, env=env)
 
         if ec != 0:
@@ -129,7 +139,7 @@ class ValidateStep(BaseStep[QAMetadata]):
         PlanFile(ctx.plan).record_action(
             agent_slug="validator",
             log_message=f"Validator: validation status set to {new_status.value}",
-            validation_status=new_status
+            validation_status=new_status,
         )
 
         print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
@@ -165,17 +175,22 @@ def main(runner: CommandRunner | None = None) -> None:
     Currently, this CLI wrapper is primarily for manual bulk validation.
     """
     import argparse
+
     from opencode_pipelines.core.models.models import PipelineContext
+
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")
     args = parser.parse_args()
 
     from opencode_pipelines.core.runner import CommandRunner
-    from opencode_pipelines.qa.models import QAStatus
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     _env_root = os.environ.get("QA_PROJECT_ROOT")
-    PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()
+    PROJECT_ROOT = (
+        Path(_env_root).resolve()
+        if _env_root
+        else (SCRIPT_DIR / "../../../../../..").resolve()
+    )
     OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
     if runner is None:
@@ -236,7 +251,7 @@ def main(runner: CommandRunner | None = None) -> None:
             start_at=None,
             gating=None,
             force=False,
-            data_root=Path(".")
+            data_root=Path(),
         )
 
         try:
@@ -246,7 +261,9 @@ def main(runner: CommandRunner | None = None) -> None:
             validated += 1
             state_after = pf.read_state()
             if state_after.validation_status != ValidationStatus.PASSING:
-                needs_attention.append(f"{plan} ({state_after.validation_status.value if state_after.validation_status else 'UNKNOWN'})")
+                needs_attention.append(
+                    f"{plan} ({state_after.validation_status.value if state_after.validation_status else 'UNKNOWN'})"
+                )
         except PipelineStop as e:
             print(f"    ⚠️  {e}")
             errors += 1

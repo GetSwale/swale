@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
 """Test for markdown utilities."""
 
-import tempfile
-from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
-from opencode_pipelines.core.utils.markdown_utils import serialize_results_to_markdown_bullets
+from opencode_pipelines.core.utils.markdown_utils import (
+    serialize_results_to_markdown_bullets,
+)
 
 
 def test_markdown_serialization() -> None:
     """Test markdown serialization functionality."""
     # Create test results as dictionaries
-    test_results: List[Dict[str, Any]] = [
+    test_results: list[dict[str, Any]] = [
         {
-            'name': "Drupal\\Tests\\my_module\\Unit\\Service\\AdderTest::testAdd",
-            'state': "ERROR",
-            'category': "Unit",
-            'file_path': "Service\\AdderTest",
-            'module': "my_module",
-            'assertion_count': 2,
-            'message': "Failed asserting that 3 is equal to 4",
-            'line': 42,
-            'details': "at /var/www/html/web/modules/custom/my_module/src/Service/Adder.php:42",
-            'status': "OK"
+            "name": "Drupal\\Tests\\my_module\\Unit\\Service\\AdderTest::testAdd",
+            "state": "ERROR",
+            "category": "Unit",
+            "file_path": "Service\\AdderTest",
+            "module": "my_module",
+            "assertion_count": 2,
+            "message": "Failed asserting that 3 is equal to 4",
+            "line": 42,
+            "details": "at /var/www/html/web/modules/custom/my_module/src/Service/Adder.php:42",
+            "status": "OK",
         }
     ]
 
@@ -41,4 +41,3 @@ def test_markdown_serialization() -> None:
     empty_markdown = serialize_results_to_markdown_bullets([], 0)
     assert "No test results found" in empty_markdown
     print("✓ Empty results test passed")
-

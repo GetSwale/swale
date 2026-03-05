@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
+
 """
 qa_orchestrate_file.py
 
@@ -26,28 +27,26 @@ Options:
   --start-at N                Skip to step N (0–5)
 """
 
-import argparse
-import os
-import re
-import shutil
-import subprocess
-import sys
-from typing import Any, Iterator, Optional
 from dataclasses import replace
 from datetime import datetime
+import os
 from pathlib import Path
-from opencode_pipelines.core.runner import CommandRunner, translate_args
+import sys
+
 from opencode_pipelines.core.cli import parse_pipeline_args
-from opencode_pipelines.core.models import PipelineContext, PipelineState, ReviewStatus
-from opencode_pipelines.qa.models import QAMetadata, QACtx, QAStatus
-from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan, plan_is_complete
-from opencode_pipelines.core.gating import GatingManager, create_gating_manager_from_context
+from opencode_pipelines.core.gating import GatingManager
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.plan import plan_is_complete
+from opencode_pipelines.core.runner import CommandRunner
+from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 
 class QAGatingManager(GatingManager):
     """QA-specific gating manager that reads loop limits from metadata."""
 
-    def __init__(self, target: Optional[str | int] = None, metadata: Optional[QAMetadata] = None) -> None:
+    def __init__(
+        self, target: str | int | None = None, metadata: QAMetadata | None = None
+    ) -> None:
         super().__init__(target=target)
         self.metadata = metadata
 
@@ -61,13 +60,17 @@ class QAGatingManager(GatingManager):
             return self.metadata.tactical_max_loops
 
         return 1
-from opencode_pipelines.core.steps import StepSequence
-from opencode_pipelines.core.exceptions import PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed
-from opencode_pipelines.core.utils import enforce_tests_only_diff, in_git_repo
-from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate, evaluate
-from opencode_pipelines.qa.steps.report import ReportStep
-from opencode_pipelines.qa.pipeline import QAPipeline
 
+
+from opencode_pipelines.core.exceptions import (
+    HumanReviewRequired,
+    MaxLoopsExceeded,
+    PipelineStop,
+)
+from opencode_pipelines.core.utils import in_git_repo
+from opencode_pipelines.qa.pipeline import QAPipeline
+from opencode_pipelines.qa.steps import review
+from opencode_pipelines.qa.steps.report import ReportStep
 
 # Resolve PROJECT_ROOT:
 # Since this file is in .opencode/pipelines/src/opencode_pipelines/qa/orchestrate_file.py
@@ -91,6 +94,7 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 # ── Git / Diff Helpers ────────────────────────────────────────────────────────
 
+
 def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
     """
     Warn about uncommitted changes outside the target module root.
@@ -99,24 +103,37 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
     if not in_git_repo(runner):
         return
 
-    from opencode_pipelines.core.utils.git import _module_root_from_rel, _git_changed_files
+    from opencode_pipelines.core.utils.git import (
+        _git_changed_files,
+        _module_root_from_rel,
+    )
+
     module_root = _module_root_from_rel(rel_path)
 
     # Check for changes outside the module root
-    ec, stdout = runner.run_captured(
-        ["git", "ls-files", "--modified", "--others",
-         "--exclude-standard",
-         f":(exclude){module_root}",
-         ":(exclude).opencode/data/qa"]
+    _ec, stdout = runner.run_captured(
+        [
+            "git",
+            "ls-files",
+            "--modified",
+            "--others",
+            "--exclude-standard",
+            f":(exclude){module_root}",
+            ":(exclude).opencode/data/qa",
+        ]
     )
     unrelated = [f for f in stdout.splitlines() if f]
     if unrelated:
-        print(f"⚠️  WARNING: There are uncommitted changes outside of the target module root ({module_root}):")
+        print(
+            f"⚠️  WARNING: There are uncommitted changes outside of the target module root ({module_root}):"
+        )
         for f in unrelated[:10]:
             print(f"  - {f}")
         if len(unrelated) > 10:
             print(f"  ... and {len(unrelated) - 10} more.")
-        print("  (These changes will be ignored by the Diff Gate but might affect test results.)\n")
+        print(
+            "  (These changes will be ignored by the Diff Gate but might affect test results.)\n"
+        )
 
     # Check for dirty module root — abort if so
     scoped = _git_changed_files(module_root, runner)
@@ -128,6 +145,7 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
 
 
 # ── Main Pipeline ─────────────────────────────────────────────────────────────
+
 
 def _generate_report(ctx: QACtx, outcome: str) -> None:
     """Generate the human-readable report, silently skipping on errors."""
@@ -189,16 +207,10 @@ def run_pipeline(
 
     # Store log overrides in context if provided
     if unit_log_override:
-        new_meta = replace(
-            ctx.metadata,
-            unit_log_override=Path(unit_log_override)
-        )
+        new_meta = replace(ctx.metadata, unit_log_override=Path(unit_log_override))
         ctx = ctx.replace(metadata=new_meta)
     if kernel_log_override:
-        new_meta = replace(
-            ctx.metadata,
-            kernel_log_override=Path(kernel_log_override)
-        )
+        new_meta = replace(ctx.metadata, kernel_log_override=Path(kernel_log_override))
         ctx = ctx.replace(metadata=new_meta)
 
     print("════════════════════════════════════════")
@@ -206,7 +218,7 @@ def run_pipeline(
     print("════════════════════════════════════════\n")
 
     # Check for existing checkpoints before starting
-    if ctx.start_at is not None and hasattr(ctx, 'run_dir'):
+    if ctx.start_at is not None and hasattr(ctx, "run_dir"):
         from opencode_pipelines.core.checkpoint import StateCheckpoint
 
         checkpoint = StateCheckpoint.load_latest(Path(str(ctx.run_dir)))
@@ -214,7 +226,7 @@ def run_pipeline(
             loop_status = ", ".join(
                 f"{k}={v}" for k, v in checkpoint.dynamic_fields.items()
             )
-            print(f"  ℹ️  Found existing checkpoint")
+            print("  ℹ️  Found existing checkpoint")
             print(f"      Total loops: {checkpoint.total_loops}")
             if loop_status:
                 print(f"      Loop counters: [{loop_status}]")
@@ -248,8 +260,8 @@ def run_pipeline(
     print(f"  File: {ctx.metadata.rel_path or ''}")
 
     # Use getattr for dynamic attributes (strategic_iteration, tactical_iteration)
-    strat_iter = getattr(ctx, 'strategic_iteration', 1)
-    tact_iter = getattr(ctx, 'tactical_iteration', 1)
+    strat_iter = getattr(ctx, "strategic_iteration", 1)
+    tact_iter = getattr(ctx, "tactical_iteration", 1)
     print(f"  Loop iterations: strategic={strat_iter}, tactical={tact_iter}")
     print(f"  Total loops: {ctx.total_loops}")
     print(f"  Plan: {ctx.plan.relative_to(PROJECT_ROOT)}")
@@ -258,6 +270,7 @@ def run_pipeline(
 
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
+
 
 def main(runner: CommandRunner | None = None) -> None:
     args = parse_pipeline_args()
@@ -283,6 +296,13 @@ if __name__ == "__main__":
     main()
 
 __all__ = [
-    'HumanReviewRequired', 'PipelineContext', 'QAGatingManager', 'check_preexisting_diff', 
-    'main', 'plan_is_complete', 'replace', 'review', 'run_pipeline',
+    "HumanReviewRequired",
+    "PipelineContext",
+    "QAGatingManager",
+    "check_preexisting_diff",
+    "main",
+    "plan_is_complete",
+    "replace",
+    "review",
+    "run_pipeline",
 ]

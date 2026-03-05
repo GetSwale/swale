@@ -4,15 +4,23 @@
 
 from __future__ import annotations
 
-import re
-import shutil
+from dataclasses import replace
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Optional, Dict, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from opencode_pipelines.core.plan.schema import StateSchema
-    from opencode_pipelines.core.models import PipelineState
+
+
+# Import PipelineState at module level to avoid circular dependency issues
+from opencode_pipelines.core.models import (
+    ImplementationStatus,
+    PlanStatus,
+    ValidationStatus,
+)
+from opencode_pipelines.core.models.models import PipelineState
 
 
 class PlanFile:
@@ -27,8 +35,9 @@ class PlanFile:
         schema: Schema defining how to map markdown fields to state
     """
 
-    def __init__(self, path: Path, schema: Optional[StateSchema] = None) -> None:
+    def __init__(self, path: Path, schema: StateSchema | None = None) -> None:
         from opencode_pipelines.core.plan.schema import DefaultSchema
+
         self.path = path
         self.schema = schema or DefaultSchema()
 
@@ -43,7 +52,17 @@ class PlanFile:
             PipelineState with values extracted from plan file
         """
         if not self.path.exists():
-            return PipelineState()
+            from opencode_pipelines.core.models import (
+                ImplementationStatus,
+                PlanStatus,
+                ValidationStatus,
+            )
+
+            return PipelineState(
+                plan_status=PlanStatus.DRAFT,
+                implementation_status=ImplementationStatus.NOT_STARTED,
+                validation_status=ValidationStatus.NOT_STARTED,
+            )
 
         content = self.path.read_text(encoding="utf-8")
 
@@ -54,67 +73,88 @@ class PlanFile:
                 if key in line and ":" in line:
                     _, _, value = line.partition(":")
                     # Strip markdown formatting and surrounding whitespace
-                    val = value.strip().strip("`").strip("*").strip("_").strip("~").strip()
+                    val = (
+                        value.strip()
+                        .strip("`")
+                        .strip("*")
+                        .strip("_")
+                        .strip("~")
+                        .strip()
+                    )
                     # Grab first word to ignore trailing comments or punctuation
                     word = val.split()[0] if val else ""
                     # If the word itself still has trailing markdown markers (like ` or *)
                     # we strip them again.
-                    word = word.strip("`").strip("*").strip("_").strip("~")
-                    return word
+                    return word.strip("`").strip("*").strip("_").strip("~")
             return ""
 
         mapping = self.schema.field_mapping
 
         # Build state dict dynamically from schema mapping
-        state_kwargs: Dict[str, Any] = {}
+        state_kwargs: dict[str, object] = {}
 
         from opencode_pipelines.core.models import (
-            ReviewStatus, PipelineState, PlanStatus, ImplementationStatus, ValidationStatus
+            ImplementationStatus,
+            PipelineState,
+            PlanStatus,
+            ValidationStatus,
         )
 
         # Plan status
-        plan_status = PlanStatus.DRAFT
+        plan_status: PlanStatus = PlanStatus.DRAFT
         plan_status_str = extract(mapping.get("plan_status", "Plan status"))
         if plan_status_str:
             try:
                 plan_status = PlanStatus(plan_status_str)
             except ValueError:
-                # Support legacy/mixed names if needed, or just use as string if not Enum
-                plan_status = plan_status_str  # type: ignore[assignment]
-        state_kwargs["plan_status"] = plan_status
+                pass
 
         # Implementation status
-        impl_status_str = extract(mapping.get("implementation_status", "Implementation status"))
-        try:
-            state_kwargs["implementation_status"] = ImplementationStatus(impl_status_str) if impl_status_str else ImplementationStatus.NOT_STARTED
-        except ValueError:
-            state_kwargs["implementation_status"] = impl_status_str or ImplementationStatus.NOT_STARTED
+        impl_status_str = extract(
+            mapping.get("implementation_status", "Implementation status")
+        )
+        implementation_status: ImplementationStatus = (
+            ImplementationStatus(impl_status_str)
+            if impl_status_str
+            else ImplementationStatus.NOT_STARTED
+        )
 
         # Validation status
         val_status_str = extract(mapping.get("validation_status", "Validation status"))
-        try:
-            state_kwargs["validation_status"] = ValidationStatus(val_status_str) if val_status_str else ValidationStatus.NOT_STARTED
-        except ValueError:
-            state_kwargs["validation_status"] = val_status_str or ValidationStatus.NOT_STARTED
+        validation_status: ValidationStatus = (
+            ValidationStatus(val_status_str)
+            if val_status_str
+            else ValidationStatus.NOT_STARTED
+        )
 
         # Loop count
-        loop_count = 0
+        loop_count: int = 0
         loop_count_str = extract(mapping.get("loop_count", "Loop count"))
         if loop_count_str.isdigit():
             loop_count = int(loop_count_str)
-        state_kwargs["loop_count"] = loop_count
 
         # Last action
-        state_kwargs["last_action"] = extract(mapping.get("last_action", "Last action"))
+        last_action: str = extract(mapping.get("last_action", "Last action"))
 
         # Requires human review
-        human_review_str = extract(mapping.get("requires_human_review", "Requires human review"))
-        state_kwargs["requires_human_review"] = (human_review_str.upper() == "YES")
+        human_review_str = extract(
+            mapping.get("requires_human_review", "Requires human review")
+        )
+        requires_human_review: bool = human_review_str.upper() == "YES"
 
         # Activity log (always read, not part of field_mapping)
-        state_kwargs["activity"] = self.read_activity()
+        activity_val = self.read_activity()
 
-        return PipelineState(**state_kwargs)
+        # Build PipelineState with explicit keyword arguments
+        return PipelineState(
+            plan_status=plan_status,
+            implementation_status=implementation_status,
+            validation_status=validation_status,
+            loop_count=loop_count,
+            last_action=last_action,
+            requires_human_review=requires_human_review,
+            activity=activity_val,
+        )
 
     def write_state(self, state: PipelineState) -> None:
         """Updates the markdown file with the given PipelineState.
@@ -137,7 +177,7 @@ class PlanFile:
 
         mapping = self.schema.field_mapping
 
-        def get_val(v: Any) -> str:
+        def get_val(v):  # type: ignore[no-untyped-def]
             if hasattr(v, "value"):
                 return str(v.value)
             return str(v)
@@ -145,12 +185,20 @@ class PlanFile:
         # Reverse mapping: internal attribute -> markdown label
         # We need to know which markdown labels to look for and update.
         write_mapping = {
-            mapping.get("plan_status", "Plan status"): f"`{get_val(state.plan_status)}`",
-            mapping.get("implementation_status", "Implementation status"): f"`{get_val(state.implementation_status)}`",
-            mapping.get("validation_status", "Validation status"): f"`{get_val(state.validation_status)}`",
+            mapping.get(
+                "plan_status", "Plan status"
+            ): f"`{get_val(state.plan_status)}`",
+            mapping.get(
+                "implementation_status", "Implementation status"
+            ): f"`{get_val(state.implementation_status)}`",
+            mapping.get(
+                "validation_status", "Validation status"
+            ): f"`{get_val(state.validation_status)}`",
             mapping.get("loop_count", "Loop count"): get_val(state.loop_count),
             mapping.get("last_action", "Last action"): get_val(state.last_action),
-            mapping.get("requires_human_review", "Requires human review"): "`YES`" if state.requires_human_review else "`NO`"
+            mapping.get("requires_human_review", "Requires human review"): "`YES`"
+            if state.requires_human_review
+            else "`NO`",
         }
 
         for line in lines:
@@ -214,7 +262,9 @@ class PlanFile:
             )
             self.path.write_text(text, encoding="utf-8")
 
-    def record_action(self, agent_slug: str, log_message: str, **state_overrides: Any) -> None:
+    def record_action(
+        self, agent_slug: str, log_message: str, **state_overrides: dict[str, object]
+    ) -> None:
         """Robustly records an orchestrator action.
 
         Updates 'Last action', optionally updates other state fields via overrides,
@@ -230,12 +280,13 @@ class PlanFile:
 
         # Update metadata fields if present in schema
         mapping = self.schema.field_mapping
-        updates = {**state_overrides}
+        updates: dict[str, str] = {}
 
         if "last_action" in mapping:
-             updates["last_action"] = f"{agent_slug}-orchestrator — {ts}"
+            updates["last_action"] = f"{agent_slug}-orchestrator — {ts}"
 
         from dataclasses import replace
+
         state = replace(state, **updates)
 
         self.write_state(state)
@@ -255,6 +306,4 @@ class PlanFile:
         text = self.path.read_text(encoding="utf-8")
         if len(text.splitlines()) < 10:
             return False
-        if "## Pipeline State" not in text:
-            return False
-        return True
+        return "## Pipeline State" in text

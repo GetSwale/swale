@@ -1,8 +1,9 @@
-import pytest
 from pathlib import Path
 from typing import Any
+
+import pytest
+
 from opencode_pipelines.core.models.models import PipelineContext, PipelineMetadata
-from unittest.mock import Mock
 
 
 class TestMetadataMigration:
@@ -19,9 +20,17 @@ class TestMetadataMigration:
         test_exit_code, analysis_file in core model slots.
         """
         agnostic_fields: set[str] = {
-            'runner', 'plan', 'run_dir', 'start_at', 'force', 'gating',
-            'total_loops', 'dynamic_fields', 'data_root', 'ignored_paths',
-            'metadata'
+            "runner",
+            "plan",
+            "run_dir",
+            "start_at",
+            "force",
+            "gating",
+            "total_loops",
+            "dynamic_fields",
+            "data_root",
+            "ignored_paths",
+            "metadata",
         }
 
         assert set(PipelineContext.__slots__) == agnostic_fields, (
@@ -31,8 +40,10 @@ class TestMetadataMigration:
 
     def test_pipeline_metadata_is_abstract_base(self) -> None:
         """Verify that PipelineMetadata serves as abstract base for all metadata types."""
+        from opencode_pipelines.core.tests.conftest import (
+            MetadataFixture as TestMetadata,
+        )
         from opencode_pipelines.qa.models import QAMetadata
-        from opencode_pipelines.core.tests.conftest import MetadataFixture as TestMetadata
 
         # Both should extend PipelineMetadata
         assert issubclass(QAMetadata, PipelineMetadata)
@@ -42,10 +53,10 @@ class TestMetadataMigration:
         qa_meta = QAMetadata()
         test_meta = TestMetadata()
 
-        assert hasattr(qa_meta, 'plan_status')
-        assert hasattr(test_meta, 'plan_status')
-        assert hasattr(qa_meta, 'strategic_iteration')
-        assert hasattr(test_meta, 'strategic_iteration')
+        assert hasattr(qa_meta, "plan_status")
+        assert hasattr(test_meta, "plan_status")
+        assert hasattr(qa_meta, "strategic_iteration")
+        assert hasattr(test_meta, "strategic_iteration")
 
     def test_qa_metadata_contains_domain_fields(self) -> None:
         """Verify that QAMetadata contains all required domain-specific fields."""
@@ -56,7 +67,7 @@ class TestMetadataMigration:
             rel_path="src/Test.php",
             rel_noext="src/Test",
             test_exit_code=0,
-            analysis_file=Path("/analysis.md")
+            analysis_file=Path("/analysis.md"),
         )
 
         assert metadata.php_file == Path("/test/path.php")
@@ -74,14 +85,14 @@ class TestMetadataMigration:
             php_file=Path("/test.php"),
             rel_path="src/Test.php",
             strategic_iteration=1,
-            tactical_iteration=1
+            tactical_iteration=1,
         )
 
         ctx = PipelineContext[Any](
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
-            metadata=metadata
+            metadata=metadata,
         )
 
         ctx_dict: dict[str, Any] = ctx.to_dict()
@@ -109,14 +120,14 @@ class TestMetadataMigration:
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
-            metadata=metadata
+            metadata=metadata,
         )
 
         checkpoint_data: dict[str, Any] = {
             "context": {
                 "total_loops": 5,
                 "php_file": "/new/path.php",
-                "rel_path": "src/New.php"
+                "rel_path": "src/New.php",
             }
         }
 
@@ -137,7 +148,7 @@ class TestMetadataMigration:
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
-            metadata=metadata
+            metadata=metadata,
         )
 
         # Valid field update should work

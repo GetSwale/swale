@@ -11,7 +11,6 @@ Design Principles:
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Optional, Set
 from enum import Enum
 
 from opencode_pipelines.core.interfaces import GatingManagerProtocol
@@ -27,19 +26,19 @@ class GatingState(str, Enum):
 @dataclass(frozen=False)
 class GatingManager(GatingManagerProtocol):
     """Gating manager for controlling step execution based on start_at conditions.
-    
+
     Dataclasses automatically generate efficient memory layouts without __dict__,
     providing similar benefits to explicit __slots__ declarations.
     """
-    
-    target: Optional[str | int] = field(default=None)
+
+    target: str | int | None = field(default=None)
     state: GatingState = field(default=GatingState.LOCKED)
-    _matched_tokens: Set[str] = field(default_factory=set, init=False)
+    _matched_tokens: set[str] = field(default_factory=set, init=False)
 
     def __post_init__(self) -> None:
         """Initialize matched tokens set if not provided."""
         if self._matched_tokens is None:
-            object.__setattr__(self, '_matched_tokens', set())
+            object.__setattr__(self, "_matched_tokens", set())
 
     @property
     def is_locked(self) -> bool:
@@ -73,13 +72,12 @@ class GatingManager(GatingManagerProtocol):
         if isinstance(self.target, str):
             # If the target is a slug, we skip until we find it
             return step_slug != self.target
-        elif isinstance(self.target, int):
+        if isinstance(self.target, int):
             # Integer targets are handled by should_skip_index()
             # Return False here to allow index gating to take over
             return False
-        else:
-            # Target is None (no gating)
-            return False
+        # Target is None (no gating)
+        return False
 
     def should_skip_index(self, index: int, total_steps: int) -> bool:
         """Check if step at given index should be skipped based on integer target.
@@ -105,7 +103,7 @@ class GatingManager(GatingManagerProtocol):
 
         # Resolve the TARGET index (not current index) for comparison
         resolved_target_index = self._resolve_negative_index(self.target, total_steps)
-        
+
         # Skip if before target (and not at target)
         return index < resolved_target_index
 
@@ -126,11 +124,7 @@ class GatingManager(GatingManagerProtocol):
         return index
 
     def unlock_if_match_with_index(
-        self, 
-        slug: str, 
-        unique_id: Optional[str],
-        current_index: int,
-        total_steps: int
+        self, slug: str, unique_id: str | None, current_index: int, total_steps: int
     ) -> bool:
         """Unlock gating when reaching target index or matching slug.
 
@@ -151,7 +145,7 @@ class GatingManager(GatingManagerProtocol):
             return False
 
         # Check for slug match (existing logic)
-        slug_matches = (isinstance(self.target, str) and slug == self.target)
+        slug_matches = isinstance(self.target, str) and slug == self.target
 
         # Check for index match (new logic)
         index_matches = False
@@ -165,7 +159,7 @@ class GatingManager(GatingManagerProtocol):
             token_matches = True
 
         if slug_matches or index_matches or token_matches:
-            object.__setattr__(self, 'state', GatingState.UNLOCKED)
+            object.__setattr__(self, "state", GatingState.UNLOCKED)
 
             # Record the token to prevent future matches
             if unique_id:
@@ -175,7 +169,7 @@ class GatingManager(GatingManagerProtocol):
 
         return False
 
-    def unlock_if_match(self, step_slug: str, unique_token: Optional[str] = None) -> bool:
+    def unlock_if_match(self, step_slug: str, unique_token: str | None = None) -> bool:
         """
         Check if the current step matches the target and unlock gating if so.
 
@@ -194,7 +188,7 @@ class GatingManager(GatingManagerProtocol):
             return False
 
         # Check for slug match
-        slug_matches = (isinstance(self.target, str) and step_slug == self.target)
+        slug_matches = isinstance(self.target, str) and step_slug == self.target
 
         # Check for token match (if provided)
         token_matches = False
@@ -202,7 +196,7 @@ class GatingManager(GatingManagerProtocol):
             token_matches = True
 
         if slug_matches or token_matches:
-            object.__setattr__(self, 'state', GatingState.UNLOCKED)
+            object.__setattr__(self, "state", GatingState.UNLOCKED)
 
             # Record the token to prevent future matches
             if unique_token:
@@ -214,8 +208,8 @@ class GatingManager(GatingManagerProtocol):
 
     def reset(self) -> None:
         """Reset gating state to locked with original target."""
-        object.__setattr__(self, 'state', GatingState.LOCKED)
-        object.__setattr__(self, '_matched_tokens', set())
+        object.__setattr__(self, "state", GatingState.LOCKED)
+        object.__setattr__(self, "_matched_tokens", set())
 
     def get_max_loops(self, step_slug: str) -> int:
         """
@@ -232,14 +226,14 @@ class GatingManager(GatingManagerProtocol):
         """
         return 1
 
-    def get_status(self) -> "dict[str, Any]":
+    def get_status(self) -> dict[str, object]:
         """Return current gating status as a dictionary for debugging."""
         return {
             "target": self.target,
             "state": self.state.value,
             "is_locked": self.is_locked,
             "is_unlocked": self.is_unlocked,
-            "matched_tokens": list(self._matched_tokens)
+            "matched_tokens": list(self._matched_tokens),
         }
 
 
@@ -266,10 +260,14 @@ class StepExecutionToken:
     @property
     def unique_id(self) -> str:
         """Generate the full unique identifier for this execution."""
-        return f"{self.context_path}.{self.step_slug}" if self.context_path else self.step_slug
+        return (
+            f"{self.context_path}.{self.step_slug}"
+            if self.context_path
+            else self.step_slug
+        )
 
 
-def create_gating_manager_from_context(start_at: Optional[str | int]) -> GatingManager:
+def create_gating_manager_from_context(start_at: str | int | None) -> GatingManager:
     """
     Factory function to create a GatingManager from PipelineContext start_at value.
 
@@ -295,7 +293,4 @@ def generate_step_token(step_slug: str, context_path: str = "") -> StepExecution
     Returns:
         A StepExecutionToken with unique_id suitable for GatingManager
     """
-    return StepExecutionToken(
-        step_slug=step_slug,
-        context_path=context_path
-    )
+    return StepExecutionToken(step_slug=step_slug, context_path=context_path)

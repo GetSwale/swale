@@ -14,7 +14,7 @@ class MockStep(BaseStep[Any]):
         self.should_run_result = should_run_result
         self.run_called = False
 
-    def _execute(self, ctx: Any) -> Any:
+    def _execute(self, ctx: object) -> Any:
         self.run_called = True
         return ctx
 
@@ -69,5 +69,3 @@ def test_pipeline_registry_empty() -> None:
     assert len(registry.get_all_steps()) == 0
     assert len(registry.get_step_slugs()) == 0
     assert registry.get_step("nonexistent") is None
-
-

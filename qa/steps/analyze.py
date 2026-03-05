@@ -10,13 +10,18 @@ for consumption by the QA Planner.
 from __future__ import annotations
 
 import argparse
-import sys
 from pathlib import Path
+import sys
 
-from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args, PROJECT_ROOT
-from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.exceptions import PipelineStop
+from opencode_pipelines.core.runner import (
+    DATA_ROOT,
+    PROJECT_ROOT,
+    CommandRunner,
+    translate_args,
+)
 from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 
 def run(ctx: QACtx) -> QACtx:
@@ -33,8 +38,8 @@ def run(ctx: QACtx) -> QACtx:
 
 
 def main(runner: CommandRunner | None = None) -> None:
-    from opencode_pipelines.core.models.models import PipelineContext
     from opencode_pipelines.core.gating import create_gating_manager_from_context
+    from opencode_pipelines.core.models.models import PipelineContext
 
     parser = argparse.ArgumentParser()
     parser.add_argument("php_file")
@@ -65,18 +70,18 @@ def main(runner: CommandRunner | None = None) -> None:
         php_file=php_file,
         rel_path=rel_str,
         rel_noext=rel_noext,
-        analysis_file=analysis_file
+        analysis_file=analysis_file,
     )
 
     ctx = PipelineContext[QAMetadata](
         runner=runner,
-        plan=Path(""),
+        plan=Path(),
         run_dir=DATA_ROOT / "runs" / rel_noext,
         metadata=metadata,
         gating=gating,
         start_at=None,
         force=False,
-        data_root=DATA_ROOT
+        data_root=DATA_ROOT,
     )
 
     step = AnalyzeStep()
@@ -122,7 +127,9 @@ class AnalyzeStep(BaseStep[QAMetadata]):
 
         if not ctx.metadata.analysis_file:
             # Initialize analysis file if not present
-            analysis_file = DATA_ROOT / "analysis" / f"{ctx.metadata.rel_noext}.analysis.md"
+            analysis_file = (
+                DATA_ROOT / "analysis" / f"{ctx.metadata.rel_noext}.analysis.md"
+            )
             analysis_file.parent.mkdir(parents=True, exist_ok=True)
             ctx.metadata.analysis_file = analysis_file
 
@@ -140,7 +147,9 @@ class AnalyzeStep(BaseStep[QAMetadata]):
             msg = f"Analyzer output appears empty or truncated: {ctx.metadata.analysis_file}"
             raise PipelineStop(msg)
 
-        print(f"✅  Analysis written: {ctx.metadata.analysis_file.relative_to(ctx.runner.project_root)}")
+        print(
+            f"✅  Analysis written: {ctx.metadata.analysis_file.relative_to(ctx.runner.project_root)}"
+        )
         print()
 
         return ctx

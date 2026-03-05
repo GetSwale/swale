@@ -2,22 +2,26 @@
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, TypeVar, Generic, Any
+from typing import TYPE_CHECKING, Generic, TypeVar
+
+from opencode_pipelines.core.exceptions import (
+    HumanReviewRequired,
+    MaxLoopsExceeded,
+    NonTestEditsDetected,
+    PipelineStop,
+)
+from opencode_pipelines.core.execution.base import (
+    StrategyRegistry,
+    get_strategy_registry,
+)
+from opencode_pipelines.core.execution.middleware import MiddlewareChain
+from opencode_pipelines.core.steps import LoopSequence, SimpleStep, StepSequence
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.interfaces import CommandRunnerProtocol
-
-from opencode_pipelines.core.steps import (
-    SimpleStep, StepSequence, LoopSequence
-)
-from opencode_pipelines.core.steps.base import BaseStep
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.exceptions import (
-    PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected
-)
-from opencode_pipelines.core.execution.base import get_strategy_registry, StrategyRegistry
-from opencode_pipelines.core.execution.middleware import MiddlewareChain
+    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.steps.base import BaseStep
 
 T = TypeVar("T")
 
@@ -136,14 +140,16 @@ class PipelineExecutor(Generic[T]):
             Current iteration count as integer
         """
         if hasattr(ctx, "dynamic_fields") and iteration_attr in ctx.dynamic_fields:
-            return int(ctx.dynamic_fields[iteration_attr])
+            return int(ctx.dynamic_fields[iteration_attr])  # type: ignore[arg-type]
 
         try:
             return getattr(ctx, iteration_attr, 0)
         except (AttributeError, TypeError):
             return 0
 
-    def execute(self, blueprint: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
+    def execute(
+        self, blueprint: BaseStep[T], ctx: PipelineContext[T]
+    ) -> PipelineContext[T]:
         """Execute the pipeline step.
 
         Args:
@@ -154,7 +160,10 @@ class PipelineExecutor(Generic[T]):
             Updated context after execution
         """
         if ctx.gating is None:
-            from opencode_pipelines.core.gating import create_gating_manager_from_context
+            from opencode_pipelines.core.gating import (
+                create_gating_manager_from_context,
+            )
+
             ctx = ctx.replace(gating=create_gating_manager_from_context(ctx.start_at))
 
         try:
@@ -163,22 +172,23 @@ class PipelineExecutor(Generic[T]):
             self._middleware_chain.after_all(result)
             return result
         except Exception as e:
-            if isinstance(e, (PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected)):
-                try:
+            if isinstance(
+                e,
+                (
+                    PipelineStop,
+                    MaxLoopsExceeded,
+                    HumanReviewRequired,
+                    NonTestEditsDetected,
+                ),
+            ):
+                with contextlib.suppress(Exception):
                     self._middleware_chain.on_exception(blueprint, ctx, e)
-                except Exception:
-                    pass
                 raise
 
-            if hasattr(blueprint, 'slug'):
-                slug = blueprint.slug
-            else:
-                slug = "unknown"
+            slug = blueprint.slug if hasattr(blueprint, "slug") else "unknown"
 
-            try:
+            with contextlib.suppress(Exception):
                 self._middleware_chain.on_exception(blueprint, ctx, e)
-            except Exception:
-                pass
 
             raise RuntimeError(f"Step '{slug}' failed: {e}") from e
 
@@ -208,7 +218,9 @@ class PipelineExecutor(Generic[T]):
 
             strategy = self._registry.get(type(step))
             if strategy is None:
-                raise ValueError(f"No execution strategy registered for {type(step).__name__}")
+                raise ValueError(
+                    f"No execution strategy registered for {type(step).__name__}"
+                )
 
             result = strategy.execute(step, ctx, self)  # type: ignore[arg-type, assignment]
 
@@ -216,10 +228,8 @@ class PipelineExecutor(Generic[T]):
             return result
 
         except Exception as e:
-            try:
+            with contextlib.suppress(Exception):
                 self._middleware_chain.on_exception(step, ctx, e)
-            except Exception:
-                pass
             raise
 
     def _contains_slug(self, step: BaseStep[T], slug: str) -> bool:
@@ -256,7 +266,9 @@ class PipelineExecutor(Generic[T]):
 
         return False
 
-    def _visit_simple(self, step: SimpleStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
+    def _visit_simple(
+        self, step: SimpleStep[T], ctx: PipelineContext[T]
+    ) -> PipelineContext[T]:
         """Execute a SimpleStep (kept for backward compatibility)."""
         self._record_run(step.slug)
 
@@ -266,10 +278,14 @@ class PipelineExecutor(Generic[T]):
             else:
                 raise AttributeError(f"Step '{step.slug}' has no _execute method")
 
-            new_ctx = result
-            return new_ctx
+            return result
 
-        except (PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected):
+        except (
+            PipelineStop,
+            MaxLoopsExceeded,
+            HumanReviewRequired,
+            NonTestEditsDetected,
+        ):
             raise
         except Exception as e:
             raise RuntimeError(f"Step '{step.slug}' failed: {e}") from e
@@ -303,5 +319,5 @@ def run_pipeline(blueprint: BaseStep[T], ctx: PipelineContext[T]) -> PipelineCon
     Returns:
         Updated context after execution completes
     """
-    executor: PipelineExecutor[Any] = PipelineExecutor()
+    executor: PipelineExecutor[T] = PipelineExecutor()
     return executor.execute(blueprint, ctx)

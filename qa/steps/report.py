@@ -8,34 +8,34 @@ logs to produce a structured summary in run_dir/report.md.
 
 Run unconditionally at pipeline end — including on failure, max loops, and human review stops.
 """
+
 from __future__ import annotations
 
-import re
-import os
-import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+import re
 
-from opencode_pipelines.core.step_base import BasePipelineStep
 from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.step_base import BasePipelineStep
 
 # ── Data classes ──────────────────────────────────────────────────────────────
+
 
 @dataclass
 class GapResult:
     description: str
-    state: str          # 'x', 'f', ' ', 's'
-    section: str        # 'Unit Test Gaps' or 'Kernel Test Gaps'
-    test_method: Optional[str] = None
-    failure_note: Optional[str] = None
-    phpunit_diff: Optional[str] = None
+    state: str  # 'x', 'f', ' ', 's'
+    section: str  # 'Unit Test Gaps' or 'Kernel Test Gaps'
+    test_method: str | None = None
+    failure_note: str | None = None
+    phpunit_diff: str | None = None
     loop_count: int = 0
-    test_result: Optional[dict[str, Any]] = None
+    test_result: dict[str, object] | None = None
 
 
 # ── Plan parsing ──────────────────────────────────────────────────────────────
+
 
 def _parse_gaps(plan_text: str) -> list[GapResult]:
     """Extract all checklist items from the plan, with their section and state."""
@@ -43,7 +43,9 @@ def _parse_gaps(plan_text: str) -> list[GapResult]:
     current_section = "Unknown"
 
     for line in plan_text.splitlines():
-        if line.startswith("### ") and ("Unit Test Gaps" in line or "Kernel Test Gaps" in line):
+        if line.startswith("### ") and (
+            "Unit Test Gaps" in line or "Kernel Test Gaps" in line
+        ):
             current_section = line.lstrip("# ").strip()
             continue
 
@@ -62,12 +64,14 @@ def _parse_gaps(plan_text: str) -> list[GapResult]:
             description = parts[0].strip()
             failure_note = parts[1].strip()
 
-        gaps.append(GapResult(
-            description=description,
-            state=state,
-            section=current_section,
-            failure_note=failure_note,
-        ))
+        gaps.append(
+            GapResult(
+                description=description,
+                state=state,
+                section=current_section,
+                failure_note=failure_note,
+            )
+        )
 
     return gaps
 
@@ -77,7 +81,7 @@ def _parse_loop_count(plan_text: str) -> int:
     return int(m.group(1)) if m else 0
 
 
-def _parse_source_path(plan_text: str) -> Optional[str]:
+def _parse_source_path(plan_text: str) -> str | None:
     m = re.search(r"_File:\s*(.+)_", plan_text)
     return m.group(1).strip() if m else None
 
@@ -99,7 +103,8 @@ def _parse_activity(plan_text: str) -> str:
 
 # ── Test file parsing ─────────────────────────────────────────────────────────
 
-def _extract_test_method(test_text: str, gap_description: str) -> Optional[str]:
+
+def _extract_test_method(test_text: str, gap_description: str) -> str | None:
     """
     Try to find the test method body that most likely corresponds to a gap.
     Strategy: match on snake_case keywords from the gap description against method names.
@@ -110,16 +115,19 @@ def _extract_test_method(test_text: str, gap_description: str) -> Optional[str]:
 
     # Find all test methods
     method_pattern = re.compile(
-        r"((?:#\[.*?\]\s*\n)*"           # attributes (possibly multiple lines)
+        r"((?:#\[.*?\]\s*\n)*"  # attributes (possibly multiple lines)
         r"\s*public function (test\w+)\s*\([^)]*\)\s*:\s*\w+\s*\{)",
-        re.DOTALL
+        re.DOTALL,
     )
 
     best_method = None
     best_score = 0
 
     # Split into method blocks
-    method_starts = [(m.start(), m.group(2)) for m in re.finditer(r"public function (test\w+)", test_text)]
+    method_starts = [
+        (m.start(), m.group(2))
+        for m in re.finditer(r"public function (test\w+)", test_text)
+    ]
 
     for i, (start, name) in enumerate(method_starts):
         end = method_starts[i + 1][0] if i + 1 < len(method_starts) else len(test_text)
@@ -135,7 +143,9 @@ def _extract_test_method(test_text: str, gap_description: str) -> Optional[str]:
     return best_method if best_score > 0 else None
 
 
-def _derive_test_paths(source_rel: str, project_root: Path) -> tuple[Optional[Path], Optional[Path]]:
+def _derive_test_paths(
+    source_rel: str, project_root: Path
+) -> tuple[Path | None, Path | None]:
     """Derive unit and kernel test file paths from the source class relative path."""
     # source_rel: web/modules/custom/qa_pipe_test/src/Service/Adder.php
     m = re.match(r"(web/modules/custom/[^/]+)/src/(.+)\.php", source_rel)
@@ -143,7 +153,7 @@ def _derive_test_paths(source_rel: str, project_root: Path) -> tuple[Optional[Pa
         return None, None
 
     module_root = m.group(1)
-    class_rel = m.group(2)   # e.g. Service/Adder
+    class_rel = m.group(2)  # e.g. Service/Adder
     class_name = Path(class_rel).stem  # e.g. Adder
 
     unit = project_root / module_root / "tests/src/Unit" / f"{class_rel}Test.php"
@@ -154,7 +164,8 @@ def _derive_test_paths(source_rel: str, project_root: Path) -> tuple[Optional[Pa
 
 # ── PHPUnit log parsing ───────────────────────────────────────────────────────
 
-def _extract_failure_diff(log_text: str, method_name: str) -> Optional[str]:
+
+def _extract_failure_diff(log_text: str, method_name: str) -> str | None:
     """
     Extract the failure block for a specific test method from PHPUnit log output.
     Returns the relevant excerpt (up to ~20 lines) or None if not found.
@@ -179,11 +190,11 @@ def _extract_failure_diff(log_text: str, method_name: str) -> Optional[str]:
         return None
 
     # Grab up to 25 lines from that point
-    excerpt_lines = lines[start:start + 25]
+    excerpt_lines = lines[start : start + 25]
     return "\n".join(excerpt_lines).strip()
 
 
-def _find_method_name_for_gap(test_text: str, gap_description: str) -> Optional[str]:
+def _find_method_name_for_gap(test_text: str, gap_description: str) -> str | None:
     """Return the best-matching test method name for a gap description."""
     words = set(re.findall(r"[a-z]{4,}", gap_description.lower()))
     method_names = re.findall(r"public function (test\w+)", test_text)
@@ -202,7 +213,8 @@ def _find_method_name_for_gap(test_text: str, gap_description: str) -> Optional[
 
 # ── Source method extraction ──────────────────────────────────────────────────
 
-def _extract_source_method(source_text: str, gap_description: str) -> Optional[str]:
+
+def _extract_source_method(source_text: str, gap_description: str) -> str | None:
     """
     Extract the source method most likely referenced by a gap description.
     Matches on method names mentioned in the gap (e.g. `add()` or getLastSum).
@@ -217,7 +229,7 @@ def _extract_source_method(source_text: str, gap_description: str) -> Optional[s
         m = re.search(
             rf"((?:/\*\*.*?\*/\s*)?(?:public|protected|private)\s+function\s+{re.escape(candidate)}\s*\([^{{]*\).*?\{{)",
             source_text,
-            re.DOTALL
+            re.DOTALL,
         )
         if m:
             start = m.start()
@@ -240,7 +252,10 @@ def _extract_source_method(source_text: str, gap_description: str) -> Optional[s
 
 # ── Report sections ───────────────────────────────────────────────────────────
 
-def _format_summary(gaps: list[GapResult], pipeline_outcome: str, loop_count: int) -> str:
+
+def _format_summary(
+    gaps: list[GapResult], pipeline_outcome: str, loop_count: int
+) -> str:
     passed = [g for g in gaps if g.state == "x"]
     failed = [g for g in gaps if g.state == "f"]
     pending = [g for g in gaps if g.state == " "]
@@ -255,14 +270,14 @@ def _format_summary(gaps: list[GapResult], pipeline_outcome: str, loop_count: in
     }.get(pipeline_outcome, "❓")
 
     lines = [
-        f"## Summary",
-        f"",
+        "## Summary",
+        "",
         f"**Outcome:** {outcome_icon} {pipeline_outcome.replace('_', ' ').title()}  ",
         f"**Total loops:** {loop_count}  ",
         f"**Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-        f"",
-        f"| State | Count |",
-        f"|---|---|",
+        "",
+        "| State | Count |",
+        "|---|---|",
         f"| ✅ Passed | {len(passed)} |",
         f"| ❌ Failed | {len(failed)} |",
         f"| ⏳ Pending | {len(pending)} |",
@@ -285,12 +300,12 @@ def _format_passed_section(gaps: list[GapResult]) -> str:
 
 def _format_failed_section(
     gaps: list[GapResult],
-    unit_test_text: Optional[str],
-    kernel_test_text: Optional[str],
-    source_text: Optional[str],
-    unit_log: Optional[str],
-    kernel_log: Optional[str],
-    evaluate_data: Optional[dict[str, Any]] = None,
+    unit_test_text: str | None,
+    kernel_test_text: str | None,
+    source_text: str | None,
+    unit_log: str | None,
+    kernel_log: str | None,
+    evaluate_data: dict[str, object] | None = None,
 ) -> str:
     failed = [g for g in gaps if g.state == "f"]
     if not failed:
@@ -350,17 +365,25 @@ def _format_failed_section(
 
             # If we found a matching result, display it
             if matched_result:
-                lines.append(f"**Test Result:** {matched_result.get('state', 'UNKNOWN')}  ")
-                lines.append(f"**Category:** {matched_result.get('category', 'Unknown')}  ")
-                if matched_result.get('message'):
-                    lines.append(f"**Error Message:** {matched_result.get('message')}  ")
-                if matched_result.get('line'):
+                lines.append(
+                    f"**Test Result:** {matched_result.get('state', 'UNKNOWN')}  "
+                )
+                lines.append(
+                    f"**Category:** {matched_result.get('category', 'Unknown')}  "
+                )
+                if matched_result.get("message"):
+                    lines.append(
+                        f"**Error Message:** {matched_result.get('message')}  "
+                    )
+                if matched_result.get("line"):
                     lines.append(f"**Line:** {matched_result.get('line')}  ")
-                if matched_result.get('details'):
+                if matched_result.get("details"):
                     lines.append("**Details:**")
                     lines.append("```")
-                    details = matched_result.get('details', '')
-                    lines.append(details[:500] + "..." if len(details) > 500 else details)
+                    details = matched_result.get("details", "")
+                    lines.append(
+                        details[:500] + "..." if len(details) > 500 else details
+                    )
                     lines.append("```")
                     lines.append("")
 
@@ -385,7 +408,7 @@ def _format_failed_section(
             if test_method:
                 lines.append("**Test method:**")
                 lines.append("```php")
-                lines.append(test_method[:60 * 30])  # cap at ~30 lines
+                lines.append(test_method[: 60 * 30])  # cap at ~30 lines
                 lines.append("```")
                 lines.append("")
 
@@ -449,7 +472,7 @@ def _format_activity_section(activity: str) -> str:
     return f"## Activity Log\n\n{activity}"
 
 
-def run(context: "PipelineContext[Any]", pipeline_outcome: str = "complete") -> Path:
+def run(context: PipelineContext[Any], pipeline_outcome: str = "complete") -> Path:
     """Execute report step."""
     step = ReportStep()
     return step._execute(context, pipeline_outcome)
@@ -461,18 +484,20 @@ class ReportStep(BasePipelineStep):
     def __init__(self) -> None:
         super().__init__(slug="report", name="Review")
 
-    def should_run(self, context: "PipelineContext[Any]") -> bool:
+    def should_run(self, context: PipelineContext[Any]) -> bool:
+        # type: ignore[override]
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: "PipelineContext[Any]", pipeline_outcome: str = "complete") -> Path:
+    def _execute(
+        self, context: PipelineContext[Any], pipeline_outcome: str = "complete"
+    ) -> Path:  # type: ignore[override]
         """
         Generate report.md in ctx.run_dir.
 
         pipeline_outcome: one of 'complete', 'failed', 'max_loops', 'human_review', 'stopped'
         Returns the path to the generated report.
         """
-        from opencode_pipelines.core.plan import PlanFile
         import json
 
         print("──────────────────────────────────────")
@@ -500,7 +525,7 @@ class ReportStep(BasePipelineStep):
         if evaluate_path.exists():
             try:
                 evaluate_data = json.loads(evaluate_path.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, IOError):
+            except (OSError, json.JSONDecodeError):
                 print("  ⚠️  Failed to read evaluate.json")
                 evaluate_data = None
 
@@ -537,11 +562,11 @@ class ReportStep(BasePipelineStep):
         # Build report sections
         sections = [
             f"# QA Report — {class_name}",
-            f"",
+            "",
             f"**Source:** `{source_rel or 'unknown'}`  ",
             f"**Plan:** `{plan_path}`  ",
             f"**Run:** `{run_dir}`  ",
-            f"",
+            "",
             "---",
             "",
             _format_summary(gaps, pipeline_outcome, loop_count),
@@ -551,7 +576,13 @@ class ReportStep(BasePipelineStep):
         ]
 
         failed_section = _format_failed_section(
-            gaps, unit_test_text, kernel_test_text, source_text, unit_log, kernel_log, evaluate_data
+            gaps,
+            unit_test_text,
+            kernel_test_text,
+            source_text,
+            unit_log,
+            kernel_log,
+            evaluate_data,
         )
         if failed_section:
             sections += [failed_section, "", "---", ""]
@@ -588,22 +619,31 @@ class ReportStep(BasePipelineStep):
 
         return report_path
 
+
 # ── Main entry point ──────────────────────────────────────────────────────────
+
 
 def main() -> None:
     """Main entry point for direct execution."""
     import argparse
-    from opencode_pipelines.core.runner import CommandRunner, PROJECT_ROOT
+
     from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.runner import PROJECT_ROOT, CommandRunner
 
     # Resolve OC_RUN
     SCRIPT_DIR = Path(__file__).resolve().parent
     OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
-    parser = argparse.ArgumentParser(description="Generate QA report from plan and test results")
+    parser = argparse.ArgumentParser(
+        description="Generate QA report from plan and test results"
+    )
     parser.add_argument("plan_file", help="Path to the plan file")
-    parser.add_argument("--outcome", default="complete", help="Pipeline outcome (default: complete)")
-    parser.add_argument("--run-dir", required=True, help="Run directory containing test results")
+    parser.add_argument(
+        "--outcome", default="complete", help="Pipeline outcome (default: complete)"
+    )
+    parser.add_argument(
+        "--run-dir", required=True, help="Run directory containing test results"
+    )
 
     args = parser.parse_args()
 
@@ -625,7 +665,7 @@ def main() -> None:
         gating=None,
         strategic_loop=1,
         tactical_loop=1,
-        force=False
+        force=False,
     )
 
     # Run the report generation

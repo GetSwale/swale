@@ -1,9 +1,8 @@
 # Test for Pipeline Manager functionality
-import os
-from typing import Any, Dict, Optional
+from typing import Any
 
-from opencode_pipelines.core.pipeline_manager import PipelineManager
 from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
+from opencode_pipelines.core.pipeline_manager import PipelineManager
 
 
 def test_pipeline_manager() -> None:
@@ -15,10 +14,10 @@ def test_pipeline_manager() -> None:
 
     # Create a mock pipeline class
     class MockPipeline:
-        config: Optional[Any]
+        config: Any | None
 
-        def __init__(self, **kwargs: Dict[str, Any]) -> None:
-            self.config = kwargs.get('config')
+        def __init__(self, **kwargs: dict[str, Any]) -> None:
+            self.config = kwargs.get("config")
 
     # Register pipeline
     config = PipelineConfiguration("test", ["step1"], {}, {})
@@ -47,5 +46,3 @@ def test_pipeline_manager() -> None:
     assert manager.get_configuration("nonexistent") is None
 
     print("All pipeline manager tests passed!")
-
-

@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, Optional, Callable, TypeVar, Generic, TYPE_CHECKING
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.models import PipelineContext
@@ -27,11 +27,11 @@ class BaseStep(ABC, Generic[T]):
         slug: Machine-readable identifier used for gating and tracking
     """
 
-    __slots__ = ('name', 'slug')
+    __slots__ = ("name", "slug")
 
     name: str
     slug: str
-    metadata: Optional[Any] = None
+    metadata: object | None = None
 
     def __init__(self, name: str, slug: str) -> None:
         self.name = name

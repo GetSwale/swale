@@ -1,41 +1,23 @@
 """Test fixtures with explicit dependency injection patterns.
-
-Phase 3 - Segment 5 Validation Complete: March 4, 2026 14:30 UTC
-
-All acceptance tests passed:
-- Protocol compliance tests: 13/13 passing ✅
-- Full test suite: 349/349 passing ✅
-- MyPy errors: 0 (strict mode) ✅
-- Auto-initialization code: Completely removed ✅
-- __slots__ present on target classes ✅
-
-Coverage: 57% (maintained from baseline)
-
-Sign-off: APPROVED - Phase 3 Complete
-
-Reviewer: System Automated Validation
-Date: March 4, 2026
-Status: APPROVED
-
-Baselines metrics comparison:
-- MyPy errors: 0 (down from 89 baseline) 🎉
-- Test count: 349 (no change expected)
-- Coverage: 57% (maintained or improved from baseline)
-
-Deviations: None - all success criteria met
 """
 
-import pytest
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Generic, TypeVar, Optional
+from typing import Any, TypeVar
 
-from opencode_pipelines.core.interfaces import CommandRunnerProtocol, GatingManagerProtocol
-from opencode_pipelines.core.models.models import (
-    PipelineMetadata, PlanStatus, ImplementationStatus, ValidationStatus,
-    PipelineContext
+import pytest
+
+from opencode_pipelines.core.interfaces import (
+    CommandRunnerProtocol,
+    GatingManagerProtocol,
 )
-
+from opencode_pipelines.core.models.models import (
+    ImplementationStatus,
+    PipelineContext,
+    PipelineMetadata,
+    PlanStatus,
+    ValidationStatus,
+)
 
 T = TypeVar("T")
 M = TypeVar("M", bound=PipelineMetadata)
@@ -44,9 +26,7 @@ M = TypeVar("M", bound=PipelineMetadata)
 @dataclass(frozen=False)
 class MetadataFixture(PipelineMetadata):
     __test__ = False
-    
-    
-    
+
     """Test metadata extending the core platform base class.
 
     Demonstrates decoupled architecture: tests extend PipelineMetadata from core,
@@ -72,12 +52,12 @@ class MetadataFixture(PipelineMetadata):
         test_exit_code: Last test run exit code (test-specific)
     """
     # Test-specific fields for core pipeline testing
-    php_file: Optional[Path] = None
-    rel_path: Optional[str] = None
-    rel_noext: Optional[str] = None
-    test_exit_code: Optional[int] = None
+    php_file: Path | None = None
+    rel_path: str | None = None
+    rel_noext: str | None = None
+    test_exit_code: int | None = None
 
-    def rehydrate_from_dict(self, data: dict[str, Any]) -> None:
+    def rehydrate_from_dict(self, data: dict[str, str]) -> None:
         """Restore domain-specific fields from checkpoint data.
 
         This method is called by PipelineContext._rehydrate_from_checkpoint()
@@ -87,16 +67,24 @@ class MetadataFixture(PipelineMetadata):
             data: Dictionary containing checkpoint context data with
                   php_file, rel_path, test_exit_code, etc.
         """
-        if 'metadata' in data and isinstance(data['metadata'], dict):
-            data = data['metadata']
+        if "metadata" in data and isinstance(data["metadata"], dict):
+            data = data["metadata"]
 
         self.php_file = Path(data["php_file"]) if data.get("php_file") else None
         self.rel_path = data.get("rel_path")
         self.rel_noext = data.get("rel_noext")
-        self.test_exit_code = int(data["test_exit_code"]) if data.get("test_exit_code") is not None else None
+        self.test_exit_code = (
+            int(data["test_exit_code"])
+            if data.get("test_exit_code") is not None
+            else None
+        )
         self.plan_status = PlanStatus(data.get("plan_status", PlanStatus.DRAFT))
-        self.implementation_status = ImplementationStatus(data.get("implementation_status", ImplementationStatus.NOT_STARTED))
-        self.validation_status = ValidationStatus(data.get("validation_status", ValidationStatus.NOT_STARTED))
+        self.implementation_status = ImplementationStatus(
+            data.get("implementation_status", ImplementationStatus.NOT_STARTED)
+        )
+        self.validation_status = ValidationStatus(
+            data.get("validation_status", ValidationStatus.NOT_STARTED)
+        )
 
 
 class MockCommandRunner:
@@ -104,22 +92,26 @@ class MockCommandRunner:
 
     Provides deterministic behavior for command execution tests.
     Implements the full CommandRunnerProtocol interface with slots.
-    
+
     Usage:
         >>> runner = MockCommandRunner()
         >>> runner.register_capture(["php", "test.php"], exit_code=0)
         >>> ec, out = runner.run_captured(["php", "test.php"])
     """
 
-    __slots__ = ('calls', 'project_root', 'oc_run_path', 'return_codes')
+    __slots__ = ("calls", "oc_run_path", "project_root", "return_codes")
 
-    def __init__(self, project_root: Optional[Path] = None, oc_run_path: Optional[Path] = None) -> None:
-        self.calls: list[tuple[Any, ...]] = []
-        self.return_codes: dict[str, Any] = {}
+    def __init__(
+        self, project_root: Path | None = None, oc_run_path: Path | None = None
+    ) -> None:
+        self.calls: list[tuple[str, ...]] = []
+        self.return_codes: dict[str, str] = {}
         self.project_root = project_root or Path("/fake/project/root")
         self.oc_run_path = oc_run_path or self.project_root / ".opencode/bin/oc-run.sh"
 
-    def register_capture(self, cmd: list[str], stdout: str = "", exit_code: int = 0) -> None:
+    def register_capture(
+        self, cmd: list[str], stdout: str = "", exit_code: int = 0
+    ) -> None:
         """Helper to register return values for run_captured."""
         cmd_key = cmd[0]
         if cmd_key == "python3" and "-m" in cmd:
@@ -133,28 +125,36 @@ class MockCommandRunner:
         """Helper to register return values for run_ddev."""
         self.return_codes["ddev"] = exit_code
 
-    def run(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> int:
+    def run(self, cmd: list[str], log_file: Path | None = None, **kwargs) -> int:
         """Execute command and track calls."""
-        call_args: tuple[Any, ...] = ("run", tuple(cmd), kwargs)
+        call_args: tuple[str, ...] = ("run", tuple(cmd), kwargs)
         self.calls.append(call_args)
         cmd_key = cmd[0]
         if cmd_key == "python3" and "-m" in cmd:
             idx = cmd.index("-m")
             if len(cmd) > idx + 1:
                 cmd_key = cmd[idx + 1]
-        result: int = self.return_codes.get(cmd_key, 0) if isinstance(self.return_codes.get(cmd_key), int) else 0
+        result: int = (
+            self.return_codes.get(cmd_key, 0)
+            if isinstance(self.return_codes.get(cmd_key), int)
+            else 0
+        )
         return result
 
-    def run_oc(self, agent: str, prompt: str, pipeline_name: Any | None = None, **kwargs: Any) -> int:
+    def run_oc(
+        self, agent: str, prompt: str, pipeline_name: str |  None = None, **kwargs: Any
+    ) -> int:
         """Simulate OpenCode agent execution."""
         self.calls.append(("run_oc", agent, prompt))
-        raw_result: Any = self.return_codes.get(f"oc:{agent}", 0)
+        raw_result = self.return_codes.get(f"oc:{agent}", 0)
         result: int = raw_result if isinstance(raw_result, int) else 0
         return result
 
-    def run_ddev(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> tuple[int, str]:
+    def run_ddev(
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+    ) -> tuple[int, str]:
         """Execute ddev command and return exit code + output."""
-        call_args: tuple[Any, ...] = ("run_ddev", tuple(cmd), log_file)
+        call_args: tuple[str, ...] = ("run_ddev", tuple(cmd), log_file)
         self.calls.append(call_args)
         if log_file:
             log_file.parent.mkdir(parents=True, exist_ok=True)
@@ -163,9 +163,11 @@ class MockCommandRunner:
         stdout = self.return_codes.get("ddev:stdout", "")
         return ec, stdout
 
-    def run_captured(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> tuple[int, str]:
+    def run_captured(
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+    ) -> tuple[int, str]:
         """Execute command and capture output."""
-        call_args: tuple[Any, ...] = ("run_captured", tuple(cmd), log_file, kwargs)
+        call_args: tuple[str, ...] = ("run_captured", tuple(cmd), log_file, kwargs)
         self.calls.append(call_args)
         cmd_key = cmd[0]
         if cmd_key == "python3" and "-m" in cmd:
@@ -181,7 +183,7 @@ class MockCommandRunner:
 class MockGatingManager:
     """Mock GatingManagerProtocol for testing."""
 
-    __slots__ = ('should_run_calls', 'completed_steps')
+    __slots__ = ("completed_steps", "should_run_calls")
 
     def __init__(self) -> None:
         self.should_run_calls: list[tuple[str | int, ...]] = []
@@ -215,15 +217,15 @@ class MockPipelineContext(PipelineContext[T]):
     def __init__(
         self,
         runner: CommandRunnerProtocol | None = None,
-        plan: Optional[Path] = None,
-        run_dir: Optional[Path] = None,
+        plan: Path | None = None,
+        run_dir: Path | None = None,
         metadata: T | None = None,
-        start_at: Optional[str | int] = None,
+        start_at: str | int | None = None,
         force: bool = False,
         gating: GatingManagerProtocol | None = None,
         total_loops: int = 0,
-        dynamic_fields: dict[str, Any] | None = None,
-        data_root: Optional[Path] = None,
+        dynamic_fields: dict[str, str] | None = None,
+        data_root: Path | None = None,
         ignored_paths: list[str] | None = None,
     ) -> None:
         """Initialize mock context with proper type annotations.
@@ -248,22 +250,22 @@ class MockPipelineContext(PipelineContext[T]):
         _ignored_paths = ignored_paths if ignored_paths is not None else []
 
         # Use object.__setattr__ to bypass __slots__ validation during init
-        object.__setattr__(self, 'runner', _runner)
-        object.__setattr__(self, 'plan', _plan)
-        object.__setattr__(self, 'run_dir', _run_dir)
-        object.__setattr__(self, 'start_at', start_at)
-        object.__setattr__(self, 'force', force)
-        object.__setattr__(self, 'gating', gating)
-        object.__setattr__(self, 'total_loops', total_loops)
-        object.__setattr__(self, 'dynamic_fields', _dynamic_fields)
-        object.__setattr__(self, 'data_root', data_root)
-        object.__setattr__(self, 'ignored_paths', _ignored_paths)
-        object.__setattr__(self, 'metadata', metadata)
+        object.__setattr__(self, "runner", _runner)
+        object.__setattr__(self, "plan", _plan)
+        object.__setattr__(self, "run_dir", _run_dir)
+        object.__setattr__(self, "start_at", start_at)
+        object.__setattr__(self, "force", force)
+        object.__setattr__(self, "gating", gating)
+        object.__setattr__(self, "total_loops", total_loops)
+        object.__setattr__(self, "dynamic_fields", _dynamic_fields)
+        object.__setattr__(self, "data_root", data_root)
+        object.__setattr__(self, "ignored_paths", _ignored_paths)
+        object.__setattr__(self, "metadata", metadata)
 
 
 def create_test_context(
     tmp_path: Path,
-    start_at: Optional[str | int] = None,
+    start_at: str | int | None = None,
     gating: GatingManagerProtocol | None = None,
 ) -> MockPipelineContext[MetadataFixture]:
     """Helper to create PipelineContext with proper gating injection.
@@ -280,6 +282,7 @@ def create_test_context(
 
     if gating is None:
         from opencode_pipelines.core.gating import create_gating_manager_from_context
+
         gating = create_gating_manager_from_context(start_at)
 
     metadata = MetadataFixture()
@@ -307,7 +310,9 @@ def mock_gating_manager() -> MockGatingManager:
 
 
 @pytest.fixture
-def pipeline_context(tmp_path: Path, fake_runner: MockCommandRunner) -> MockPipelineContext[MetadataFixture]:
+def pipeline_context(
+    tmp_path: Path, fake_runner: MockCommandRunner
+) -> MockPipelineContext[MetadataFixture]:
     """Create a fully-typed PipelineContext for testing.
 
     Args:
@@ -322,8 +327,7 @@ def pipeline_context(tmp_path: Path, fake_runner: MockCommandRunner) -> MockPipe
 
 @pytest.fixture
 def pipeline_context_with_start_at(
-    tmp_path: Path, 
-    fake_runner: MockCommandRunner
+    tmp_path: Path, fake_runner: MockCommandRunner
 ) -> MockPipelineContext[MetadataFixture]:
     """Create PipelineContext with start_at and explicitly injected gating.
 

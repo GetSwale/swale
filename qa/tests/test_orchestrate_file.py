@@ -7,27 +7,29 @@ Tests the main pipeline execution functionality, excluding helper functions
 that are now handled by the QAPipeline class.
 """
 
-import re
+from dataclasses import replace
 from pathlib import Path
+import re
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from opencode_pipelines.qa.models import QAMetadata
-import opencode_pipelines.qa.orchestrate_file as m
-import opencode_pipelines.core.plan as p_plan
-import opencode_pipelines.qa.plan_validator as q_plan
+from opencode_pipelines.core.domain_types import (
+    ImplementationStatus,
+    PlanStatus,
+    ValidationStatus,
+)
 import opencode_pipelines.core.models as p_models
-import opencode_pipelines.core.utils as p_utils
-import opencode_pipelines.qa.steps.plan as qaplan
+import opencode_pipelines.core.plan as p_plan
+from opencode_pipelines.core.plan import PlanFile
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.tests.conftest import FakeRunner
-from opencode_pipelines.core.domain_types import (
-    PlanStatus, ImplementationStatus, ValidationStatus
-)
-from opencode_pipelines.core.plan import PlanFile
-from dataclasses import replace
+import opencode_pipelines.core.utils as p_utils
+from opencode_pipelines.qa.models import QAMetadata
+import opencode_pipelines.qa.orchestrate_file as m
+import opencode_pipelines.qa.plan_validator as q_plan
+import opencode_pipelines.qa.steps.plan as qaplan
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -73,11 +75,14 @@ def mock_project_roots(tmp_dir: Any, monkeypatch: Any) -> Any:
     monkeypatch.setattr(m, "PROJECT_ROOT", tmp_dir)
     # Also patch where it might be imported FROM
     import opencode_pipelines.core.runner as runner_mod
+
     monkeypatch.setattr(runner_mod, "DATA_ROOT", tmp_dir / ".opencode/data/qa")
     return tmp_dir
 
 
-def test_run_pipeline_calls_report(tmp_dir: Any, fake_runner: FakeRunner, monkeypatch: Any) -> None:
+def test_run_pipeline_calls_report(
+    tmp_dir: Any, fake_runner: FakeRunner, monkeypatch: Any
+) -> None:
     # Mock PROJECT_ROOT
     monkeypatch.setattr(m, "PROJECT_ROOT", tmp_dir)
     fake_runner.project_root = tmp_dir
@@ -143,31 +148,34 @@ None identified.
 
     # Mock steps to avoid real execution
     # We patch the step classes in the registry to verify report call
-    with patch("opencode_pipelines.qa.steps.PreflightStep"), \
-         patch("opencode_pipelines.qa.steps.AnalyzeStep"), \
-         patch("opencode_pipelines.qa.steps.PlanStep"), \
-         patch("opencode_pipelines.qa.steps.ReviewStep"), \
-         patch("opencode_pipelines.qa.steps.ImplementStep"), \
-         patch("opencode_pipelines.qa.steps.RunTestsStep"), \
-         patch("opencode_pipelines.qa.steps.ValidateStep"), \
-         patch("opencode_pipelines.qa.steps.EvaluateStep"), \
-         patch("opencode_pipelines.qa.steps.ReportStep._execute") as mock_report_run, \
-         patch("opencode_pipelines.qa.pipeline.plan_is_complete", return_value=True), \
-         patch("opencode_pipelines.qa.orchestrate_file.in_git_repo", return_value=False), \
-         patch("sys.exit"):
-
+    with (
+        patch("opencode_pipelines.qa.steps.PreflightStep"),
+        patch("opencode_pipelines.qa.steps.AnalyzeStep"),
+        patch("opencode_pipelines.qa.steps.PlanStep"),
+        patch("opencode_pipelines.qa.steps.ReviewStep"),
+        patch("opencode_pipelines.qa.steps.ImplementStep"),
+        patch("opencode_pipelines.qa.steps.RunTestsStep"),
+        patch("opencode_pipelines.qa.steps.ValidateStep"),
+        patch("opencode_pipelines.qa.steps.EvaluateStep"),
+        patch("opencode_pipelines.qa.steps.ReportStep._execute") as mock_report_run,
+        patch("opencode_pipelines.qa.pipeline.plan_is_complete", return_value=True),
+        patch("opencode_pipelines.qa.orchestrate_file.in_git_repo", return_value=False),
+        patch("sys.exit"),
+    ):
         m.run_pipeline(
             runner=fake_runner,
             php_file=php_file,
             strategic_max_loops=1,
             tactical_max_loops=1,
-            start_at=None
+            start_at=None,
         )
 
         mock_report_run.assert_called()
 
 
-def test_step_review_stops_on_human_review(tmp_dir: Any, fake_runner: FakeRunner) -> None:
+def test_step_review_stops_on_human_review(
+    tmp_dir: Any, fake_runner: FakeRunner
+) -> None:
     plan = make_plan(tmp_dir)
     pf = PlanFile(plan)
     state = pf.read_state()
@@ -197,7 +205,9 @@ def test_step_review_stops_on_human_review(tmp_dir: Any, fake_runner: FakeRunner
         m.review.run(ctx)
 
 
-def test_step_review_allows_human_review_if_start_at_review(tmp_dir: Any, fake_runner: FakeRunner) -> None:
+def test_step_review_allows_human_review_if_start_at_review(
+    tmp_dir: Any, fake_runner: FakeRunner
+) -> None:
     plan = make_plan(tmp_dir)
     pf = PlanFile(plan)
     state = pf.read_state()
@@ -208,6 +218,7 @@ def test_step_review_allows_human_review_if_start_at_review(tmp_dir: Any, fake_r
     run_dir.mkdir()
 
     from opencode_pipelines.core.gating import create_gating_manager_from_context
+
     start_at = "review"
     gating = create_gating_manager_from_context(start_at)
 
@@ -238,6 +249,7 @@ def test_step_review_allows_human_review_if_start_at_review(tmp_dir: Any, fake_r
             break
     assert reviewer_call_found is True, "qa-reviewer was not called"
 
+
 def test_extracts_state_values(tmp_dir: Any) -> None:
     plan = make_plan(tmp_dir)
     pf = PlanFile(plan)
@@ -258,7 +270,7 @@ def test_updates_state_values(tmp_dir: Any) -> None:
         plan_status=PlanStatus.REVIEW_COMPLETE,
         implementation_status=ImplementationStatus.COMPLETE,
         loop_count=3,
-        requires_human_review=True
+        requires_human_review=True,
     )
     pf.write_state(new_state)
 
@@ -273,6 +285,7 @@ def test_updates_state_values(tmp_dir: Any) -> None:
 # validate_plan
 # ===========================================================================
 
+
 def test_valid_plan_passes(tmp_dir: Any) -> None:
     plan = make_plan(tmp_dir)
     pf = PlanFile(plan)
@@ -282,6 +295,7 @@ def test_valid_plan_passes(tmp_dir: Any) -> None:
 # ===========================================================================
 # validate_plan_detailed
 # ===========================================================================
+
 
 def test_missing_file(tmp_dir: Any) -> None:
     ok, reasons = p_plan.validate_plan_detailed(tmp_dir / "ghost.md")
@@ -309,7 +323,8 @@ def test_missing_sections(tmp_dir: Any) -> None:
 
 def test_malformed_pipeline_state(tmp_dir: Any) -> None:
     plan = tmp_dir / "Foo.testing-plan.md"
-    content = """\
+    content = (
+        """\
 # Plan for Foo
 ## Pipeline State
 - Plan status: DRAFT
@@ -318,7 +333,9 @@ def test_malformed_pipeline_state(tmp_dir: Any) -> None:
 Total gaps identified: 1
 ## Activity Log
 - [ ] Item
-""" + "Line\n" * 5
+"""
+        + "Line\n" * 5
+    )
     plan.write_text(content, encoding="utf-8")
     ok, reasons = p_plan.validate_plan_detailed(plan, schema=q_plan.QASchema())
     assert ok is False
@@ -327,18 +344,24 @@ Total gaps identified: 1
 
 def test_no_checklist_items(tmp_dir: Any) -> None:
     plan = tmp_dir / "Foo.testing-plan.md"
-    content = VALID_PLAN_CONTENT.replace("- [ ] Task 1: Check Foo class", "No tasks here")
+    content = VALID_PLAN_CONTENT.replace(
+        "- [ ] Task 1: Check Foo class", "No tasks here"
+    )
     plan.write_text(content, encoding="utf-8")
     ok, reasons = p_plan.validate_plan_detailed(plan)
     assert ok is False
-    assert "No checklist items found — plan appears to be an unfilled template" in reasons
+    assert (
+        "No checklist items found — plan appears to be an unfilled template" in reasons
+    )
 
 
 def test_missing_total_gaps(tmp_dir: Any) -> None:
     plan = tmp_dir / "Foo.testing-plan.md"
     content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Gaps: 1")
     plan.write_text(content, encoding="utf-8")
-    ok, reasons = p_plan.validate_plan_detailed(plan, extra_validators=[q_plan.validate_qa_plan_features])
+    ok, reasons = p_plan.validate_plan_detailed(
+        plan, extra_validators=[q_plan.validate_qa_plan_features]
+    )
     assert ok is False
     assert "Summary is missing 'Total gaps identified' count" in reasons
 
@@ -346,27 +369,44 @@ def test_missing_total_gaps(tmp_dir: Any) -> None:
 def test_zero_gaps_with_existing_tests_passes(tmp_dir: Any) -> None:
     plan = tmp_dir / "Foo.testing-plan.md"
     # Case 1: [x] item
-    content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Total gaps identified: 0")
+    content = VALID_PLAN_CONTENT.replace(
+        "Total gaps identified: 1", "Total gaps identified: 0"
+    )
     content = content.replace("- [ ] Task 1: Check Foo class", "- [x] Existing test")
     plan.write_text(content, encoding="utf-8")
-    ok, _ = p_plan.validate_plan_detailed(plan, extra_validators=[q_plan.validate_qa_plan_features])
+    ok, _ = p_plan.validate_plan_detailed(
+        plan, extra_validators=[q_plan.validate_qa_plan_features]
+    )
     assert ok is True
 
     # Case 2: Existing Tests section
-    content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Total gaps identified: 0")
-    content = content.replace("## Summary", "### Existing Tests\n- SomeTest.php\n\n## Summary")
+    content = VALID_PLAN_CONTENT.replace(
+        "Total gaps identified: 1", "Total gaps identified: 0"
+    )
+    content = content.replace(
+        "## Summary", "### Existing Tests\n- SomeTest.php\n\n## Summary"
+    )
     plan.write_text(content, encoding="utf-8")
-    ok, _ = p_plan.validate_plan_detailed(plan, extra_validators=[q_plan.validate_qa_plan_features])
+    ok, _ = p_plan.validate_plan_detailed(
+        plan, extra_validators=[q_plan.validate_qa_plan_features]
+    )
     assert ok is True
 
 
 def test_zero_gaps_without_existing_tests_fails(tmp_dir: Any) -> None:
     plan = tmp_dir / "Foo.testing-plan.md"
-    content = VALID_PLAN_CONTENT.replace("Total gaps identified: 1", "Total gaps identified: 0")
+    content = VALID_PLAN_CONTENT.replace(
+        "Total gaps identified: 1", "Total gaps identified: 0"
+    )
     plan.write_text(content, encoding="utf-8")
-    ok, reasons = p_plan.validate_plan_detailed(plan, extra_validators=[q_plan.validate_qa_plan_features])
+    ok, reasons = p_plan.validate_plan_detailed(
+        plan, extra_validators=[q_plan.validate_qa_plan_features]
+    )
     assert ok is False
-    assert any("Summary reports 0 gaps and no existing tests were identified" in r for r in reasons)
+    assert any(
+        "Summary reports 0 gaps and no existing tests were identified" in r
+        for r in reasons
+    )
 
 
 def test_refusal_patterns(tmp_dir: Any) -> None:
@@ -392,7 +432,9 @@ def test_snapshot_skips_class_reference(tmp_dir: Any) -> None:
     # Content references Foo, but filename is plan-snapshot-planned.md
     plan.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
     ok, reasons = p_plan.validate_plan_detailed(plan)
-    assert ok is True, f"Snapshot should be valid even if filename doesn't match class: {reasons}"
+    assert ok is True, (
+        f"Snapshot should be valid even if filename doesn't match class: {reasons}"
+    )
 
 
 def test_missing_file_fails(tmp_dir: Any) -> None:
@@ -426,7 +468,7 @@ def test_exactly_10_lines_with_header_passes(tmp_dir: Any) -> None:
         "Total gaps identified: 1\n",
         "## Activity Log\n",
         "- [ ] Item\n",
-        "Final line\n"
+        "Final line\n",
     ]
     plan.write_text("".join(lines), encoding="utf-8")
     pf = PlanFile(plan)
@@ -444,7 +486,7 @@ def test_nine_lines_with_header_fails(tmp_dir: Any) -> None:
         "## Summary\n",
         "Total gaps identified: 1\n",
         "## Activity Log\n",
-        "- [ ] Item\n"
+        "- [ ] Item\n",
     ]
     plan.write_text("".join(lines), encoding="utf-8")
     pf = PlanFile(plan)
@@ -455,6 +497,7 @@ def test_nine_lines_with_header_fails(tmp_dir: Any) -> None:
 # plan_is_complete
 # ===========================================================================
 
+
 def test_not_complete_by_default(tmp_dir: Any) -> None:
     plan = make_plan(tmp_dir)
     assert qaplan.plan_is_complete(plan) is False
@@ -464,7 +507,13 @@ def test_complete_when_all_passed(tmp_dir: Any) -> None:
     plan = make_plan(tmp_dir)
     pf = PlanFile(plan)
     state = pf.read_state()
-    pf.write_state(replace(state, implementation_status=ImplementationStatus.COMPLETE, validation_status=ValidationStatus.PASSING))
+    pf.write_state(
+        replace(
+            state,
+            implementation_status=ImplementationStatus.COMPLETE,
+            validation_status=ValidationStatus.PASSING,
+        )
+    )
     assert qaplan.plan_is_complete(plan) is True
 
 
@@ -481,13 +530,20 @@ def test_not_complete_when_human_review_no_and_not_passed(tmp_dir: Any) -> None:
     plan = make_plan(tmp_dir)
     pf = PlanFile(plan)
     state = pf.read_state()
-    pf.write_state(replace(state, validation_status=ValidationStatus.NOT_STARTED, requires_human_review=False))
+    pf.write_state(
+        replace(
+            state,
+            validation_status=ValidationStatus.NOT_STARTED,
+            requires_human_review=False,
+        )
+    )
     assert qaplan.plan_is_complete(plan) is False
 
 
 # ===========================================================================
 # snapshot_plan
 # ===========================================================================
+
 
 def test_creates_snapshot_file(tmp_dir: Any) -> None:
     plan = make_plan(tmp_dir)
@@ -517,6 +573,7 @@ def test_noop_when_plan_missing(tmp_dir: Any) -> None:
 # ===========================================================================
 # append_activity
 # ===========================================================================
+
 
 def test_appends_entry_after_header(tmp_dir: Any) -> None:
     plan = make_plan(tmp_dir)
@@ -553,6 +610,7 @@ def test_append_activity_noop_when_no_activity_log_section(tmp_dir: Any) -> None
 # restore_plan_from_snapshot
 # ===========================================================================
 
+
 def _make_runs_dir(rel_noext: str, mock_project_roots: Any) -> Path:  # type: ignore[no-untyped-def]
     runs = mock_project_roots / ".opencode/data/qa/runs" / rel_noext
     runs.mkdir(parents=True, exist_ok=True)
@@ -568,10 +626,16 @@ def test_restores_most_recent_run(mock_project_roots: Any) -> None:
     run2.mkdir()
 
     snap1 = run1 / "plan-snapshot-planned.md"
-    snap1.write_text(VALID_PLAN_CONTENT.replace("planner", "run1").replace("Foo", "Foo"), encoding="utf-8")
+    snap1.write_text(
+        VALID_PLAN_CONTENT.replace("planner", "run1").replace("Foo", "Foo"),
+        encoding="utf-8",
+    )
 
     snap2 = run2 / "plan-snapshot-planned.md"
-    snap2.write_text(VALID_PLAN_CONTENT.replace("planner", "run2").replace("Foo", "Foo"), encoding="utf-8")
+    snap2.write_text(
+        VALID_PLAN_CONTENT.replace("planner", "run2").replace("Foo", "Foo"),
+        encoding="utf-8",
+    )
 
     # Ensure snapshots are valid for the class being tested
     plan = mock_project_roots / "Foo.testing-plan.md"
@@ -589,7 +653,9 @@ def test_prefers_later_label_within_same_run(mock_project_roots: Any) -> None:
     run1.mkdir()
 
     # planned is what restore_plan_from_snapshot currently looks for
-    content_planned = VALID_PLAN_CONTENT.replace("Foo", "Bar").replace("planner", "planned-label")
+    content_planned = VALID_PLAN_CONTENT.replace("Foo", "Bar").replace(
+        "planner", "planned-label"
+    )
 
     (run1 / "plan-snapshot-planned.md").write_text(content_planned, encoding="utf-8")
 
@@ -616,13 +682,16 @@ def test_skips_invalid_snapshots(mock_project_roots: Any) -> None:
 
 def test_returns_false_when_no_runs_dir(mock_project_roots: Any) -> None:
     plan = mock_project_roots / "out.md"
-    result = qaplan.restore_plan_from_snapshot(plan, "web/modules/custom/nonexistent/src/X")
+    result = qaplan.restore_plan_from_snapshot(
+        plan, "web/modules/custom/nonexistent/src/X"
+    )
     assert result is False
 
 
 # ===========================================================================
 # enforce_tests_only_diff  (runner mocked)
 # ===========================================================================
+
 
 @pytest.fixture
 def diff_test_setup(mock_project_roots: Any, fake_runner: FakeRunner) -> Any:
@@ -632,7 +701,7 @@ def diff_test_setup(mock_project_roots: Any, fake_runner: FakeRunner) -> Any:
     plan.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
     fake_runner.project_root = mock_project_roots
 
-    ctx = p_models.PipelineContext(
+    return p_models.PipelineContext(
         runner=fake_runner,
         php_file=mock_project_roots / _rel(),
         rel_path=_rel(),
@@ -646,9 +715,10 @@ def diff_test_setup(mock_project_roots: Any, fake_runner: FakeRunner) -> Any:
         start_at=None,
         force=False,
         data_root=mock_project_roots / ".opencode/data/qa",
-        ignored_paths=[".opencode/pipelines/qa/data/"] # Adjusted to match the test data path
+        ignored_paths=[
+            ".opencode/pipelines/qa/data/"
+        ],  # Adjusted to match the test data path
     )
-    return ctx
 
 
 def _rel() -> str:
@@ -664,44 +734,64 @@ def test_skips_check_outside_git(mock_in_git: Any, diff_test_setup: Any) -> None
 
 @patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
 @patch("opencode_pipelines.core.utils.git._git_changed_files", return_value=[])
-def test_passes_when_no_changes(mock_changes: Any, mock_in_git: Any, diff_test_setup: Any) -> None:
+def test_passes_when_no_changes(
+    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
+) -> None:
     ctx = diff_test_setup
     result = p_utils.enforce_tests_only_diff(ctx)
     assert result is True
 
 
 @patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.utils.git._git_changed_files",
-        return_value=["web/modules/custom/my_module/tests/src/Unit/FooTest.php"])
-def test_passes_for_test_file_changes(mock_changes: Any, mock_in_git: Any, diff_test_setup: Any) -> None:
+@patch(
+    "opencode_pipelines.core.utils.git._git_changed_files",
+    return_value=["web/modules/custom/my_module/tests/src/Unit/FooTest.php"],
+)
+def test_passes_for_test_file_changes(
+    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
+) -> None:
     ctx = diff_test_setup
     result = p_utils.enforce_tests_only_diff(ctx)
     assert result is True
 
 
 @patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.utils.git._git_changed_files",
-        return_value=["web/modules/custom/my_module/src/Foo.php"])
-def test_fails_for_non_test_source_changes(mock_changes: Any, mock_in_git: Any, diff_test_setup: Any) -> None:
+@patch(
+    "opencode_pipelines.core.utils.git._git_changed_files",
+    return_value=["web/modules/custom/my_module/src/Foo.php"],
+)
+def test_fails_for_non_test_source_changes(
+    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
+) -> None:
     ctx = diff_test_setup
     result = p_utils.enforce_tests_only_diff(ctx)
     assert result is False
 
 
 @patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.utils.git._git_changed_files",
-        return_value=[".opencode/pipelines/qa/data/test-plans/Foo.testing-plan.md"])
-def test_ignores_opencode_data_files(mock_changes: Any, mock_in_git: Any, diff_test_setup: Any) -> None:
+@patch(
+    "opencode_pipelines.core.utils.git._git_changed_files",
+    return_value=[".opencode/pipelines/qa/data/test-plans/Foo.testing-plan.md"],
+)
+def test_ignores_opencode_data_files(
+    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
+) -> None:
     ctx = diff_test_setup
     result = p_utils.enforce_tests_only_diff(ctx)
     assert result is True
 
 
 @patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.utils.git._git_changed_files",
-        return_value=["web/modules/custom/my_module/src/Foo.php",
-                      "web/modules/custom/my_module/tests/src/Unit/FooTest.php"])
-def test_fails_when_mix_of_test_and_non_test(mock_changes: Any, mock_in_git: Any, diff_test_setup: Any) -> None:
+@patch(
+    "opencode_pipelines.core.utils.git._git_changed_files",
+    return_value=[
+        "web/modules/custom/my_module/src/Foo.php",
+        "web/modules/custom/my_module/tests/src/Unit/FooTest.php",
+    ],
+)
+def test_fails_when_mix_of_test_and_non_test(
+    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
+) -> None:
     ctx = diff_test_setup
     result = p_utils.enforce_tests_only_diff(ctx)
     assert result is False
@@ -709,11 +799,15 @@ def test_fails_when_mix_of_test_and_non_test(mock_changes: Any, mock_in_git: Any
 
 @patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
 @patch("opencode_pipelines.core.utils.git._git_changed_files", return_value=[])
-def test_diff_gate_failure_appends_activity_log(mock_changes: Any, mock_in_git: Any, diff_test_setup: Any) -> None:
+def test_diff_gate_failure_appends_activity_log(
+    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
+) -> None:
     ctx = diff_test_setup
     # Trigger failure by patching changed files after the clean check
-    with patch("opencode_pipelines.core.utils.git._git_changed_files",
-               return_value=["web/modules/custom/my_module/src/Bad.php"]):
+    with patch(
+        "opencode_pipelines.core.utils.git._git_changed_files",
+        return_value=["web/modules/custom/my_module/src/Bad.php"],
+    ):
         p_utils.enforce_tests_only_diff(ctx)
     text = ctx.plan.read_text()
     assert "Diff Gate failed" in text
@@ -722,6 +816,7 @@ def test_diff_gate_failure_appends_activity_log(mock_changes: Any, mock_in_git: 
 # ===========================================================================
 # _module_root_from_rel
 # ===========================================================================
+
 
 def test_extracts_module_root() -> None:
     result = p_utils._module_root_from_rel("web/modules/custom/my_module/src/Foo.php")
@@ -735,13 +830,15 @@ def test_falls_back_to_dirname() -> None:
 
 def test_nested_path_still_extracts_module() -> None:
     result = p_utils._module_root_from_rel(
-        "web/modules/custom/my_module/src/Service/Deep/Foo.php")
+        "web/modules/custom/my_module/src/Service/Deep/Foo.php"
+    )
     assert result == "web/modules/custom/my_module"
 
 
 # ===========================================================================
 # in_git_repo (runner mocked)
 # ===========================================================================
+
 
 @patch("opencode_pipelines.core.utils.git.shutil.which", return_value=None)
 def test_returns_false_when_git_missing(mock_which: Any) -> None:
@@ -761,5 +858,3 @@ def test_returns_false_when_outside_repo(mock_which: Any) -> None:
     runner = MagicMock(spec=CommandRunner)
     runner.run.return_value = 128
     assert p_utils.in_git_repo(runner) is False
-
-

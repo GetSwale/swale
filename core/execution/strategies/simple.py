@@ -2,23 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from typing import TYPE_CHECKING, Generic, TypeVar
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.executor import PipelineExecutor
+    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.steps.base import BaseStep
 
-from opencode_pipelines.core.steps.simple import SimpleStep
-from opencode_pipelines.core.steps.base import BaseStep
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.execution.base import ExecutionStrategy
 from opencode_pipelines.core.exceptions import (
-    PipelineStop,
-    MaxLoopsExceeded,
     HumanReviewRequired,
+    MaxLoopsExceeded,
     NonTestEditsDetected,
+    PipelineStop,
 )
+from opencode_pipelines.core.execution.base import ExecutionStrategy
+from opencode_pipelines.core.steps.simple import SimpleStep
 
 T = TypeVar("T")
 
@@ -39,7 +37,7 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         step: BaseStep[T],
         context: PipelineContext[T],
-        executor: "PipelineExecutor[T]"
+        executor: PipelineExecutor[T],
     ) -> PipelineContext[T]:
         """Execute a simple step and return updated context.
 
@@ -57,23 +55,30 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 Control-flow exceptions that propagate without wrapping
         """
         if not isinstance(step, SimpleStep):
-            raise TypeError(f"SimpleExecutionStrategy requires SimpleStep, got {type(step)}")
+            raise TypeError(
+                f"SimpleExecutionStrategy requires SimpleStep, got {type(step)}"
+            )
 
         simple_step: SimpleStep[T] = step
-        
+
         executor._record_run(simple_step.slug)
-        
+
         try:
             if hasattr(simple_step, "_execute"):
                 result = simple_step._execute(context)
             else:
-                raise AttributeError(f"Step '{simple_step.slug}' has no _execute method")
+                raise AttributeError(
+                    f"Step '{simple_step.slug}' has no _execute method"
+                )
 
-            new_ctx = result
+            return result
 
-            return new_ctx
-
-        except (PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected):
+        except (
+            PipelineStop,
+            MaxLoopsExceeded,
+            HumanReviewRequired,
+            NonTestEditsDetected,
+        ):
             raise
         except Exception as e:
             raise RuntimeError(f"Step '{simple_step.slug}' failed: {e}") from e

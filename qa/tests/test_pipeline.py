@@ -1,16 +1,7 @@
 # Test for QA Pipeline functionality using LoopSequence abstraction
-import pytest
-from unittest.mock import Mock, patch, MagicMock
-from dataclasses import replace
-from pathlib import Path
-from opencode_pipelines.qa.pipeline import QAPipeline
-from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
-from opencode_pipelines.core.models import PipelineContext, ReviewStatus, PipelineState
-from opencode_pipelines.qa.models import QAStatus
-from opencode_pipelines.core.plan import PlanFile, plan_is_complete
-from opencode_pipelines.core.steps import StepSequence, LoopSequence
-from opencode_pipelines.core.tests.conftest import FakeRunner
+from opencode_pipelines.core.pipeline_registry import PipelineRegistry
+from opencode_pipelines.qa.pipeline import QAPipeline
 
 
 def test_qa_pipeline_creation() -> None:
@@ -46,10 +37,10 @@ def test_qa_pipeline_nested_loop_methods_exist() -> None:
     pipeline = QAPipeline()
 
     # Test that all required methods exist
-    assert hasattr(pipeline, '_tactical_sequence')
-    assert hasattr(pipeline, '_strategic_sequence')
-    assert hasattr(pipeline, '_build_pipeline_blueprint')
-    assert hasattr(pipeline, 'run_pipeline')
+    assert hasattr(pipeline, "_tactical_sequence")
+    assert hasattr(pipeline, "_strategic_sequence")
+    assert hasattr(pipeline, "_build_pipeline_blueprint")
+    assert hasattr(pipeline, "run_pipeline")
 
 
 def test_qa_pipeline_loop_structure_methods() -> None:
@@ -60,6 +51,3 @@ def test_qa_pipeline_loop_structure_methods() -> None:
     assert callable(pipeline._tactical_sequence)
     assert callable(pipeline._strategic_sequence)
     assert callable(pipeline._build_pipeline_blueprint)
-
-
-

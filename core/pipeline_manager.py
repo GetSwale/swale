@@ -1,34 +1,40 @@
 # Pipeline Manager for Dynamic Pipeline Registration
 
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING
+
 from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.plan import BasePipeline
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.plan import BasePipeline
 
 
 class PipelineManager:
     """Manages multiple pipeline types and their configurations."""
-    
+
     def __init__(self) -> None:
-        self.pipelines: Dict[str, type] = {}
-        self.configurations: Dict[str, PipelineConfiguration] = {}
-    
+        self.pipelines: dict[str, type] = {}
+        self.configurations: dict[str, PipelineConfiguration] = {}
+
     def register_pipeline(
-        self, name: str, pipeline_class: type, config: Optional[PipelineConfiguration] = None
+        self,
+        name: str,
+        pipeline_class: type,
+        config: PipelineConfiguration | None = None,
     ) -> None:
         """Register a new pipeline type."""
         self.pipelines[name] = pipeline_class
         if config:
             self.configurations[name] = config
-    
-    def get_pipeline(self, name: str) -> Optional[type]:
+
+    def get_pipeline(self, name: str) -> type | None:
         """Get a registered pipeline class."""
         return self.pipelines.get(name)
-    
-    def get_configuration(self, name: str) -> Optional[PipelineConfiguration]:
+
+    def get_configuration(self, name: str) -> PipelineConfiguration | None:
         """Get configuration for a pipeline."""
         return self.configurations.get(name)
-    
+
     def create_pipeline(
         self, name: str, **kwargs: object
     ) -> "BasePipeline[PipelineContext[object]]":
@@ -42,9 +48,9 @@ class PipelineManager:
         if config:
             kwargs["config"] = config
 
-        result: "BasePipeline[PipelineContext[object]]" = pipeline_class(**kwargs)
+        result: BasePipeline[PipelineContext[object]] = pipeline_class(**kwargs)
         return result
-    
+
     def list_pipelines(self) -> list[str]:
         """List all registered pipeline names."""
         return list(self.pipelines.keys())

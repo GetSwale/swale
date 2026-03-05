@@ -5,12 +5,16 @@
 from __future__ import annotations
 
 from abc import abstractmethod
-from dataclasses import dataclass, field
-from typing import Any, Callable, Optional, Union, Generic, TypeVar
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
-from opencode_pipelines.core.models import PipelineContext
-from .simple import SimpleStep
-from .base import BaseStep
+from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.core.steps.simple import SimpleStep
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from opencode_pipelines.core.models import PipelineContext
 
 T = TypeVar("T")
 
@@ -35,7 +39,7 @@ class LoopIterationContext:
     is_retry: bool = False
     max_retries: int = 0
 
-    def increment(self) -> 'LoopIterationContext':
+    def increment(self) -> LoopIterationContext:
         """Return a new context with incremented iteration count.
 
         Returns:
@@ -44,7 +48,7 @@ class LoopIterationContext:
         return LoopIterationContext(
             iteration_count=self.iteration_count + 1,
             is_retry=self.iteration_count >= 1,
-            max_retries=self.max_retries
+            max_retries=self.max_retries,
         )
 
 
@@ -117,12 +121,12 @@ class LoopSequence(CompositeStep[T], Generic[T]):
     slug: str
     max_loops: int = 1
     condition: Callable[[PipelineContext[T]], bool] | None = None
-    description: Optional[str] = None
+    description: str | None = None
 
     def __post_init__(self) -> None:
         """Ensure max_loops has minimum value of 1."""
         if self.max_loops is None or self.max_loops < 1:
-            object.__setattr__(self, 'max_loops', 1)
+            object.__setattr__(self, "max_loops", 1)
 
     def __init__(
         self,
@@ -130,12 +134,12 @@ class LoopSequence(CompositeStep[T], Generic[T]):
         slug: str | None = None,
         max_loops: int | None = None,
         condition: Callable[[PipelineContext[T]], bool] | None = None,
-        steps: Optional[Union['StepSequence[T]', list[BaseStep[T]]]] = None,
-        description: Optional[str] = None,
+        steps: StepSequence[T] | list[BaseStep[T]] | None = None,
+        description: str | None = None,
         # Backward compatibility aliases
         check_condition: Callable[[PipelineContext[T]], bool] | None = None,
-        sequence: Optional[Union['StepSequence[T]', list[BaseStep[T]]]] = None,
-        max_iterations: int | None = None
+        sequence: StepSequence[T] | list[BaseStep[T]] | None = None,
+        max_iterations: int | None = None,
     ) -> None:
         # Use dataclass defaults if not provided
         actual_name = name if name is not None else ""
@@ -143,12 +147,16 @@ class LoopSequence(CompositeStep[T], Generic[T]):
 
         super().__init__(name=actual_name, slug=actual_slug)
 
-        object.__setattr__(self, 'name', actual_name)
-        object.__setattr__(self, 'slug', actual_slug)
+        object.__setattr__(self, "name", actual_name)
+        object.__setattr__(self, "slug", actual_slug)
 
         # Support both new and old parameter names
         # Default to 1 if none provided
-        self.max_loops = max_iterations if max_iterations is not None else (max_loops if max_loops is not None else 1)
+        self.max_loops = (
+            max_iterations
+            if max_iterations is not None
+            else (max_loops if max_loops is not None else 1)
+        )
         self.condition = check_condition if check_condition is not None else condition
         self.description = description
         self.steps: list[BaseStep[T]] = []
@@ -174,13 +182,13 @@ class LoopSequence(CompositeStep[T], Generic[T]):
         Returns:
             True if the loop should continue iterating, False otherwise
         """
-        safe_slug = self.slug.replace('-', '_')
+        safe_slug = self.slug.replace("-", "_")
         iteration_attr = f"{safe_slug}_iteration"
         max_attr = f"max_{safe_slug}_loops"
 
         # Support both dynamic_fields and direct attributes
         current_iteration = 0
-        if hasattr(ctx, 'dynamic_fields') and iteration_attr in ctx.dynamic_fields:
+        if hasattr(ctx, "dynamic_fields") and iteration_attr in ctx.dynamic_fields:
             current_iteration = ctx.dynamic_fields[iteration_attr]
         else:
             current_iteration = getattr(ctx, iteration_attr, 0)
@@ -216,7 +224,7 @@ class LoopSequence(CompositeStep[T], Generic[T]):
             return True
         # Then recursively check inner sequence and all its children
         for step in self.steps:
-            if hasattr(step, 'contains_slug'):
+            if hasattr(step, "contains_slug"):
                 try:
                     if step.contains_slug(slug):
                         return True
@@ -261,7 +269,7 @@ class StepSequence(CompositeStep[T], Generic[T]):
         steps: List of BaseStep instances in execution order
     """
 
-    def __init__(self, start_at: Optional[Union[str, int]] = None) -> None:
+    def __init__(self, start_at: str | int | None = None) -> None:
         super().__init__(name="StepSequence", slug="sequence")
         self.start_at = start_at
         self.steps: list[BaseStep[T]] = []
@@ -271,8 +279,10 @@ class StepSequence(CompositeStep[T], Generic[T]):
         self,
         name: str,
         slug: str,
-        fn: Callable[..., Any],  # Flexible type to support QACtx alias and lambda functions
-        child_slugs: Optional[list[str]] = None
+        fn: Callable[
+            ..., Any
+        ],  # Flexible type to support QACtx alias and lambda functions
+        child_slugs: list[str] | None = None,
     ) -> StepSequence[T]:
         """Add a SimpleStep to the sequence.
 
@@ -304,10 +314,12 @@ class StepSequence(CompositeStep[T], Generic[T]):
     # Backward compatibility: old add() signature for existing code
     def add(
         self,
-        slug_or_step: Union[str, BaseStep[T]],
-        name: Optional[str] = None,
-        fn: Optional[Union[Callable[[PipelineContext[T]], PipelineContext[T]], StepSequence[T]]] = None,
-        child_slugs: Optional[list[str]] = None
+        slug_or_step: str | BaseStep[T],
+        name: str | None = None,
+        fn: Callable[[PipelineContext[T]], PipelineContext[T]]
+        | StepSequence[T]
+        | None = None,
+        child_slugs: list[str] | None = None,
     ) -> StepSequence[T]:
         """Add a step to the sequence (supports both new and old API).
 
@@ -328,7 +340,9 @@ class StepSequence(CompositeStep[T], Generic[T]):
         # Old API: add(slug, name, fn, child_slugs=None)
         slug = slug_or_step
         if fn is None:
-             raise ValueError("fn must be provided when using the legacy add(slug, name, fn) API")
+            raise ValueError(
+                "fn must be provided when using the legacy add(slug, name, fn) API"
+            )
 
         if isinstance(fn, StepSequence):
             # For backward compatibility, we can wrap it if needed,
@@ -340,13 +354,20 @@ class StepSequence(CompositeStep[T], Generic[T]):
             if child_slugs:
                 # We need a way to support child_slugs for StepSequence
                 # For now, let's just use a SimpleStep wrapper if child_slugs provided
-                step = SimpleStep(name=name or fn.name, slug=slug or fn.slug, fn=lambda c: fn._execute(c), child_slugs=child_slugs)
+                step = SimpleStep(
+                    name=name or fn.name,
+                    slug=slug or fn.slug,
+                    fn=lambda c: fn._execute(c),
+                    child_slugs=child_slugs,
+                )
                 self.steps.append(step)
             else:
                 self.steps.append(fn)
         else:
             # Assume it's a callable
-            step = SimpleStep(name=name or slug, slug=slug, fn=fn, child_slugs=child_slugs or [])
+            step = SimpleStep(
+                name=name or slug, slug=slug, fn=fn, child_slugs=child_slugs or []
+            )
             self.steps.append(step)
 
         return self
@@ -377,4 +398,3 @@ class StepSequence(CompositeStep[T], Generic[T]):
             True if the slug is found in this sequence or any child step
         """
         return any(step.contains_slug(slug) for step in self.steps)
-

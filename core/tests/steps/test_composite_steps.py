@@ -2,22 +2,23 @@
 
 """Unit tests for CompositeStep, LoopSequence, and StepSequence classes."""
 
-import pytest
-from pathlib import Path
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable
+from typing import Any, TypeVar
 
-from opencode_pipelines.core.steps.simple import SimpleStep
+from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps.composite import (
     CompositeStep,
-    StepSequence,
     LoopSequence,
+    StepSequence,
+)
+from opencode_pipelines.core.steps.simple import SimpleStep
+from opencode_pipelines.core.tests.conftest import (
+    MetadataFixture as TestMetadata,
 )
 from opencode_pipelines.core.tests.conftest import (
-    MockPipelineContext,
-    MetadataFixture as TestMetadata,
     MockCommandRunner,
+    MockPipelineContext,
 )
-from opencode_pipelines.core.models import PipelineContext
 
 T = TypeVar("T")
 
@@ -30,7 +31,9 @@ class TestBaseStepInheritance:
         step: SimpleStep[TestMetadata] = SimpleStep(
             name="Test", slug="test", fn=lambda c: c
         )
-        assert isinstance(step, CompositeStep), "SimpleStep should inherit from CompositeStep"
+        assert isinstance(step, CompositeStep), (
+            "SimpleStep should inherit from CompositeStep"
+        )
 
     def test_compositestep_is_base_step(self) -> None:
         """Verify CompositeStep inherits from BaseStep."""
@@ -92,7 +95,9 @@ class TestStepSequence:
         """Test adding SimpleStep to sequence."""
         seq: StepSequence[TestMetadata] = StepSequence()
 
-        def step_fn(ctx: PipelineContext[TestMetadata]) -> PipelineContext[TestMetadata]:
+        def step_fn(
+            ctx: PipelineContext[TestMetadata],
+        ) -> PipelineContext[TestMetadata]:
             return ctx
 
         result: StepSequence[TestMetadata] = seq.add_step("Name", "slug", step_fn)
@@ -101,7 +106,9 @@ class TestStepSequence:
         assert isinstance(seq.steps[0], SimpleStep), "Added step should be SimpleStep"
         assert result is seq, "add_step should return self for chaining"
 
-    def test_stepsequence_add_nested_sequence(self, fake_runner: MockCommandRunner) -> None:
+    def test_stepsequence_add_nested_sequence(
+        self, fake_runner: MockCommandRunner
+    ) -> None:
         """Test adding nested sequence to sequence."""
         inner: StepSequence[TestMetadata] = StepSequence()
         inner.add_step("inner", "inner-slug", lambda c: c)
@@ -113,7 +120,9 @@ class TestStepSequence:
         assert isinstance(outer.steps[0], StepSequence), "Added should be StepSequence"
         assert result is outer, "add_sequence should return self for chaining"
 
-    def test_stepsequence_contains_slug_from_children(self, fake_runner: MockCommandRunner) -> None:
+    def test_stepsequence_contains_slug_from_children(
+        self, fake_runner: MockCommandRunner
+    ) -> None:
         """Test that StepSequence contains slugs from child steps."""
         seq: StepSequence[TestMetadata] = StepSequence()
         seq.add_step("step1", "slug-1", lambda c: c)
@@ -131,10 +140,15 @@ class TestStepSequenceExecution:
         """Test basic sequential step execution."""
         executed: list[str] = []
 
-        def make_step(name: str) -> Callable[[PipelineContext[TestMetadata]], PipelineContext[TestMetadata]]:
-            def step_fn(ctx: PipelineContext[TestMetadata]) -> PipelineContext[TestMetadata]:
+        def make_step(
+            name: str,
+        ) -> Callable[[PipelineContext[TestMetadata]], PipelineContext[TestMetadata]]:
+            def step_fn(
+                ctx: PipelineContext[TestMetadata],
+            ) -> PipelineContext[TestMetadata]:
                 executed.append(name)
                 return ctx
+
             return step_fn
 
         seq: StepSequence[TestMetadata] = StepSequence()
@@ -144,18 +158,27 @@ class TestStepSequenceExecution:
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
             runner=fake_runner, metadata=TestMetadata()
         )
-        result: PipelineContext[TestMetadata] = seq._execute(ctx)
+        seq._execute(ctx)
 
-        assert executed == ["step1", "step2"], f"Steps should execute in order: {executed}"
+        assert executed == ["step1", "step2"], (
+            f"Steps should execute in order: {executed}"
+        )
 
-    def test_stepsequence_sequential_gating(self, fake_runner: MockCommandRunner) -> None:
+    def test_stepsequence_sequential_gating(
+        self, fake_runner: MockCommandRunner
+    ) -> None:
         """Test sequential gating with start_at parameter."""
         executed: list[str] = []
 
-        def make_step(name: str) -> Callable[[PipelineContext[TestMetadata]], PipelineContext[TestMetadata]]:
-            def step_fn(ctx: PipelineContext[TestMetadata]) -> PipelineContext[TestMetadata]:
+        def make_step(
+            name: str,
+        ) -> Callable[[PipelineContext[TestMetadata]], PipelineContext[TestMetadata]]:
+            def step_fn(
+                ctx: PipelineContext[TestMetadata],
+            ) -> PipelineContext[TestMetadata]:
                 executed.append(name)
                 return ctx
+
             return step_fn
 
         seq: StepSequence[TestMetadata] = StepSequence()
@@ -165,7 +188,7 @@ class TestStepSequenceExecution:
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
             start_at="s2", runner=fake_runner, metadata=TestMetadata()
         )
-        result: PipelineContext[TestMetadata] = seq._execute(ctx)
+        seq._execute(ctx)
 
         assert executed == ["step2"], f"Should skip to s2: {executed}"
 
@@ -173,24 +196,30 @@ class TestStepSequenceExecution:
 class TestLoopSequenceBasic:
     """Tests for basic LoopSequence functionality."""
 
-    def test_loop_sequence_repeats_until_condition(self, fake_runner: MockCommandRunner) -> None:
+    def test_loop_sequence_repeats_until_condition(
+        self, fake_runner: MockCommandRunner
+    ) -> None:
         """Test that LoopSequence repeats until condition is met."""
         from opencode_pipelines.core.executor import PipelineExecutor
-        
+
         def check_condition(ctx: PipelineContext[TestMetadata]) -> bool:
             return ctx.total_loops < 3
 
-        def increment_loop(ctx: PipelineContext[TestMetadata]) -> PipelineContext[TestMetadata]:
+        def increment_loop(
+            ctx: PipelineContext[TestMetadata],
+        ) -> PipelineContext[TestMetadata]:
             return ctx
 
-        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step("increment", "inc", increment_loop)
+        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
+            "increment", "inc", increment_loop
+        )
 
         seq: LoopSequence[TestMetadata] = LoopSequence(
             name="Test Loop",
             slug="test-loop",
             steps=inner_seq,
             condition=check_condition,
-            max_loops=10
+            max_loops=10,
         )
 
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
@@ -204,21 +233,25 @@ class TestLoopSequenceBasic:
     def test_loop_sequence_max_iterations(self, fake_runner: MockCommandRunner) -> None:
         """Test that LoopSequence respects max_loops limit."""
         from opencode_pipelines.core.executor import PipelineExecutor
-        
+
         def always_true(ctx: PipelineContext[TestMetadata]) -> bool:
             return True
 
-        def increment_loop(ctx: PipelineContext[TestMetadata]) -> PipelineContext[TestMetadata]:
+        def increment_loop(
+            ctx: PipelineContext[TestMetadata],
+        ) -> PipelineContext[TestMetadata]:
             return ctx
 
-        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step("increment", "inc", increment_loop)
+        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
+            "increment", "inc", increment_loop
+        )
 
         seq: LoopSequence[TestMetadata] = LoopSequence(
             name="Test Loop",
             slug="test-loop",
             steps=inner_seq,
             condition=always_true,
-            max_loops=5
+            max_loops=5,
         )
 
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
@@ -229,65 +262,77 @@ class TestLoopSequenceBasic:
 
         assert result.total_loops == 5
 
-    def test_loop_sequence_with_nested_steps(self, fake_runner: MockCommandRunner) -> None:
+    def test_loop_sequence_with_nested_steps(
+        self, fake_runner: MockCommandRunner
+    ) -> None:
         """Test LoopSequence with nested StepSequence."""
         from opencode_pipelines.core.executor import PipelineExecutor
-        
+
         executed: list[str] = []
 
         def check_condition(ctx: PipelineContext[TestMetadata]) -> bool:
             return ctx.total_loops < 2
 
-        def run_inner(ctx: PipelineContext[TestMetadata]) -> PipelineContext[TestMetadata]:
+        def run_inner(
+            ctx: PipelineContext[TestMetadata],
+        ) -> PipelineContext[TestMetadata]:
             executed.append("inner")
             return ctx
 
-        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step("inner", "i", run_inner)
+        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
+            "inner", "i", run_inner
+        )
 
         seq: LoopSequence[TestMetadata] = LoopSequence(
             name="Test Loop",
             slug="test-loop",
             steps=inner_seq,
             condition=check_condition,
-            max_loops=5
+            max_loops=5,
         )
 
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
             total_loops=0, runner=fake_runner, metadata=TestMetadata()
         )
         executor: PipelineExecutor[Any] = PipelineExecutor(trace_enabled=False)
-        result: PipelineContext[TestMetadata] = executor.execute(seq, ctx)
+        executor.execute(seq, ctx)
 
         assert executed == ["inner", "inner"], f"Should execute twice: {executed}"
 
-    def test_loop_sequence_initial_execution(self, fake_runner: MockCommandRunner) -> None:
+    def test_loop_sequence_initial_execution(
+        self, fake_runner: MockCommandRunner
+    ) -> None:
         """Test that LoopSequence executes at least once."""
         from opencode_pipelines.core.executor import PipelineExecutor
-        
+
         executed: list[str] = []
 
         def check_condition(ctx: PipelineContext[TestMetadata]) -> bool:
             return True
 
-        def run_once(ctx: PipelineContext[TestMetadata]) -> PipelineContext[TestMetadata]:
+        def run_once(
+            ctx: PipelineContext[TestMetadata],
+        ) -> PipelineContext[TestMetadata]:
             executed.append("run")
             return ctx
 
-        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step("once", "o", run_once)
+        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
+            "once", "o", run_once
+        )
 
         seq: LoopSequence[TestMetadata] = LoopSequence(
             name="Test Loop",
             slug="test-loop",
             steps=inner_seq,
             condition=check_condition,
-            max_loops=1
+            max_loops=1,
         )
 
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
             runner=fake_runner, metadata=TestMetadata()
         )
         executor: PipelineExecutor[Any] = PipelineExecutor(trace_enabled=False)
-        result: PipelineContext[TestMetadata] = executor.execute(seq, ctx)
+        executor.execute(seq, ctx)
 
         assert executed == ["run"], f"Should execute at least once: {executed}"
 

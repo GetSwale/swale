@@ -1,12 +1,13 @@
 """Tests for GatingManager functionality."""
 
-import pytest
 from pathlib import Path
 from unittest.mock import Mock
 
 from opencode_pipelines.core.gating import (
-    GatingManager, GatingState, StepExecutionToken,
-    create_gating_manager_from_context, generate_step_token
+    GatingManager,
+    GatingState,
+    create_gating_manager_from_context,
+    generate_step_token,
 )
 
 
@@ -32,7 +33,7 @@ class TestGatingManagerBasic:
         manager = GatingManager(target="step1")  # type: GatingManager
 
         # Manually unlock for testing
-        object.__setattr__(manager, 'state', GatingState.UNLOCKED)
+        object.__setattr__(manager, "state", GatingState.UNLOCKED)
 
         assert manager.should_skip_step("step1") is False
         assert manager.should_skip_step("step2") is False
@@ -72,7 +73,6 @@ class TestGatingManagerWithTokens:
         assert manager.unlock_if_match("tactical", token1) is True
 
         # Second match with different context but same slug
-        token2 = "strategic-2.tactical"
         # Without token tracking, this would unlock again
         # With tokens, we can prevent re-matching if desired
         assert manager.is_unlocked is True  # Already unlocked
@@ -105,7 +105,7 @@ class TestGatingManagerIntegration:
             run_dir=tmp_path / "run",
             start_at="implement",
             force=False,
-            data_root=tmp_path
+            data_root=tmp_path,
         )
 
         assert ctx.gating is not None
@@ -114,8 +114,8 @@ class TestGatingManagerIntegration:
 
     def test_gating_persists_across_context_replacement(self, tmp_path: Path) -> None:
         """Verify gating state persists when context is replaced."""
+
         from opencode_pipelines.core.models import PipelineContext
-        from dataclasses import replace
 
         runner = Mock()  # type: Mock
 
@@ -128,7 +128,7 @@ class TestGatingManagerIntegration:
             run_dir=tmp_path / "run",
             start_at="implement",
             force=False,
-            data_root=tmp_path
+            data_root=tmp_path,
         )
 
         # Unlock gating

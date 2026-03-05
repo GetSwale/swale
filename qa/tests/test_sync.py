@@ -1,13 +1,16 @@
-import pytest
 from pathlib import Path
 from unittest.mock import MagicMock
-from opencode_pipelines.qa.pipeline import QAPipeline
-from opencode_pipelines.qa.models import QAMetadata
+
 from opencode_pipelines.core.models import (
-    PipelineContext, PlanStatus, ImplementationStatus, ValidationStatus
+    ImplementationStatus,
+    PipelineContext,
+    PlanStatus,
 )
 from opencode_pipelines.core.plan import PlanFile
+from opencode_pipelines.qa.models import QAMetadata
+from opencode_pipelines.qa.pipeline import QAPipeline
 from opencode_pipelines.qa.plan_validator import QASchema
+
 
 def test_metadata_sync_from_plan_file(tmp_path: Path) -> None:
     """Test that QAPipeline correctly synchronizes metadata from the plan file."""
@@ -31,10 +34,7 @@ Total gaps identified: 1
     pipeline = QAPipeline()
     metadata = QAMetadata()
     ctx: PipelineContext[QAMetadata] = PipelineContext(
-        runner=MagicMock(),
-        plan=plan_path,
-        run_dir=tmp_path / "run",
-        metadata=metadata
+        runner=MagicMock(), plan=plan_path, run_dir=tmp_path / "run", metadata=metadata
     )
 
     # Verify initial state in context
@@ -45,10 +45,11 @@ Total gaps identified: 1
     pf = PlanFile(plan_path, schema=QASchema())
     state = pf.read_state()
     from dataclasses import replace
+
     new_state = replace(
         state,
         plan_status=PlanStatus.REVIEW_COMPLETE,
-        implementation_status=ImplementationStatus.COMPLETE
+        implementation_status=ImplementationStatus.COMPLETE,
     )
     pf.write_state(new_state)
 
@@ -58,6 +59,7 @@ Total gaps identified: 1
     # 5. Verify metadata in context is updated
     assert new_ctx.metadata.plan_status == PlanStatus.REVIEW_COMPLETE
     assert new_ctx.metadata.implementation_status == ImplementationStatus.COMPLETE
+
 
 def test_sync_called_in_tactical_state_update(tmp_path: Path) -> None:
     """Test that _update_tactical_state calls synchronization."""
@@ -79,16 +81,14 @@ Total gaps identified: 1
     pipeline = QAPipeline()
     metadata = QAMetadata(tactical_iteration=1, tactical_max_loops=3)
     ctx: PipelineContext[QAMetadata] = PipelineContext(
-        runner=MagicMock(),
-        plan=plan_path,
-        run_dir=tmp_path / "run",
-        metadata=metadata
+        runner=MagicMock(), plan=plan_path, run_dir=tmp_path / "run", metadata=metadata
     )
 
     # Modify plan file
     pf = PlanFile(plan_path, schema=QASchema())
     state = pf.read_state()
     from dataclasses import replace
+
     pf.write_state(replace(state, implementation_status=ImplementationStatus.COMPLETE))
 
     # Call _update_tactical_state
@@ -101,6 +101,7 @@ Total gaps identified: 1
     # Verify plan file loop count was updated
     updated_state = pf.read_state()
     assert updated_state.loop_count == ctx.total_loops
+
 
 def test_sync_called_in_strategic_state_update(tmp_path: Path) -> None:
     """Test that _update_strategic_state calls synchronization."""
@@ -122,16 +123,14 @@ Total gaps identified: 1
     pipeline = QAPipeline()
     metadata = QAMetadata(strategic_iteration=1, strategic_max_loops=3)
     ctx: PipelineContext[QAMetadata] = PipelineContext(
-        runner=MagicMock(),
-        plan=plan_path,
-        run_dir=tmp_path / "run",
-        metadata=metadata
+        runner=MagicMock(), plan=plan_path, run_dir=tmp_path / "run", metadata=metadata
     )
 
     # Modify plan file
     pf = PlanFile(plan_path, schema=QASchema())
     state = pf.read_state()
     from dataclasses import replace
+
     pf.write_state(replace(state, plan_status=PlanStatus.REVIEW_COMPLETE))
 
     # Call _update_strategic_state

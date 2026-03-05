@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.executor import PipelineExecutor
+    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.steps.base import BaseStep
 
-from opencode_pipelines.core.steps.base import BaseStep
-from opencode_pipelines.core.models import PipelineContext
 
 T = TypeVar("T")
 
@@ -33,7 +33,10 @@ class ExecutionStrategy(ABC, Generic[T]):
 
     @abstractmethod
     def execute(
-        self, step: BaseStep[T], context: PipelineContext[T], executor: "PipelineExecutor[T]"
+        self,
+        step: BaseStep[T],
+        context: PipelineContext[T],
+        executor: PipelineExecutor[T],
     ) -> PipelineContext[T]:
         """Execute a step and return updated context.
 
@@ -101,7 +104,9 @@ class StrategyRegistry(Generic[T]):
         """
         strategy = self._strategies.get(step_type)
         if strategy is None:
-            raise ValueError(f"No execution strategy registered for {step_type.__name__}")
+            raise ValueError(
+                f"No execution strategy registered for {step_type.__name__}"
+            )
         return strategy
 
 
@@ -119,10 +124,14 @@ def get_strategy_registry() -> StrategyRegistry[object]:
         - StepSequence → SequenceExecutionStrategy
         - LoopSequence → LoopExecutionStrategy
     """
-    from opencode_pipelines.core.steps import SimpleStep, StepSequence, LoopSequence
-    from opencode_pipelines.core.execution.strategies.simple import SimpleExecutionStrategy
-    from opencode_pipelines.core.execution.strategies.sequence import SequenceExecutionStrategy
     from opencode_pipelines.core.execution.strategies.loop import LoopExecutionStrategy
+    from opencode_pipelines.core.execution.strategies.sequence import (
+        SequenceExecutionStrategy,
+    )
+    from opencode_pipelines.core.execution.strategies.simple import (
+        SimpleExecutionStrategy,
+    )
+    from opencode_pipelines.core.steps import LoopSequence, SimpleStep, StepSequence
 
     registry: StrategyRegistry[object] = StrategyRegistry()
     registry.register(SimpleStep, SimpleExecutionStrategy())

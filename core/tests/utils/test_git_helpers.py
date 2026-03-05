@@ -2,15 +2,15 @@
 
 """Unit tests for git utility functions: in_git_repo, enforce_tests_only_diff."""
 
-import os
-from typing import Any
 from pathlib import Path
-import tempfile
 import shutil
-from unittest.mock import MagicMock, patch, PropertyMock
+import tempfile
+from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
-from opencode_pipelines.core.runner import CommandRunner  # noqa: F401
+
+from opencode_pipelines.core.runner import CommandRunner
 
 
 @pytest.fixture
@@ -56,7 +56,6 @@ class TestEnforceTestsOnlyDiff:
 
     def test_enforce_tests_only_diff_no_git(self, tmp_dir: Any) -> None:
         """Test that enforcement passes when git is not available."""
-        from opencode_pipelines.core.utils.git import in_git_repo
 
         runner = MagicMock(spec=CommandRunner)
 
@@ -65,16 +64,19 @@ class TestEnforceTestsOnlyDiff:
         # Use metadata container for domain fields (new pattern)
         ctx.metadata = MagicMock()
         ctx.metadata.php_file = tmp_dir / "Foo.php"
-        ctx.metadata.rel_path = "web/modules/custom/foo/src/Controller/FooController.php"
+        ctx.metadata.rel_path = (
+            "web/modules/custom/foo/src/Controller/FooController.php"
+        )
         ctx.data_root = tmp_dir
 
         with patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=False):
             from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+
             result = enforce_tests_only_diff(ctx)
 
             assert result is True
 
-    def test_enforce_tests_only_diff_empty_diff (self, tmp_dir: Any) -> None:
+    def test_enforce_tests_only_diff_empty_diff(self, tmp_dir: Any) -> None:
         """Test enforcement passes when diff is empty."""
         runner = MagicMock(spec=CommandRunner)
 
@@ -83,12 +85,17 @@ class TestEnforceTestsOnlyDiff:
         # Use metadata container for domain fields (new pattern)
         ctx.metadata = MagicMock()
         ctx.metadata.php_file = tmp_dir / "Foo.php"
-        ctx.metadata.rel_path = "web/modules/custom/foo/src/Controller/FooController.php"
+        ctx.metadata.rel_path = (
+            "web/modules/custom/foo/src/Controller/FooController.php"
+        )
         ctx.data_root = tmp_dir
 
         with patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True):
-            with patch("opencode_pipelines.core.utils.git._git_changed_files", return_value=[]):
+            with patch(
+                "opencode_pipelines.core.utils.git._git_changed_files", return_value=[]
+            ):
                 from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+
                 result = enforce_tests_only_diff(ctx)
 
                 assert result is True
@@ -108,12 +115,16 @@ class TestEnforceTestsOnlyDiff:
         # Simulate test file changes only
         test_files = [
             "tests/src/Unit/FooTest.php",
-            "web/modules/custom/foo/tests/src/Kernel/FooTest.php"
+            "web/modules/custom/foo/tests/src/Kernel/FooTest.php",
         ]
 
         with patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True):
-            with patch("opencode_pipelines.core.utils.git._git_changed_files", return_value=test_files):
+            with patch(
+                "opencode_pipelines.core.utils.git._git_changed_files",
+                return_value=test_files,
+            ):
                 from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+
                 result = enforce_tests_only_diff(ctx)
 
                 assert result is True
@@ -127,18 +138,24 @@ class TestEnforceTestsOnlyDiff:
         # Use metadata container for domain fields (new pattern)
         ctx.metadata = MagicMock()
         ctx.metadata.php_file = tmp_dir / "Foo.php"
-        ctx.metadata.rel_path = "web/modules/custom/foo/src/Controller/FooController.php"
+        ctx.metadata.rel_path = (
+            "web/modules/custom/foo/src/Controller/FooController.php"
+        )
         ctx.data_root = tmp_dir
 
         # Simulate non-test file changes
         non_test_files = [
             "src/Controller/FooController.php",
-            "modules/custom/foo/src/Service/FooService.php"
+            "modules/custom/foo/src/Service/FooService.php",
         ]
 
         with patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True):
-            with patch("opencode_pipelines.core.utils.git._git_changed_files", return_value=non_test_files):
+            with patch(
+                "opencode_pipelines.core.utils.git._git_changed_files",
+                return_value=non_test_files,
+            ):
                 from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+
                 result = enforce_tests_only_diff(ctx)
 
                 assert result is False
@@ -158,12 +175,16 @@ class TestEnforceTestsOnlyDiff:
         # Simulate mixed changes
         mixed_files = [
             "tests/src/Unit/FooTest.php",
-            "src/Controller/FooController.php"  # Non-test file
+            "src/Controller/FooController.php",  # Non-test file
         ]
 
         with patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True):
-            with patch("opencode_pipelines.core.utils.git._git_changed_files", return_value=mixed_files):
+            with patch(
+                "opencode_pipelines.core.utils.git._git_changed_files",
+                return_value=mixed_files,
+            ):
                 from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+
                 result = enforce_tests_only_diff(ctx)
 
                 assert result is False
@@ -182,12 +203,16 @@ class TestEnforceTestsOnlyDiff:
 
         kernel_test_files = [
             "web/modules/custom/foo/tests/src/Kernel/FooTest.php",
-            "tests/Functional/FooFunctionalTest.php"
+            "tests/Functional/FooFunctionalTest.php",
         ]
 
         with patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True):
-            with patch("opencode_pipelines.core.utils.git._git_changed_files", return_value=kernel_test_files):
+            with patch(
+                "opencode_pipelines.core.utils.git._git_changed_files",
+                return_value=kernel_test_files,
+            ):
                 from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+
                 result = enforce_tests_only_diff(ctx)
 
                 assert result is True

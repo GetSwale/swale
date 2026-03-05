@@ -1,8 +1,14 @@
 # Generic Pipeline Step Base Class
 
 from abc import ABC, abstractmethod
-from typing import Any
-from dataclasses import dataclass
+from typing import TypedDict
+
+
+class Context(TypedDict):
+    """Pipeline execution context."""
+
+    pass
+
 
 class BasePipelineStep(ABC):
     """Base class for pipeline steps that provides common functionality."""
@@ -12,11 +18,11 @@ class BasePipelineStep(ABC):
         self.name = name
 
     @abstractmethod
-    def should_run(self, context: Any) -> bool:
+    def should_run(self, context: Context) -> bool:
         """Determine if this step should run in the current context."""
         pass
 
     @abstractmethod
-    def _execute(self, context: Any) -> Any:
+    def _execute(self, context: Context) -> Context:
         """Internal execution method. Called by executor or standalone runners."""
         pass

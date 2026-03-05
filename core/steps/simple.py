@@ -4,10 +4,14 @@
 
 from __future__ import annotations
 
-from typing import Callable, Optional, Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar
 
-from opencode_pipelines.core.models import PipelineContext
-from .base import BaseStep
+from opencode_pipelines.core.steps.base import BaseStep
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from opencode_pipelines.core.models import PipelineContext
 
 T = TypeVar("T")
 
@@ -30,7 +34,7 @@ class SimpleStep(BaseStep[T], Generic[T]):
         name: str,
         slug: str,
         fn: Callable[[PipelineContext[T]], PipelineContext[T]],
-        child_slugs: Optional[list[str]] = None
+        child_slugs: list[str] | None = None,
     ) -> None:
         super().__init__(name=name, slug=slug)
         self.fn = fn

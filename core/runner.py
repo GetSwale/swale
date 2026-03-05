@@ -13,14 +13,14 @@ Modes:
   python3 -m opencode_pipelines.core.runner __shell__ [args...]            # debug shell
 """
 
-from dataclasses import dataclass, field
+import contextlib
+from dataclasses import dataclass
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
-from pathlib import Path
-from typing import Any, Optional
 
 # Constants
 CONTAINER_HOME = "/home/opencode"
@@ -74,58 +74,102 @@ class CommandRunner:
     """
     Abstraction for executing shell commands and interacting with the opencode agent.
     """
+
     project_root: Path
     oc_run_path: Path
 
-    def run(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> int:
+    def run(
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
+    ) -> int:
         """Run a command relative to project root, return exit code."""
-        if log_file:
-            return self.run_captured(cmd, log_file=log_file, **kwargs)[0]
-        # Ensure cwd is set if not provided
-        if 'cwd' not in kwargs:
-            kwargs['cwd'] = self.project_root
+        if log_file is not None:
+            return self.run_captured(
+                cmd,
+                log_file=log_file,
+                cwd=cwd,
+                env=env,
+                capture_output=capture_output,
+                text=text,
+                timeout=timeout,
+            )[0]
 
-        # Ensure PYTHONPATH is set to include our source
-        env = kwargs.get('env', os.environ).copy()
-        python_path = str(self.project_root / ".opencode/pipelines/src")
-        if "PYTHONPATH" in env:
-            env["PYTHONPATH"] = f"{python_path}:{env['PYTHONPATH']}"
+        # Ensure cwd is set to project root if not provided
+        effective_cwd = cwd if cwd is not None else self.project_root
+
+        # Build environment with PYTHONPATH
+        build_env: dict[str, str] = {}
+        if env is not None:
+            build_env.update(env)
         else:
-            env["PYTHONPATH"] = python_path
-        kwargs['env'] = env
+            build_env = os.environ.copy()
 
-        result = subprocess.run(cmd, **kwargs)
+        python_path = str(self.project_root / ".opencode/pipelines/src")
+        current_pythonpath = build_env.get("PYTHONPATH", "")
+        if current_pythonpath:
+            build_env["PYTHONPATH"] = f"{python_path}:{current_pythonpath}"
+        else:
+            build_env["PYTHONPATH"] = python_path
+
+        result = subprocess.run(
+            cmd,
+            cwd=effective_cwd,
+            env=build_env,
+            capture_output=capture_output,
+            text=text,
+            timeout=timeout,
+        )
         return result.returncode
 
-    def run_captured(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> tuple[int, str]:
+    def run_captured(
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
+    ) -> tuple[int, str]:
         """Run a command relative to project root and return (exit_code, stdout)."""
-        if 'cwd' not in kwargs:
-            kwargs['cwd'] = self.project_root
+        # Ensure cwd is set to project root if not provided
+        effective_cwd = cwd if cwd is not None else self.project_root
 
-        # Ensure PYTHONPATH is set to include our source
-        env = kwargs.get('env', os.environ).copy()
-        python_path = str(self.project_root / ".opencode/pipelines/src")
-        if "PYTHONPATH" in env:
-            env["PYTHONPATH"] = f"{python_path}:{env['PYTHONPATH']}"
+        # Build environment with PYTHONPATH
+        build_env: dict[str, str] = {}
+        if env is not None:
+            build_env.update(env)
         else:
-            env["PYTHONPATH"] = python_path
-        kwargs['env'] = env
+            build_env = os.environ.copy()
 
-        if log_file:
+        python_path = str(self.project_root / ".opencode/pipelines/src")
+        current_pythonpath = build_env.get("PYTHONPATH", "")
+        if current_pythonpath:
+            build_env["PYTHONPATH"] = f"{python_path}:{current_pythonpath}"
+        else:
+            build_env["PYTHONPATH"] = python_path
+
+        if log_file is not None:
             with open(log_file, "a", encoding="utf-8") as fh:
                 with subprocess.Popen(
                     cmd,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     text=True,
-                    cwd=kwargs['cwd'],
-                    env=kwargs['env'],
+                    cwd=effective_cwd,
+                    env=build_env,
                 ) as proc:
                     output = []
-                    if proc.stdout:
+                    if proc.stdout is not None:
                         for line in proc.stdout:
                             # Aggressively remove \r to prevent horizontal offsets/stair-stepping
-                            clean_line = line.replace('\r\n', '\n').replace('\r', '')
+                            clean_line = line.replace("\r\n", "\n").replace("\r", "")
                             sys.stdout.write(clean_line)
                             sys.stdout.flush()
                             fh.write(clean_line)
@@ -133,41 +177,108 @@ class CommandRunner:
                     proc.wait()
                     return (proc.returncode, "".join(output))
 
-        kwargs.setdefault('capture_output', True)
-        kwargs.setdefault('text', True)
-        result = subprocess.run(cmd, **kwargs)
+        result = subprocess.run(
+            cmd,
+            cwd=effective_cwd,
+            env=build_env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
         return (result.returncode, result.stdout or "")
 
-    def run_oc(self, agent: str, prompt: str, pipeline_name: Optional[str] = None, **kwargs: Any) -> int:
+    def run_oc(
+        self,
+        agent: str,
+        prompt: str,
+        pipeline_name: str | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
+    ) -> int:
         """Run an opencode agent with a prompt."""
         # We call the runner module itself to ensure consistency
-        cmd = [sys.executable, '-m', 'opencode_pipelines.core.runner', 'run', '--agent', agent]
+        cmd = [
+            sys.executable,
+            "-m",
+            "opencode_pipelines.core.runner",
+            "run",
+            "--agent",
+            agent,
+        ]
         if pipeline_name:
-            cmd.extend(['--pipeline', pipeline_name])
+            cmd.extend(["--pipeline", pipeline_name])
         cmd.append(prompt)
-        return self.run(cmd, **kwargs)
+        return self.run(
+            cmd,
+            cwd=cwd,
+            env=env,
+            capture_output=capture_output,
+            text=text,
+            timeout=timeout,
+        )
 
-    def run_ddev(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> tuple[int, str]:
+    def run_ddev(
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
+    ) -> tuple[int, str]:
         """Run a ddev command, optionally teeing output to a log file."""
         # If we are already inside ddev, just run the command
-        if os.environ.get("IS_DDEV_PROJECT") == "true" or (Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists()):
+        if os.environ.get("IS_DDEV_PROJECT") == "true" or (
+            Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists()
+        ):
+            effective_cwd = cwd if cwd is not None else self.project_root
+
+            # Build environment with PYTHONPATH
+            build_env: dict[str, str] = {}
+            if env is not None:
+                build_env.update(env)
+            else:
+                build_env = os.environ.copy()
+
             python_path = str(self.project_root / ".opencode/pipelines/src")
-            env = kwargs.get('env', os.environ).copy()
-            env["PYTHONPATH"] = f"{python_path}:{env.get('PYTHONPATH', '')}".strip(':')
-            kwargs['env'] = env
+            current_pythonpath = build_env.get("PYTHONPATH", "")
+            if current_pythonpath:
+                build_env["PYTHONPATH"] = f"{python_path}:{current_pythonpath}"
+            else:
+                build_env["PYTHONPATH"] = python_path
 
             # If the command starts with 'exec', we skip 'exec' because we are already in the container
             actual_cmd = cmd
             if actual_cmd and actual_cmd[0] == "exec":
                 actual_cmd = actual_cmd[1:]
 
-            return self.run_captured(actual_cmd, log_file=log_file, **kwargs)
+            return self.run_captured(
+                actual_cmd,
+                log_file=log_file,
+                cwd=effective_cwd,
+                env=build_env,
+                capture_output=capture_output,
+                text=text,
+                timeout=timeout,
+            )
 
         # Otherwise, run via ddev exec from host
         python_path = "/var/www/html/.opencode/pipelines/src"
         ddev_cmd = ["ddev", "exec", f"PYTHONPATH={python_path}", *cmd]
 
-        return self.run_captured(ddev_cmd, log_file=log_file, **kwargs)
+        return self.run_captured(
+            ddev_cmd,
+            log_file=log_file,
+            cwd=cwd,
+            env=env,
+            capture_output=capture_output,
+            text=text,
+            timeout=timeout,
+        )
 
 
 def translate_args(args: list[str], project_root: Path) -> list[str]:
@@ -178,7 +289,7 @@ def translate_args(args: list[str], project_root: Path) -> list[str]:
     return [a.replace(root, "/workspace") for a in args]
 
 
-def get_agent_model(agent_name: str, project_root: Path) -> Optional[str]:
+def get_agent_model(agent_name: str, project_root: Path) -> str | None:
     """
     Find the agent file and extract the model from frontmatter.
     """
@@ -208,7 +319,7 @@ def get_agent_model(agent_name: str, project_root: Path) -> Optional[str]:
     return None
 
 
-def common_flags(project_root: Path, pipeline_name: Optional[str] = None) -> list[str]:
+def common_flags(project_root: Path, pipeline_name: str | None = None) -> list[str]:
     # If we are inside DDEV, we need to find the HOST home directory.
     # We can try to infer it from PROJECT_ROOT if it contains '/home/'
     # but that's brittle. Better to check if we are in DDEV and use a specific env var
@@ -233,29 +344,43 @@ def common_flags(project_root: Path, pipeline_name: Optional[str] = None) -> lis
     # If no pipeline specified, we can't mount its specific agents
     agent_volume = []
     if pipeline_name:
-        agent_volume = ["-v", f"{host_root}/.opencode/pipelines/src/opencode_pipelines/{pipeline_name}/agents:{CONTAINER_HOME}/.config/opencode/agents:rw"]
+        agent_volume = [
+            "-v",
+            f"{host_root}/.opencode/pipelines/src/opencode_pipelines/{pipeline_name}/agents:{CONTAINER_HOME}/.config/opencode/agents:rw",
+        ]
 
     uid_gid = f"{os.getuid()}:{os.getgid()}"
     return [
         "--init",
-        "--network", "host",
-        "--user", uid_gid,
-        "--env", f"HOME={CONTAINER_HOME}",
-        "--env", "OPENCODE_EXPERIMENTAL_LSP_TOOL=true",
-        "-w", "/workspace",
-        "-v", f"{host_root}:/workspace:rw",
-        "-v", f"{home}/.local/share/opencode:{CONTAINER_HOME}/.local/share/opencode:rw",
-        "-v", f"{home}/.cache/opencode:{CONTAINER_HOME}/.cache/opencode:rw",
+        "--network",
+        "host",
+        "--user",
+        uid_gid,
+        "--env",
+        f"HOME={CONTAINER_HOME}",
+        "--env",
+        "OPENCODE_EXPERIMENTAL_LSP_TOOL=true",
+        "-w",
+        "/workspace",
+        "-v",
+        f"{host_root}:/workspace:rw",
+        "-v",
+        f"{home}/.local/share/opencode:{CONTAINER_HOME}/.local/share/opencode:rw",
+        "-v",
+        f"{home}/.cache/opencode:{CONTAINER_HOME}/.cache/opencode:rw",
         *agent_volume,
-        "-v", f"{home}/.config/opencode:{CONTAINER_HOME}/.config/opencode:rw",
-        "-v", f"{home}/.local/state/opencode:{CONTAINER_HOME}/.local/state/opencode:rw",
+        "-v",
+        f"{home}/.config/opencode:{CONTAINER_HOME}/.config/opencode:rw",
+        "-v",
+        f"{home}/.local/state/opencode:{CONTAINER_HOME}/.local/state/opencode:rw",
     ]
 
 
 def server_is_running() -> bool:
     result = subprocess.run(
         ["docker", "ps", "--format", "{{.Names}}"],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
     return CONTAINER_NAME in result.stdout.splitlines()
 
@@ -286,31 +411,37 @@ def setup_agents(project_root: Path) -> None:
         content = agent_file.read_text(encoding="utf-8")
 
         # Write to host config
-        try:
+        with contextlib.suppress(Exception):
             (host_agents_config / agent_file.name).write_text(content, encoding="utf-8")
-        except Exception:
-            pass
 
         # Write to legacy path
-        try:
+        with contextlib.suppress(Exception):
             (legacy_agents_dir / agent_file.name).write_text(content, encoding="utf-8")
-        except Exception:
-            pass
 
 
-def cmd_serve(project_root: Path, pipeline_name: Optional[str] = None) -> None:
+def cmd_serve(project_root: Path, pipeline_name: str | None = None) -> None:
     # Ensure agents are installed before starting server
     setup_agents(project_root)
 
-    subprocess.run(["docker", "stop", CONTAINER_NAME],
-                   capture_output=True)
+    subprocess.run(["docker", "stop", CONTAINER_NAME], capture_output=True)
     subprocess.run(
-        ["docker", "run", "-d", "--rm",
-         "--name", CONTAINER_NAME,
-         *common_flags(project_root, pipeline_name),
-         "--entrypoint", "/usr/local/bin/opencode",
-         IMAGE,
-         "serve", "--port", SERVER_PORT, "--hostname", "0.0.0.0"],
+        [
+            "docker",
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            CONTAINER_NAME,
+            *common_flags(project_root, pipeline_name),
+            "--entrypoint",
+            "/usr/local/bin/opencode",
+            IMAGE,
+            "serve",
+            "--port",
+            SERVER_PORT,
+            "--hostname",
+            "0.0.0.0",
+        ],
         check=True,
     )
     print(f"opencode server started at {SERVER_URL}")
@@ -336,13 +467,21 @@ def cmd_stop() -> None:
         print("No server running")
 
 
-def cmd_shell(extra_args: list[str], project_root: Path, pipeline_name: Optional[str] = None) -> None:
+def cmd_shell(
+    extra_args: list[str], project_root: Path, pipeline_name: str | None = None
+) -> None:
     subprocess.run(
-        ["docker", "run", "--rm", "-it",
-         *common_flags(project_root, pipeline_name),
-         "--entrypoint", "/bin/sh",
-         IMAGE,
-         *extra_args],
+        [
+            "docker",
+            "run",
+            "--rm",
+            "-it",
+            *common_flags(project_root, pipeline_name),
+            "--entrypoint",
+            "/bin/sh",
+            IMAGE,
+            *extra_args,
+        ],
     )
 
 
@@ -396,9 +535,10 @@ def cmd_run(args: list[str], project_root: Path) -> int:
             run_cmd += ["-it"]
         run_cmd += [
             *common_flags(project_root, pipeline_name),
-            "--entrypoint", "/usr/local/bin/opencode",
+            "--entrypoint",
+            "/usr/local/bin/opencode",
             IMAGE,
-            *translated
+            *translated,
         ]
         if not has_dir:
             run_cmd += ["--dir", "/workspace"]

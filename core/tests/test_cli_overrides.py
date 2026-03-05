@@ -4,12 +4,9 @@ Test CLI argument parsing for strategic and tactical loop overrides.
 
 import argparse
 import sys
-from pathlib import Path
-from typing import Optional
 
 # Add src to path
-
-from opencode_pipelines.core.cli import parse_pipeline_args, PipelineArgs
+from opencode_pipelines.core.cli import parse_pipeline_args
 
 
 class TestCLIOverrideParsing:
@@ -28,14 +25,24 @@ class TestCLIOverrideParsing:
 
     def test_strategic_override(self) -> None:
         """Test custom strategic max loops value."""
-        sys.argv = ["test", "web/modules/custom/mymodule/src/MyClass.php", "--strategic-max-loops", "5"]
+        sys.argv = [
+            "test",
+            "web/modules/custom/mymodule/src/MyClass.php",
+            "--strategic-max-loops",
+            "5",
+        ]
         args = parse_pipeline_args()
 
         assert args.strategic_max_loops == 5
 
     def test_tactical_override(self) -> None:
         """Test custom tactical max loops value."""
-        sys.argv = ["test", "web/modules/custom/mymodule/src/MyClass.php", "--tactical-max-loops", "7"]
+        sys.argv = [
+            "test",
+            "web/modules/custom/mymodule/src/MyClass.php",
+            "--tactical-max-loops",
+            "7",
+        ]
         args = parse_pipeline_args()
 
         assert args.tactical_max_loops == 7
@@ -45,8 +52,10 @@ class TestCLIOverrideParsing:
         sys.argv = [
             "test",
             "web/modules/custom/mymodule/src/MyClass.php",
-            "--strategic-max-loops", "3",
-            "--tactical-max-loops", "5"
+            "--strategic-max-loops",
+            "3",
+            "--tactical-max-loops",
+            "5",
         ]
         args = parse_pipeline_args()
 
@@ -58,8 +67,9 @@ class TestCLIOverrideParsing:
         sys.argv = [
             "test",
             "web/modules/custom/mymodule/src/MyClass.php",
-            "--strategic-max-loops", "2",
-            "--force"
+            "--strategic-max-loops",
+            "2",
+            "--force",
         ]
         args = parse_pipeline_args()
 
@@ -71,9 +81,12 @@ class TestCLIOverrideParsing:
         sys.argv = [
             "test",
             "web/modules/custom/mymodule/src/MyClass.php",
-            "--strategic-max-loops", "3",
-            "--tactical-max-loops", "4",
-            "--start-at", "2"
+            "--strategic-max-loops",
+            "3",
+            "--tactical-max-loops",
+            "4",
+            "--start-at",
+            "2",
         ]
         args = parse_pipeline_args()
 
@@ -86,8 +99,10 @@ class TestCLIOverrideParsing:
         sys.argv = [
             "test",
             "web/modules/custom/mymodule/src/MyClass.php",
-            "--strategic-max-loops", "2",
-            "--start-at", "implement"
+            "--strategic-max-loops",
+            "2",
+            "--start-at",
+            "implement",
         ]
         args = parse_pipeline_args()
 
@@ -99,7 +114,6 @@ class TestCLIOverrideParsing:
         sys.argv = ["test", "web/modules/custom/mymodule/src/MyClass.php"]
 
         # Check that argparse knows about new args but not old ones
-        import argparse
         parser = argparse.ArgumentParser()
         parser.add_argument("target")
         parser.add_argument("--max-loops", type=int, default=4)
@@ -107,7 +121,5 @@ class TestCLIOverrideParsing:
         parser.add_argument("--tactical-max-loops", type=int, default=3)
 
         args = parser.parse_args(sys.argv[1:])
-        assert hasattr(args, 'strategic_max_loops')
-        assert hasattr(args, 'tactical_max_loops')
-
-
+        assert hasattr(args, "strategic_max_loops")
+        assert hasattr(args, "tactical_max_loops")

@@ -15,10 +15,10 @@ Behavior:
 
 from __future__ import annotations
 
-import os
-import sys
 import argparse
+import os
 from pathlib import Path
+import sys
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 _env_root = os.environ.get("QA_PROJECT_ROOT") or str(SCRIPT_DIR / "../../../../../..")
@@ -27,12 +27,11 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 from opencode_pipelines.core.domain_types import PlanStatus
-from opencode_pipelines.core.models.models import ReviewStatus
-from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.qa.models import QAMetadata, QACtx
-from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan
 from opencode_pipelines.core.exceptions import HumanReviewRequired, PipelineStop
+from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
+from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 
 class ReviewStep(BaseStep[QAMetadata]):
@@ -80,10 +79,18 @@ class ReviewStep(BaseStep[QAMetadata]):
             raise HumanReviewRequired(ctx.plan, "Plan requires human review")
 
         # Check if plan is already reviewed unless force is set
-        if state.plan_status == PlanStatus.REVIEW_COMPLETE and not ctx.force and ctx.start_at != "review":
-            raise PipelineStop(ctx.plan, "Plan already reviewed, use --force to re-review")
+        if (
+            state.plan_status == PlanStatus.REVIEW_COMPLETE
+            and not ctx.force
+            and ctx.start_at != "review"
+        ):
+            raise PipelineStop(
+                ctx.plan, "Plan already reviewed, use --force to re-review"
+            )
 
-        ec = ctx.runner.run_oc("qa-reviewer", f"your file is: {ctx.plan}, plan is: {ctx.plan}")
+        ec = ctx.runner.run_oc(
+            "qa-reviewer", f"your file is: {ctx.plan}, plan is: {ctx.plan}"
+        )
         if ec != 0:
             raise PipelineStop("Reviewer failed")
         is_valid, failures = validate_plan_detailed(ctx.plan)
@@ -95,7 +102,7 @@ class ReviewStep(BaseStep[QAMetadata]):
         PlanFile(ctx.plan).record_action(
             agent_slug="reviewer",
             log_message="Reviewer: review complete — plan marked REVIEW_COMPLETE",
-            plan_status=PlanStatus.REVIEW_COMPLETE
+            plan_status=PlanStatus.REVIEW_COMPLETE,
         )
 
         print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")
@@ -149,7 +156,7 @@ def main(runner: CommandRunner | None = None) -> None:
             start_at=None,
             gating=None,
             force=args.force,
-            data_root=PROJECT_ROOT
+            data_root=PROJECT_ROOT,
         )
 
         try:
@@ -168,6 +175,7 @@ def main(runner: CommandRunner | None = None) -> None:
     print("Done.")
     print(f"  Reviewed: {reviewed}")
     print(f"  Errors:   {errors}")
+
 
 if __name__ == "__main__":
     main()

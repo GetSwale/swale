@@ -4,15 +4,18 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 import re
 import shutil
-from pathlib import Path
-from typing import Any, List, Optional
+from typing import TYPE_CHECKING
 
-from opencode_pipelines.core.models import PipelineContext
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models import PipelineContext
 
 
-def in_git_repo(runner: Any) -> bool:  # CommandRunner type from .runner module
+def in_git_repo(
+    runner: CommandRunner,
+) -> bool:  # CommandRunner type from .runner module
     """Return True if the project root is inside a git repository.
 
     Checks for git binary availability and runs git rev-parse to verify
@@ -52,7 +55,9 @@ def _module_root_from_rel(rel_path: str) -> str:
     return str(Path(rel_path).parent)
 
 
-def _git_changed_files(scope: str, runner: Any) -> List[str]:  # CommandRunner type from .runner module
+def _git_changed_files(
+    scope: str, runner: CommandRunner
+) -> list[str]:  # CommandRunner type from .runner module
     """List modified and untracked files in git scope.
 
     Args:
@@ -68,17 +73,17 @@ def _git_changed_files(scope: str, runner: Any) -> List[str]:  # CommandRunner t
     return [f for f in result.stdout.splitlines() if f]
 
 
-def enforce_tests_only_diff(ctx: "PipelineContext[Any]") -> bool:
+def enforce_tests_only_diff(ctx: PipelineContext[object]) -> bool:
     """Fail if non-test files were modified within the module root.
 
     This is a security gate that ensures only test files have been modified
     during validation phases, preventing accidental or unauthorized code changes.
-    
+
     Allowed modifications:
       - Files in .opencode/ directory
       - .gitignore, composer.json, composer.lock
-      - Any file containing /tests/ or ending with Test.php
-    
+      - Files containing /tests/ or ending with Test.php
+
     Ignored paths from ctx.ignored_paths are also allowed.
 
     Args:
@@ -88,14 +93,14 @@ def enforce_tests_only_diff(ctx: "PipelineContext[Any]") -> bool:
         True if only test files modified (or no changes), False if non-test edits detected
     """
     if not in_git_repo(ctx.runner):
-        print("ℹ️  Not a git repo (or git missing) — skipping diff gate.")  # noqa: T201
+        print("ℹ️  Not a git repo (or git missing) — skipping diff gate.")
         return True
 
     module_root = _module_root_from_rel(ctx.metadata.rel_path or "")
     changed = _git_changed_files(module_root, ctx.runner)
 
     if not changed:
-        print(f"ℹ️  No unpermitted file changes detected in module root: {module_root}")  # noqa: T201
+        print(f"ℹ️  No unpermitted file changes detected in module root: {module_root}")
         return True
 
     bad = []
@@ -118,14 +123,16 @@ def enforce_tests_only_diff(ctx: "PipelineContext[Any]") -> bool:
         bad.append(f)
 
     if bad:
-        print(f"⛔  Diff gate failed: non-test files were modified in {module_root}:")  # noqa: T201
+        print(f"⛔  Diff gate failed: non-test files were modified in {module_root}:")
         for file_path in bad:
-            print(f"  - {file_path}")  # noqa: T201
-        
+            print(f"  - {file_path}")
+
         from opencode_pipelines.core.plan import PlanFile
-        
+
         log_msg = ", ".join(bad)
-        PlanFile(ctx.plan).append_activity(f"Orchestrator: Diff Gate failed (non-test files modified: {log_msg})")
+        PlanFile(ctx.plan).append_activity(
+            f"Orchestrator: Diff Gate failed (non-test files modified: {log_msg})"
+        )
         return False
 
     return True

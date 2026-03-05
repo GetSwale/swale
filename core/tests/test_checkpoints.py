@@ -2,25 +2,35 @@
 
 This module validates that checkpoints correctly save/restore pipeline execution state, including loop counters, computed values (test_exit_code), and status flags."""
 
-import pytest
-import tempfile
-import shutil
-from pathlib import Path
-from typing import Any, Generator, Optional
+from collections.abc import Generator
 from dataclasses import replace
+from pathlib import Path
+import shutil
+import tempfile
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
 from opencode_pipelines.core.checkpoint import StateCheckpoint
 from opencode_pipelines.core.domain_types import ImplementationStatus
 
+if TYPE_CHECKING:
+    from opencode_pipelines.core.tests.conftest import MetadataFixture
+
 # Resolve PROJECT_ROOT for tests
 SCRIPT_DIR = Path(__file__).resolve().parent
-OC_RUN_PATH = SCRIPT_DIR / "../../../bin/oc-run.sh" if (SCRIPT_DIR / "../../../bin/oc-run.sh").exists() else Path("/workspace/.opencode/bin/oc-run.sh")
+OC_RUN_PATH = (
+    SCRIPT_DIR / "../../../bin/oc-run.sh"
+    if (SCRIPT_DIR / "../../../bin/oc-run.sh").exists()
+    else Path("/workspace/.opencode/bin/oc-run.sh")
+)
 PROJECT_ROOT = Path("/workspace")
 
 
 class TestCheckpointCreation:
     """Test StateCheckpoint creation and serialization.
 
-Key Design Principle: Loop limits (max_*_loops) are configuration parameters that flow through the orchestration chain from CLI args, not runtime state to be persisted in checkpoints."""
+    Key Design Principle: Loop limits (max_*_loops) are configuration parameters that flow through the orchestration chain from CLI args, not runtime state to be persisted in checkpoints."""
 
     @pytest.fixture
     def tmp_dir(self) -> Generator[Path, None, None]:
@@ -34,12 +44,11 @@ Key Design Principle: Loop limits (max_*_loops) are configuration parameters tha
     def test_create_minimal_checkpoint(self, tmp_dir: Path) -> None:
         """Verify minimal checkpoint can be created without errors."""
 
-
         cp = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run")
+            run_dir=str(tmp_dir / "run"),
         )
 
         assert cp.php_file == "/workspace/test.php"
@@ -49,20 +58,19 @@ Key Design Principle: Loop limits (max_*_loops) are configuration parameters tha
     def test_checkpoint_to_dict_serializes_correctly(self, tmp_dir: Path) -> None:
         """Verify checkpoint serializes to dictionary correctly.
 
-Critical: max_*_loops values are NOT included in serialization because they're CLI configuration parameters that flow through the orchestration chain (cli.py → orchestrate_file.py → pipeline.py), not runtime state stored in checkpoints."""
-
+        Critical: max_*_loops values are NOT included in serialization because they're CLI configuration parameters that flow through the orchestration chain (cli.py → orchestrate_file.py → pipeline.py), not runtime state stored in checkpoints."""
 
         cp = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
             run_dir=str(tmp_dir / "run"),
             total_loops=3,
             test_exit_code=0,
             dynamic_fields={  # Store loop iteration counters generically
                 "my_custom_loop_iteration": 1,
-                "another_action_iteration": 2
-            }
+                "another_action_iteration": 2,
+            },
         )
 
         data = cp.to_dict()
@@ -76,20 +84,19 @@ Critical: max_*_loops values are NOT included in serialization because they're C
     def test_checkpoint_from_dict_deserializes_correctly(self, tmp_dir: Path) -> None:
         """Verify checkpoint deserializes from dictionary correctly.
 
-Critical: max_*_loops values are NOT loaded from checkpoints because they're CLI configuration parameters that flow through the orchestration chain on each run (not persisted state). Only iteration counters via dynamic_fields dict need to be restored."""
-
+        Critical: max_*_loops values are NOT loaded from checkpoints because they're CLI configuration parameters that flow through the orchestration chain on each run (not persisted state). Only iteration counters via dynamic_fields dict need to be restored."""
 
         original = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run") ,
+            run_dir=str(tmp_dir / "run"),
             total_loops=5,
             test_exit_code=1,
             dynamic_fields={  # Store loop iteration counters generically
                 "generic_test_loop_iteration": 2,
-                "nested_action_iteration": 3
-            }
+                "nested_action_iteration": 3,
+            },
         )
 
         data = original.to_dict()
@@ -116,14 +123,13 @@ class TestCheckpointPersistence:
     def test_checkpoint_save_creates_file_with_timestamp(self, tmp_dir: Path) -> None:
         """Verify checkpoint.save() creates a timestamped JSON file."""
 
-
         cp = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run") ,
+            run_dir=str(tmp_dir / "run"),
             total_loops=3,
-            test_exit_code=42
+            test_exit_code=42,
         )
 
         saved_file = cp.save(Path(str(tmp_dir)))
@@ -136,15 +142,14 @@ class TestCheckpointPersistence:
     def test_checkpoint_save_creates_latest_symlink(self, tmp_dir: Path) -> None:
         """Verify checkpoint.save() creates a 'latest' symlink for easy access."""
 
-
         cp = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run")
+            run_dir=str(tmp_dir / "run"),
         )
 
-        saved_file = cp.save(Path(str(tmp_dir)))
+        cp.save(Path(str(tmp_dir)))
 
         # Verify symlink created and points to timestamped file
         latest_link = tmp_dir / "checkpoint_latest.json"
@@ -153,14 +158,13 @@ class TestCheckpointPersistence:
     def test_checkpoint_load_from_disk(self, tmp_dir: Path) -> None:
         """Verify checkpoint can be loaded from disk correctly."""
 
-
         original = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run") ,
+            run_dir=str(tmp_dir / "run"),
             total_loops=5,
-            test_exit_code=None  # Tests haven't been run yet
+            test_exit_code=None,  # Tests haven't been run yet
         )
 
         saved_file = original.save(Path(str(tmp_dir)))
@@ -186,20 +190,19 @@ class TestLoopCounterPersistence:
     def test_checkpoint_preserves_generic_loop_counters(self, tmp_dir: Path) -> None:
         """Verify checkpoint preserves generic loop counters in dynamic_fields dict.
 
-This is the key architectural pattern - all per-loop iteration counts are stored generically under their slug name (with hyphens converted to underscores), not as hardcoded strategic/tactical fields."""
-
+        This is the key architectural pattern - all per-loop iteration counts are stored generically under their slug name (with hyphens converted to underscores), not as hardcoded strategic/tactical fields."""
 
         # Simulate state after tactical loop iter 5 within strategic loop iter 2
         cp = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run") ,
+            run_dir=str(tmp_dir / "run"),
             total_loops=7,  # Aggregate counter across all loops
             dynamic_fields={  # Per-loop iteration counters (generic pattern)
-                "strategic_iteration": 2,   # Outer planning cycle at iter 2
-                "tactical_iteration": 5     # Inner fix-test-validate cycles within that strategic iter
-            }
+                "strategic_iteration": 2,  # Outer planning cycle at iter 2
+                "tactical_iteration": 5,  # Inner fix-test-validate cycles within that strategic iter
+            },
         )
 
         cp.save(Path(str(tmp_dir)))
@@ -219,15 +222,14 @@ This is the key architectural pattern - all per-loop iteration counts are stored
 
         import time
 
-
         # Create first checkpoint
         cp1 = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run") ,
+            run_dir=str(tmp_dir / "run"),
             total_loops=3,
-            test_exit_code=None
+            test_exit_code=None,
         )
 
         cp1.save(Path(str(tmp_dir)))
@@ -237,11 +239,11 @@ This is the key architectural pattern - all per-loop iteration counts are stored
         # Create second checkpoint (should be loaded as latest)
         cp2 = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run") ,
+            run_dir=str(tmp_dir / "run"),
             total_loops=7,  # Higher loop count indicates later checkpoint
-            test_exit_code=0
+            test_exit_code=0,
         )
 
         cp2.save(Path(str(tmp_dir)))
@@ -270,16 +272,16 @@ class TestRehydrationScenario:
     def test_scenario_skip_run_tests_use_cached_result(self, tmp_dir: Path) -> None:
         """Scenario: User runs pipeline, tests fail. User fixes code and reruns with start_at=validate.
 
-Expected behavior: test_exit_code from first run is used (tests still fail because user didn't fix the underlying issue yet)."""
+        Expected behavior: test_exit_code from first run is used (tests still fail because user didn't fix the underlying issue yet)."""
 
         # First run: implement → run_tests (fail) → stopped
         cp = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run") ,
+            run_dir=str(tmp_dir / "run"),
             total_loops=1,
-            test_exit_code=1  # Tests failed
+            test_exit_code=1,  # Tests failed
         )
 
         cp.save(Path(str(tmp_dir)))
@@ -291,21 +293,21 @@ Expected behavior: test_exit_code from first run is used (tests still fail becau
     def test_scenario_partial_execution_resumed(self, tmp_dir: Path) -> None:
         """Scenario: Pipeline interrupted mid-execution. User restarts with start_at=validate.
 
-Expected behavior: All state from before interruption is restored."""
+        Expected behavior: All state from before interruption is restored."""
 
         # Interrupted after run_tests and evaluate
         cp = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run") ,
+            run_dir=str(tmp_dir / "run"),
             total_loops=3,
             dynamic_fields={  # Per-loop iteration counters at interruption point (generic pattern)
-                "strategic_iteration": 1,   # Outer planning cycle still on first pass
-                "tactical_iteration": 2     # Inner fix-test-validate cycles within that strategic iter
+                "strategic_iteration": 1,  # Outer planning cycle still on first pass
+                "tactical_iteration": 2,  # Inner fix-test-validate cycles within that strategic iter
             },
             test_exit_code=0,  # Tests passed before interruption
-            implementation_status=ImplementationStatus.IN_PROGRESS
+            implementation_status=ImplementationStatus.IN_PROGRESS,
         )
 
         cp.save(Path(str(tmp_dir)))
@@ -316,20 +318,20 @@ Expected behavior: All state from before interruption is restored."""
     def test_scenario_multiple_independent_loops(self, tmp_dir: Path) -> None:
         """Scenario with multiple independent loops (strategic outer + tactical inner).
 
-This validates the key architectural finding that each loop maintains its own iteration counter independently via generic dynamic_fields dict."""
+        This validates the key architectural finding that each loop maintains its own iteration counter independently via generic dynamic_fields dict."""
 
         # State after strategic iter 2 of tactical iter 5
         cp = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run") ,
+            run_dir=str(tmp_dir / "run"),
             total_loops=7,  # Aggregate: strategic (2) + tactical iterations within each strategic loop
             dynamic_fields={
-                "strategic_iteration": 2,   # Outer planning cycle at iter 2
-                "tactical_iteration": 5     # Inner fix-test-validate cycles within that strategic iter
+                "strategic_iteration": 2,  # Outer planning cycle at iter 2
+                "tactical_iteration": 5,  # Inner fix-test-validate cycles within that strategic iter
             },
-            test_exit_code=0
+            test_exit_code=0,
         )
 
         cp.save(Path(str(tmp_dir)))
@@ -342,11 +344,11 @@ This validates the key architectural finding that each loop maintains its own it
 
         cp = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run") ,
+            run_dir=str(tmp_dir / "run"),
             total_loops=3,
-            test_exit_code=None  # Tests not yet run in this checkpoint scenario
+            test_exit_code=None,  # Tests not yet run in this checkpoint scenario
         )
 
         cp.save(Path(str(tmp_dir)))
@@ -393,7 +395,7 @@ class TestCheckpointMetadata:
         assert len(md.created_at) > 0
 
     def test_custom_step_slug_in_metadata(self) -> None:
-        from opencode_pipelines.core.checkpoint import CheckpointMetadata, StateCheckpoint
+        pass
 
 
 class TestRehydrationIntegration:
@@ -408,25 +410,24 @@ class TestRehydrationIntegration:
         finally:
             shutil.rmtree(str(temp))
 
-    def test_context_rehydrates_loop_counters_from_checkpoint(self, tmp_dir: Path) -> None:
+    def test_context_rehydrates_loop_counters_from_checkpoint(
+        self, tmp_dir: Path
+    ) -> None:
         """Verify PipelineContext correctly restores loop counters from checkpoint."""
 
         from opencode_pipelines.core.models.models import PipelineContext
-        from opencode_pipelines.core.tests.conftest import MetadataFixture
         from opencode_pipelines.core.runner import CommandRunner
+        from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         # Create checkpoint with specific loop state
         cp = StateCheckpoint(
             php_file="/workspace/test.php",
-            rel_path="test.php" ,
+            rel_path="test.php",
             plan=str(tmp_dir / "plan.md"),
-            run_dir=str(tmp_dir / "run") ,
+            run_dir=str(tmp_dir / "run"),
             total_loops=7,
-            dynamic_fields={
-                "strategic_iteration": 2,
-                "tactical_iteration": 5
-            },
-            test_exit_code=0
+            dynamic_fields={"strategic_iteration": 2, "tactical_iteration": 5},
+            test_exit_code=0,
         )
 
         cp.save(Path(str(tmp_dir / "run")))
@@ -440,35 +441,36 @@ class TestRehydrationIntegration:
             metadata=MetadataFixture(
                 php_file=Path("/workspace/test.php"),
                 rel_path="test.php",
-                rel_noext="test"  # Match checkpoint data
+                rel_noext="test",  # Match checkpoint data
             ),
             start_at="validate",  # Trigger rehydration
-            force=False
+            force=False,
         )
 
         # Verify loop counters were restored
         assert ctx.total_loops == 7
-        assert ctx.dynamic_fields.get('strategic_iteration') == 2
-        assert ctx.dynamic_fields.get('tactical_iteration') == 5
+        assert ctx.dynamic_fields.get("strategic_iteration") == 2
+        assert ctx.dynamic_fields.get("tactical_iteration") == 5
         assert ctx.metadata.test_exit_code == 0
 
-    def test_context_preserves_start_at_when_no_checkpoint_exists(self, tmp_dir: Path) -> None:
+    def test_context_preserves_start_at_when_no_checkpoint_exists(
+        self, tmp_dir: Path
+    ) -> None:
         """Verify start_at remains set when no checkpoint exists."""
 
         from opencode_pipelines.core.models.models import PipelineContext
-        from opencode_pipelines.core.tests.conftest import MetadataFixture
         from opencode_pipelines.core.runner import CommandRunner
 
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
         ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(
             runner=runner,
             php_file=Path("/workspace/test.php"),
-            rel_path="test.php" ,
+            rel_path="test.php",
             rel_noext="test",
             plan=tmp_dir / "plan.md",
             run_dir=tmp_dir / "nonexistent_run_dir",  # No checkpoints here
             start_at="validate",
-            force=False
+            force=False,
         )
 
         # start_at should remain set for gating
@@ -490,11 +492,11 @@ class TestExecutorCheckpointIntegration:
     def test_checkpoint_created_after_run_tests_step(self, tmp_dir: Path) -> None:
         """Verify executor creates checkpoint after run_tests step."""
 
-        from opencode_pipelines.core.models.models import PipelineContext
-        from opencode_pipelines.core.tests.conftest import MetadataFixture
-        from opencode_pipelines.core.steps import SimpleStep
         from opencode_pipelines.core.executor import PipelineExecutor
+        from opencode_pipelines.core.models.models import PipelineContext
         from opencode_pipelines.core.runner import CommandRunner
+        from opencode_pipelines.core.steps import SimpleStep
+        from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         # Create context with TestData
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
@@ -505,34 +507,30 @@ class TestExecutorCheckpointIntegration:
             metadata=MetadataFixture(
                 php_file=Path("/workspace/test.php"),
                 rel_path="test.php",
-                rel_noext="test"
+                rel_noext="test",
             ),
             start_at=None,
-            force=False
+            force=False,
         )
 
         # Create a simple step that sets test_exit_code in metadata and returns context directly
-        def set_test_result(context: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            return context.replace(
-                metadata=replace(context.metadata, test_exit_code=0)
-            )
+        def set_test_result(
+            context: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            return context.replace(metadata=replace(context.metadata, test_exit_code=0))
 
-        step = SimpleStep(
-            name="Run Tests",
-            slug="run_tests",
-            fn=set_test_result
-        )
+        step = SimpleStep(name="Run Tests", slug="run_tests", fn=set_test_result)
 
         # Execute step (should create checkpoint with middleware enabled)
         executor: PipelineExecutor[Any] = PipelineExecutor()
         executor.add_checkpoint_middleware()
-        result_ctx = executor.execute(step, ctx)
+        executor.execute(step, ctx)
 
-        import os
-        
         # Verify checkpoint was created
         checkpoint_file = tmp_dir / "run" / "checkpoint_latest.json"
-        assert checkpoint_file.exists(), f"Checkpoint should be created after run_tests. run_dir exists: {(tmp_dir / 'run').exists()}"
+        assert checkpoint_file.exists(), (
+            f"Checkpoint should be created after run_tests. run_dir exists: {(tmp_dir / 'run').exists()}"
+        )
 
         # Verify checkpoint contains test_exit_code
         loaded_cp = StateCheckpoint.load(checkpoint_file)
