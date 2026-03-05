@@ -150,7 +150,8 @@ None identified.
          patch("opencode_pipelines.qa.steps.EvaluateStep"), \
          patch("opencode_pipelines.qa.steps.ReportStep._execute") as mock_report_run, \
          patch("opencode_pipelines.qa.pipeline.plan_is_complete", return_value=True), \
-         patch("opencode_pipelines.qa.orchestrate_file.in_git_repo", return_value=False):
+         patch("opencode_pipelines.qa.orchestrate_file.in_git_repo", return_value=False), \
+         patch("sys.exit"):
 
         m.run_pipeline(
             runner=fake_runner,

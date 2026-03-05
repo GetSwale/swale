@@ -196,9 +196,21 @@ class PipelineExecutor(Generic[T]):
             # This should not happen if called correctly, but we guard against it
             return self._execute_slug_gated_for_steps(steps, ctx)
 
+        # Convert negative indices to positive (e.g., -1 means last step)
+        total_steps = len(steps)
+        if start_idx < 0:
+            resolved_idx = total_steps + start_idx
+            # Clamp to valid range [0, total_steps]
+            if resolved_idx <= 0:
+                resolved_idx = 0
+            elif resolved_idx >= total_steps:
+                resolved_idx = total_steps
+        else:
+            resolved_idx = start_idx
+
         # Skip steps before the start index
         for i, step in enumerate(steps):
-            if i < start_idx:
+            if i < resolved_idx:
                 self._record_skip(step.slug)
                 continue
 
@@ -216,13 +228,29 @@ class PipelineExecutor(Generic[T]):
             # Fallback to legacy behavior if gating not initialized
             return self._execute_slug_gated_legacy_for_steps(steps, ctx)
 
+        # Resolve negative index for comparison (if target is an int)
+        resolved_target_index: int | None = None
+        if isinstance(gating.target, int):
+            total_steps = len(steps)
+            if gating.target < 0:
+                resolved_idx = total_steps + gating.target
+                # Clamp to valid range [0, total_steps]
+                if resolved_idx <= 0:
+                    resolved_target_index = 0
+                elif resolved_idx >= total_steps:
+                    resolved_target_index = total_steps
+                else:
+                    resolved_target_index = resolved_idx
+            else:
+                resolved_target_index = gating.target
+
         for i, step in enumerate(steps):
             # Check if this specific step should run (delegated to GatingManager)
             # For wrapped sequences, also check if they contain the target slug
             step_contains_target = self._contains_slug(step, gating.target) if isinstance(gating.target, str) else False
 
-            # Special case for index-based gating
-            is_target_index = (isinstance(gating.target, int) and i == gating.target)
+            # Special case for index-based gating with resolved negative indices
+            is_target_index = (resolved_target_index is not None and i == resolved_target_index)
             should_skip = gating.should_skip_step(step.slug) and not step_contains_target and not is_target_index
 
             if should_skip:
@@ -405,9 +433,21 @@ class PipelineExecutor(Generic[T]):
         if not isinstance(start_idx, int):
             raise ValueError(f"Expected integer for start_at, got {type(ctx.start_at)}")
 
+        # Convert negative indices to positive (e.g., -1 means last step)
+        total_steps = len(sequence.steps)
+        if start_idx < 0:
+            resolved_idx = total_steps + start_idx
+            # Clamp to valid range [0, total_steps]
+            if resolved_idx <= 0:
+                resolved_idx = 0
+            elif resolved_idx >= total_steps:
+                resolved_idx = total_steps
+        else:
+            resolved_idx = start_idx
+
         # Skip steps before the start index
         for i, step in enumerate(sequence.steps):
-            if i < start_idx:
+            if i < resolved_idx:
                 self._record_skip(step.slug)
                 continue
 
