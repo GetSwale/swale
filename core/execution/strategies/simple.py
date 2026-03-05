@@ -61,6 +61,8 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
         simple_step: SimpleStep[T] = step
         
+        executor._record_run(simple_step.slug)
+        
         try:
             if hasattr(simple_step, "_execute"):
                 result = simple_step._execute(context)

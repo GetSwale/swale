@@ -8,7 +8,7 @@ from opencode_pipelines.core.steps.composite import StepSequence
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.execution.base import ExecutionStrategy
-from opencode_pipelines.core.gating import generate_step_token, GatingState
+from opencode_pipelines.core.gating import generate_step_token, GatingState, create_gating_manager_from_context
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.executor import PipelineExecutor
@@ -65,8 +65,6 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
         # Initialize gating from context start_at if needed
         if context.gating is None or (context.start_at is not None and getattr(context.gating, 'target', None) != context.start_at):
-            from opencode_pipelines.core.gating import create_gating_manager_from_context
-
             try:
                 context = context.replace(
                     gating=create_gating_manager_from_context(context.start_at)
@@ -74,9 +72,9 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             except (AttributeError, TypeError):
                 pass
 
-        # Use GatingManager if available
+        # Use GatingManager if available (primary path with index support)
         if context.gating is not None:
-            return self._execute_slug_gated_for_steps(steps, context, executor)
+            return self._execute_with_gating_manager(steps, context, executor)
 
         # Legacy start_at gating fallback
         if context.start_at is not None:
@@ -92,13 +90,13 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
         return context
 
-    def _execute_slug_gated_for_steps(
+    def _execute_with_gating_manager(
         self,
         steps: list[BaseStep[T]],
         ctx: PipelineContext[T],
         executor: "PipelineExecutor[T]"
     ) -> PipelineContext[T]:
-        """Execute starting from a specific slug using GatingManager.
+        """Execute using GatingManager for slug and index-based gating.
 
         Args:
             steps: List of steps to execute
@@ -106,76 +104,49 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             executor: Executor for delegation and tracing
         """
         gating = ctx.gating
-
+        
         if gating is None:
             return self._execute_slug_gated_legacy_for_steps(steps, ctx, executor)
 
-        # Resolve negative index for comparison (if target is an int)
-        resolved_target_index: int | None = None
-        
-        try:
-            if isinstance(gating.target, int):
-                total_steps = len(steps)
-                if gating.target < 0:
-                    resolved_idx = total_steps + gating.target
-                    if resolved_idx <= 0:
-                        resolved_target_index = 0
-                    elif resolved_idx >= total_steps:
-                        resolved_target_index = total_steps
-                    else:
-                        resolved_target_index = resolved_idx
-                else:
-                    resolved_target_index = gating.target
-        except (AttributeError, TypeError):
-            pass
+        total_steps = len(steps)
 
         for i, step_item in enumerate(steps):
-            step_contains_target = False
+            token = generate_step_token(step_item.slug, f"sequence-{id(steps)}")
             
-            try:
-                if isinstance(gating.target, str):
-                    step_contains_target = self._contains_slug(step_item, gating.target)
-            except (AttributeError, TypeError):
-                pass
-
-            is_target_index = resolved_target_index is not None and i == resolved_target_index
+            # Check if we should skip based on GatingManager
+            should_skip_by_slug = gating.should_skip_step(step_item.slug)
+            should_skip_by_index = gating.should_skip_index(i, total_steps)
             
-            should_skip = False
-            try:
-                should_skip = (
-                    gating.should_skip_step(step_item.slug)
-                    and not step_contains_target
-                    and not is_target_index
-                )
-            except (AttributeError, TypeError):
-                pass
+            # Determine if this step is the target (should not be skipped)
+            is_target_step: bool = False
+            
+            # For slug-based targeting
+            if isinstance(gating.target, str):
+                is_target_step = self._contains_slug(step_item, gating.target)
+            
+            # For index-based targeting  
+            elif isinstance(gating.target, int):
+                resolved_target_index = gating._resolve_negative_index(gating.target, total_steps)
+                is_target_step = (i == resolved_target_index)
 
-            if should_skip:
+            # Skip if gated and not the target step
+            if (should_skip_by_slug or should_skip_by_index) and not is_target_step:
                 executor._record_skip(step_item.slug)
                 continue
 
-            token = generate_step_token(step_item.slug, f"sequence-{id(steps)}")
+            # Unlock gating when we reach the target
+            unlocked = gating.unlock_if_match_with_index(
+                slug=step_item.slug,
+                unique_id=token.unique_id,
+                current_index=i,
+                total_steps=total_steps
+            )
 
-            try:
-                if step_contains_target or is_target_index:
-                    gating.unlock_if_match(step_item.slug, token.unique_id)
-
-                    if is_target_index:
-                        object.__setattr__(gating, "state", GatingState.UNLOCKED)
-
-                    if step_item.slug == gating.target and ctx.start_at is not None:
-                        ctx = ctx.replace(start_at=None)
-            except (AttributeError, TypeError):
-                pass
+            # Clear start_at after unlocking via index match or slug match
+            if unlocked:
+                ctx = ctx.replace(start_at=None)
 
             ctx = executor._visit(step_item, ctx)
-
-            try:
-                if gating.unlock_if_match(step_item.slug, token.unique_id) or is_target_index:
-                    if ctx.start_at is not None:
-                        ctx = ctx.replace(start_at=None)
-            except (AttributeError, TypeError):
-                pass
 
         return ctx
 
@@ -195,7 +166,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         start_idx = ctx.start_at
 
         if not isinstance(start_idx, int):
-            return self._execute_slug_gated_for_steps(steps, ctx, executor)
+            return self._execute_slug_gated_legacy_for_steps(steps, ctx, executor)
 
         total_steps = len(steps)
         if start_idx < 0:

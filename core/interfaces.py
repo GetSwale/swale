@@ -51,10 +51,22 @@ class GatingManagerProtocol(Protocol):
 
     def should_skip_step(self, step_slug: str) -> bool: ...
 
+    def should_skip_index(self, index: int, total_steps: int) -> bool: ...
+
+    def _resolve_negative_index(self, index: int, total_steps: int) -> int: ...
+
     def unlock_if_match(
         self,
         step_slug: str,
         unique_token: Optional[str] = None
+    ) -> bool: ...
+
+    def unlock_if_match_with_index(
+        self,
+        slug: str,
+        unique_id: Optional[str],
+        current_index: int,
+        total_steps: int
     ) -> bool: ...
 
     def get_max_loops(self, step_slug: str) -> int: ...
