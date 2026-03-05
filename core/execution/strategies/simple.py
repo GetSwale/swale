@@ -70,8 +70,6 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 raise AttributeError(f"Step '{simple_step.slug}' has no _execute method")
 
             new_ctx = result
-            
-            executor._create_checkpoint_after_step(simple_step.slug, new_ctx)
 
             return new_ctx
 

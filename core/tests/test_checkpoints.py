@@ -515,8 +515,9 @@ class TestExecutorCheckpointIntegration:
             fn=set_test_result
         )
 
-        # Execute step (should create checkpoint)
+        # Execute step (should create checkpoint with middleware enabled)
         executor = PipelineExecutor()
+        executor.add_checkpoint_middleware()
         result_ctx = executor.execute(step, ctx)
 
         import os

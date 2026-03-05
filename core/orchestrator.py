@@ -81,9 +81,10 @@ class PipelineOrchestrator:
 
         for slug in step_slugs:
             step = self.registry.get_step(slug)
-            if step and hasattr(step, 'should_run') and step.should_run(context):
-                if hasattr(step, 'run'):
-                    step.run(context)
+            if step and hasattr(step, 'should_run') and not step.should_run(context):
+                continue
+            if step:
+                step._execute(context)  # Phase 1: All steps use _execute()
 
     def run_pipeline_with_config(self, context: Any, config: Any) -> None:
         """Run the pipeline with a specific configuration."""

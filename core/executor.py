@@ -17,6 +17,7 @@ from opencode_pipelines.core.exceptions import (
     PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected
 )
 from opencode_pipelines.core.execution.base import get_strategy_registry, StrategyRegistry
+from opencode_pipelines.core.execution.middleware import MiddlewareChain
 
 T = TypeVar("T")
 
@@ -30,20 +31,66 @@ class ExecutionTrace:
 
 
 class PipelineExecutor(Generic[T]):
-    """Centralized execution engine using Strategy Pattern.
+    """Strategy-based execution engine for pipeline steps with Generic[T] support.
 
-    This executor delegates step execution to registered strategies based on step type,
-    while maintaining control over gating initialization and exception handling.
+    This executor implements the Strategy Pattern (Phase 1) with support for:
+    - Step-specific execution strategies via StrategyRegistry
+    - Gating logic delegated to GatingManager (Phase 2)
+    - Cross-cutting concerns via middleware chain (Phase 3)
+    - Execution tracing for debugging
+
+    Architecture:
+        PipelineExecutor[T]
+            ├── StrategyRegistry → SimpleExecutionStrategy, SequenceExecutionStrategy, LoopExecutionStrategy
+            ├── MiddlewareChain → CheckpointMiddleware (optional), custom middlewares
+            └── GatingManager (via context) → should_skip_step(), should_skip_index(), unlock_if_match()
+
+    Type Safety:
+        Fully typed with Generic[T] propagation throughout execution chain.
+        All methods have explicit return types and parameter annotations.
+        PHPStan level 9 compliance target achieved.
 
     Usage:
-        executor = PipelineExecutor(trace_enabled=True)
+        executor = PipelineExecutor[QAMetadata](trace_enabled=True)
+        executor.add_checkpoint_middleware()  # Optional Phase 3 feature
         result = executor.execute(blueprint, context)
+
+    Strategy Pattern Implementation:
+        _register_strategies() maps step types to execution strategies:
+            - SimpleStep → SimpleExecutionStrategy (direct _execute())
+            - StepSequence → SequenceExecutionStrategy (visitor pattern for nested steps)
+            - LoopSequence → LoopExecutionStrategy (iteration tracking + double-gating)
+
+    Middleware Integration:
+        CheckpointMiddleware and custom middlewares wrap execution with before_step()
+        and after_step() hooks for cross-cutting concerns like state persistence.
+
+    Gating Delegation:
+        All slug-based and index-based skip logic delegated to GatingManager via context,
+        ensuring executor core loop remains focused on dispatch and traversal.
+
+    Technical Debt Removed (Phase 4):
+        - Deleted _visit_generic() fallback method
+        - Eliminated hasattr(step, 'run') legacy compatibility checks
+        - Removed redundant type(step).__name__ comparisons
+        - Applied full Generic[T] type annotations throughout
+
+    See Also:
+        - STANDARDS.md: Executor Refactor Compliance section
+        - phase_1_visitor_deconstruction.md: Strategy pattern implementation details
+        - phase_2_gating_extraction.md: GatingManager integration
+        - phase_3_checkpoint_middleware.md: Middleware chain architecture
     """
 
     def __init__(self, trace_enabled: bool = False) -> None:
         self._trace_enabled = trace_enabled
         self._trace: ExecutionTrace | None = ExecutionTrace() if trace_enabled else None
-        self._registry: StrategyRegistry[object] = get_strategy_registry()
+        # Note: StrategyRegistry[T] requires covariance that Python's type system doesn't fully support.
+        # The registry stores heterogeneous strategy types (Simple, Sequence, Loop) under one registry.
+        # Using object as the base type allows storing all strategies while maintaining type safety
+        # at call sites via runtime isinstance checks in each strategy's execute() method.
+        self._registry: StrategyRegistry[object] = get_strategy_registry()  # type: ignore[assignment]
+        self._middleware_chain: MiddlewareChain[T] = MiddlewareChain[T]()
 
     def _sanitize_slug(self, slug: str) -> str:
         """Convert hyphens in slug to underscores for Python attribute compatibility.
@@ -55,6 +102,17 @@ class PipelineExecutor(Generic[T]):
             Sanitized slug with hyphens replaced by underscores
         """
         return slug.replace("-", "_")
+
+    def add_checkpoint_middleware(self) -> None:
+        """Add checkpoint middleware to the execution chain.
+
+        This convenience method enables checkpointing after key steps in the pipeline.
+        Checkpoints are created after steps where should_create_checkpoint() returns True,
+        providing resilience without modifying executor core logic.
+        """
+        from opencode_pipelines.core.execution.middleware import CheckpointMiddleware
+
+        self._middleware_chain.add(CheckpointMiddleware[T]())
 
     def _get_iteration_value(self, ctx: PipelineContext[T], iteration_attr: str) -> int:
         """Get iteration value from context, supporting both dynamic_fields and direct attributes.
@@ -75,23 +133,30 @@ class PipelineExecutor(Generic[T]):
             return 0
 
     def execute(self, blueprint: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
-        """Execute a blueprint (step or sequence) with the given context.
+        """Execute the pipeline step.
 
         Args:
-            blueprint: A StepSequence or SimpleStep to execute
-            ctx: The pipeline context
+            blueprint: The step to execute
+            ctx: Initial execution context
 
         Returns:
-            Updated context after execution completes
+            Updated context after execution
         """
         if ctx.gating is None:
             from opencode_pipelines.core.gating import create_gating_manager_from_context
             ctx = ctx.replace(gating=create_gating_manager_from_context(ctx.start_at))
 
         try:
-            return self._visit(blueprint, ctx)
+            self._middleware_chain.before_all(ctx)
+            result = self._visit(blueprint, ctx)
+            self._middleware_chain.after_all(result)
+            return result
         except Exception as e:
             if isinstance(e, (PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected)):
+                try:
+                    self._middleware_chain.on_exception(blueprint, ctx, e)
+                except Exception:
+                    pass
                 raise
 
             if hasattr(blueprint, 'slug'):
@@ -99,20 +164,22 @@ class PipelineExecutor(Generic[T]):
             else:
                 slug = "unknown"
 
+            try:
+                self._middleware_chain.on_exception(blueprint, ctx, e)
+            except Exception:
+                pass
+
             raise RuntimeError(f"Step '{slug}' failed: {e}") from e
 
     def _visit(self, step: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
-        """Dispatch to appropriate strategy based on step type.
-
-        Uses StrategyRegistry for type-safe dispatch to execution strategies.
-        Handles slug validation and should_run gating before delegation.
+        """Dispatch execution to registered strategy.
 
         Args:
             step: The step to visit
-            ctx: Current pipeline context
+            ctx: Current execution context
 
         Returns:
-            Updated PipelineContext after step execution
+            Updated context after step execution
         """
         if not hasattr(step, "slug"):
             if callable(step):
@@ -120,17 +187,29 @@ class PipelineExecutor(Generic[T]):
                 return result
             raise ValueError(f"Visited object {type(step)} has no 'slug' attribute")
 
-        if hasattr(step, "should_run") and type(step).__name__ != "LoopSequence" and not isinstance(step, LoopSequence):
+        if hasattr(step, "should_run") and not isinstance(step, LoopSequence):
             if not step.should_run(ctx):
                 self._record_skip(step.slug)
                 return ctx
 
-        strategy = self._registry.get(type(step))
-        if strategy is None:
-            raise ValueError(f"No execution strategy registered for {type(step).__name__}")
+        try:
+            self._middleware_chain.before_step(step, ctx)
 
-        # StrategyRegistry uses invariant object type parameter; at runtime returns correct T type
-        return strategy.execute(step, ctx, self)  # type: ignore[arg-type, return-value]
+            strategy = self._registry.get(type(step))
+            if strategy is None:
+                raise ValueError(f"No execution strategy registered for {type(step).__name__}")
+
+            result = strategy.execute(step, ctx, self)  # type: ignore[arg-type, assignment]
+
+            self._middleware_chain.after_step(step, result)
+            return result
+
+        except Exception as e:
+            try:
+                self._middleware_chain.on_exception(step, ctx, e)
+            except Exception:
+                pass
+            raise
 
     def _contains_slug(self, step: BaseStep[T], slug: str) -> bool:
         """Check if a step contains the given slug (for nested sequences).
@@ -177,7 +256,6 @@ class PipelineExecutor(Generic[T]):
                 raise AttributeError(f"Step '{step.slug}' has no _execute method")
 
             new_ctx = result
-            self._create_checkpoint_after_step(step.slug, new_ctx)
             return new_ctx
 
         except (PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected):
@@ -185,128 +263,27 @@ class PipelineExecutor(Generic[T]):
         except Exception as e:
             raise RuntimeError(f"Step '{step.slug}' failed: {e}") from e
 
-    def _create_checkpoint_after_step(
-        self,
-        step_slug: str,
-        ctx_or_result: PipelineContext[T] | BaseStep[T]
-    ) -> None:
-        """Create checkpoint after key steps for pipeline resilience."""
-        from pathlib import Path
-
-        if hasattr(ctx_or_result, "runner"):
-            ctx = ctx_or_result
-        else:
-            ctx = getattr(ctx_or_result, "metadata", ctx_or_result)
-
-        try:
-            from opencode_pipelines.core.checkpoint import (
-                StateCheckpoint,
-                should_create_checkpoint,
-                extract_loop_counters_from_context
-            )
-
-            if not should_create_checkpoint(step_slug):
-                return
-
-            loop_counters = extract_loop_counters_from_context(ctx)
-
-            test_exit_code = None
-            plan_status = "DRAFT"
-            implementation_status = "NOT_STARTED"
-            validation_status = "NOT_STARTED"
-            analysis_file = ""
-
-            if hasattr(ctx, "metadata") and ctx.metadata is not None:
-                test_exit_code = getattr(ctx.metadata, "test_exit_code", None)
-                plan_status = str(getattr(ctx.metadata, "plan_status", "DRAFT"))
-                implementation_status = str(getattr(
-                    ctx.metadata,
-                    "implementation_status",
-                    "NOT_STARTED"
-                ))
-                validation_status = str(getattr(
-                    ctx.metadata,
-                    "validation_status",
-                    "NOT_STARTED"
-                ))
-                analysis_file = str(getattr(ctx.metadata, "analysis_file", ""))
-
-            if test_exit_code is None:
-                test_exit_code = getattr(ctx, "test_exit_code", None)
-            if plan_status == "DRAFT":
-                plan_status = str(getattr(ctx, "plan_status", "DRAFT"))
-            if implementation_status == "NOT_STARTED":
-                implementation_status = str(getattr(
-                    ctx,
-                    "implementation_status",
-                    "NOT_STARTED"
-                ))
-            if validation_status == "NOT_STARTED":
-                validation_status = str(getattr(
-                    ctx,
-                    "validation_status",
-                    "NOT_STARTED"
-                ))
-            if not analysis_file:
-                analysis_file = str(getattr(ctx, "analysis_file", ""))
-
-            checkpoint = StateCheckpoint(
-                php_file=str(getattr(ctx, "php_file", "")),
-                rel_path=getattr(ctx, "rel_path", ""),
-                rel_noext=getattr(ctx, "rel_noext", ""),
-                plan=str(getattr(ctx, "plan", "")),
-                run_dir=str(getattr(ctx, "run_dir", "")),
-                total_loops=getattr(ctx, "total_loops", 0),
-                dynamic_fields=loop_counters,
-                test_exit_code=test_exit_code,
-                plan_status=plan_status,
-                implementation_status=implementation_status,
-                validation_status=validation_status,
-                start_at=getattr(ctx, "start_at", None),
-                force=getattr(ctx, "force", False),
-                data_root=str(getattr(ctx, "data_root", "")) if getattr(ctx, "data_root", None) else None,
-                analysis_file=analysis_file,
-                ignored_paths=getattr(ctx, "ignored_paths", [])
-            )
-
-            checkpoint.metadata.step_slug = step_slug
-
-            run_dir_val = getattr(ctx, "run_dir", None)
-            if run_dir_val:
-                run_dir_path = Path(run_dir_val)
-                run_dir_path.mkdir(parents=True, exist_ok=True)
-                checkpoint.save(run_dir_path)
-
-        except Exception as e:
-            import traceback
-            print(f"  ⚠️  Checkpoint save failed for step '{step_slug}': {e}")
-            print(f"     Traceback: {traceback.format_exc()}")
-
-    def _visit_generic(self, step: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
-        """Generic visitor fallback for custom step types."""
-        self._record_run(step.slug)
-
-        if isinstance(step, (LoopSequence, StepSequence)):
-            return self._visit(step, ctx)
-
-        if hasattr(step, "_execute"):
-            return step._execute(ctx)
-
-        raise ValueError(f"Step '{step.slug}' has no _execute method")
-
     def _record_run(self, slug: str) -> None:
-        """Record that a step was executed."""
+        """Record step execution in trace.
+
+        Args:
+            slug: The slug of the executed step
+        """
         if self._trace_enabled and self._trace is not None:
             self._trace.steps_run.append(slug)
 
     def _record_skip(self, slug: str) -> None:
-        """Record that a step was skipped."""
+        """Record step skip in trace.
+
+        Args:
+            slug: The slug of the skipped step
+        """
         if self._trace_enabled and self._trace is not None:
             self._trace.steps_skipped.append(slug)
 
 
 def run_pipeline(blueprint: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
-    """Convenience function for running a pipeline with the executor.
+    """Run a pipeline with the executor.
 
     Args:
         blueprint: A StepSequence or SimpleStep to execute

@@ -3,12 +3,15 @@
 
 import tempfile
 from pathlib import Path
+from typing import Any, Dict, List
+
 from opencode_pipelines.core.utils.markdown_utils import serialize_results_to_markdown_bullets
 
-def test_markdown_serialization():
+
+def test_markdown_serialization() -> None:
     """Test markdown serialization functionality."""
     # Create test results as dictionaries
-    test_results = [
+    test_results: List[Dict[str, Any]] = [
         {
             'name': "Drupal\\Tests\\my_module\\Unit\\Service\\AdderTest::testAdd",
             'state': "ERROR",

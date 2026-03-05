@@ -108,6 +108,11 @@ class StrategyRegistry(Generic[T]):
 def get_strategy_registry() -> StrategyRegistry[object]:
     """Factory function to create and populate a fully configured registry.
 
+    Note: Returns StrategyRegistry[object] because the registry stores heterogeneous
+    strategy types (Simple, Sequence, Loop) that cannot be uniformly parameterized
+    with a single T at construction time. Callers must use type: ignore comments
+    when assigning to StrategyRegistry[T] fields.
+
     Returns:
         StrategyRegistry with all standard strategies registered:
         - SimpleStep → SimpleExecutionStrategy
@@ -119,7 +124,7 @@ def get_strategy_registry() -> StrategyRegistry[object]:
     from opencode_pipelines.core.execution.strategies.sequence import SequenceExecutionStrategy
     from opencode_pipelines.core.execution.strategies.loop import LoopExecutionStrategy
 
-    registry: StrategyRegistry[object] = StrategyRegistry()
+    registry: StrategyRegistry[object] = StrategyRegistry()  # type: ignore[type-arg]
     registry.register(SimpleStep, SimpleExecutionStrategy())
     registry.register(StepSequence, SequenceExecutionStrategy())
     registry.register(LoopSequence, LoopExecutionStrategy())

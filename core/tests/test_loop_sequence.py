@@ -23,6 +23,7 @@ on the PipelineContext dataclass via replace() pattern with object.__setattr__()
 
 import pytest
 from pathlib import Path
+from typing import Any, Optional
 from unittest.mock import Mock
 from dataclasses import replace
 
@@ -32,27 +33,47 @@ from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.runner import CommandRunner
 
 
-class MockCommandRunner(CommandRunner):
-    """Mock command runner for testing."""
+class MockCommandRunner:
+    """Mock command runner for testing implementing CommandRunnerProtocol."""
 
-    def __init__(self):
+    __slots__ = ()
+
+    def __init__(self) -> None:
         pass
 
-    def run(self, args, cwd=None, env=None, capture_output=False):
-        return 0, ""
-
-    def run_captured(self, args, cwd=None, env=None):
-        return 0, ""
+    @property
+    def project_root(self) -> Path:
+        return Path("/workspace")
 
     @property
-    def project_root(self):
-        return "/workspace"
+    def oc_run_path(self) -> Path:
+        return Path("/workspace/oc-run.sh")
+
+    def run(
+        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
+    ) -> int:
+        return 0
+
+    def run_captured(
+        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
+    ) -> tuple[int, str]:
+        return (0, "")
+
+    def run_oc(
+        self, agent: str, prompt: str, pipeline_name: Optional[str] = None, **kwargs: Any
+    ) -> int:
+        return 0
+
+    def run_ddev(
+        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
+    ) -> tuple[int, str]:
+        return (0, "")
 
 
 class TestLoopSlugConvention:
     """Tests for loop slug to attribute name conversion."""
 
-    def test_generic_loop_slug_creates_dynamic_attribute(self):
+    def test_generic_loop_slug_creates_dynamic_attribute(self) -> None:
         """Verify generic loop slugs create dynamic iteration attributes.
 
         The condition is checked AFTER execution, so it doesn't prevent first run.
