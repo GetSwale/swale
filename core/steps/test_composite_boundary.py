@@ -38,7 +38,7 @@ from opencode_pipelines.qa.models import QAMetadata
 # ============================================================================
 
 @pytest.fixture
-def basic_loop() -> LoopSequence:
+def basic_loop() -> LoopSequence[Any]:
     """Create a basic LoopSequence for testing."""
     return LoopSequence(
         name="Test Loop",
@@ -50,7 +50,7 @@ def basic_loop() -> LoopSequence:
 
 
 @pytest.fixture
-def basic_sequence() -> StepSequence:
+def basic_sequence() -> StepSequence[object]:
     """Create a basic StepSequence for testing."""
     return StepSequence()
 
@@ -87,20 +87,20 @@ def sample_context(tmp_path: Path) -> PipelineContext[QAMetadata]:
 class TestLoopBoundaryConditions:
     """Test loop boundary conditions and iteration logic."""
     
-    def test_loop_exits_at_max_loops_boundary(self, sample_context: PipelineContext[QAMetadata]):
+    def test_loop_exits_at_max_loops_boundary(self, sample_context: PipelineContext[QAMetadata]) -> None:
         """Test that loops exit exactly at max_loops boundary.
         
         A loop with max_loops=3 should execute exactly 3 iterations.
         """
-        iteration_count = [0]
+        iteration_count: list[int] = [0]
         
         def counting_fn(ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
             iteration_count[0] += 1
             return ctx
         
-        step = SimpleStep(name="Counting Step", slug="counting_step", fn=counting_fn)
+        step: SimpleStep[QAMetadata] = SimpleStep(name="Counting Step", slug="counting_step", fn=counting_fn)
         
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="Max Loops Test",
             slug="max_loops_test",
             max_loops=3,
@@ -113,15 +113,15 @@ class TestLoopBoundaryConditions:
         
         assert iteration_count[0] == 3
     
-    def test_should_run_dynamic_fields_only(self, sample_context: PipelineContext[QAMetadata]):
+    def test_should_run_dynamic_fields_only(self, sample_context: PipelineContext[QAMetadata]) -> None:
         """Test should_run with dynamic_fields iteration tracking.
 
         LoopSequence.should_run() uses dynamic_fields for iteration count storage.
         Direct attributes are not supported due to __slots__ on PipelineContext.
         """
-        step = SimpleStep(name="Test", slug="test_attr", fn=lambda c: c)
+        step: SimpleStep[QAMetadata] = SimpleStep(name="Test", slug="test_attr", fn=lambda c: c)
         
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="Attribute Test",
             slug="attr_test_loop",
             max_loops=5,
@@ -142,24 +142,24 @@ class TestLoopBoundaryConditions:
         ctx_done = sample_context.replace(dynamic_fields={"attr_test_loop_iteration": 5})
         assert not loop.should_run(ctx_done)  # 5 >= 5, no more iterations
     
-    def test_condition_before_vs_after_iteration(self, sample_context: PipelineContext[QAMetadata]):
+    def test_condition_before_vs_after_iteration(self, sample_context: PipelineContext[QAMetadata]) -> None:
         """Test that condition is checked both before and after each iteration.
         
         Loop should exit if condition returns False at either point.
         """
-        iteration_count = [0]
+        iteration_count: list[int] = [0]
         
         # Condition that fails after 2 iterations
         def failing_condition(ctx: PipelineContext[QAMetadata]) -> bool:
             return iteration_count[0] < 2
         
-        step = SimpleStep(
+        step: SimpleStep[QAMetadata] = SimpleStep(
             name="Conditioned Step",
             slug="conditioned_step",
             fn=lambda c: (iteration_count.__setitem__(0, iteration_count[0] + 1) or c)
         )
         
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="Double Check Test",
             slug="double_check_loop",
             max_loops=10,
@@ -173,13 +173,13 @@ class TestLoopBoundaryConditions:
         # Should exit at iteration 2 due to condition (not max_loops)
         assert iteration_count[0] == 2
     
-    def test_nested_loop_independence(self, sample_context: PipelineContext[QAMetadata]):
+    def test_nested_loop_independence(self, sample_context: PipelineContext[QAMetadata]) -> None:
         """Test that nested loops maintain independent counters.
         
         Outer and inner loops should track iterations independently without interference.
         """
-        outer_iterations = [0]
-        inner_iterations = [0]
+        outer_iterations: list[int] = [0]
+        inner_iterations: list[int] = [0]
         
         def outer_fn(ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
             outer_iterations[0] += 1
@@ -189,11 +189,11 @@ class TestLoopBoundaryConditions:
             inner_iterations[0] += 1
             return ctx
         
-        outer_step = SimpleStep(name="Outer", slug="outer_loop", fn=outer_fn)
-        inner_step = SimpleStep(name="Inner", slug="inner_loop", fn=inner_fn)
+        outer_step: SimpleStep[QAMetadata] = SimpleStep(name="Outer", slug="outer_loop", fn=outer_fn)
+        inner_step: SimpleStep[QAMetadata] = SimpleStep(name="Inner", slug="inner_loop", fn=inner_fn)
         
         # Create nested loops: outer -> [inner -> step]
-        inner_loop = LoopSequence(
+        inner_loop: LoopSequence[Any] = LoopSequence(
             name="Inner Loop",
             slug="inner_loop",
             max_loops=2,
@@ -202,7 +202,7 @@ class TestLoopBoundaryConditions:
         )
         inner_loop.add(inner_step)
         
-        outer_loop = LoopSequence(
+        outer_loop: LoopSequence[Any] = LoopSequence(
             name="Outer Loop",
             slug="outer_loop",
             max_loops=2,
@@ -217,12 +217,12 @@ class TestLoopBoundaryConditions:
         assert outer_iterations[0] == 2
         assert inner_iterations[0] == 4
     
-    def test_loop_with_no_steps(self, sample_context: PipelineContext[QAMetadata]):
+    def test_loop_with_no_steps(self, sample_context: PipelineContext[QAMetadata]) -> None:
         """Test loop execution with empty step list.
         
         Loops should handle zero steps gracefully without errors.
         """
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="Empty Loop",
             slug="empty_loop_test",
             max_loops=3,
@@ -233,20 +233,20 @@ class TestLoopBoundaryConditions:
         result = loop._execute(sample_context)
         assert result is not None
     
-    def test_loop_condition_none_always_runs_once(self, sample_context: PipelineContext[QAMetadata]):
+    def test_loop_condition_none_always_runs_once(self, sample_context: PipelineContext[QAMetadata]) -> None:
         """Test that loops with condition=None run at least once.
         
         When no condition is provided, the loop should execute based on max_loops only.
         """
-        iteration_count = [0]
+        iteration_count: list[int] = [0]
         
-        step = SimpleStep(
+        step: SimpleStep[QAMetadata] = SimpleStep(
             name="Always Runs",
             slug="always_runs",
             fn=lambda c: (iteration_count.__setitem__(0, iteration_count[0] + 1) or c)
         )
         
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="No Condition Test",
             slug="no_condition_loop",
             max_loops=1,
@@ -267,7 +267,7 @@ class TestLoopBoundaryConditions:
 class TestLegacyAPIEdgeCases:
     """Test legacy API edge cases and backward compatibility."""
     
-    def test_add_fn_none_raises_valueerror(self, basic_sequence: StepSequence):
+    def test_add_fn_none_raises_valueerror(self, basic_sequence: StepSequence[object]) -> None:
         """Test that add() with fn=None raises ValueError.
         
         The legacy add(slug, name, fn) API requires fn to be provided.
@@ -275,18 +275,18 @@ class TestLegacyAPIEdgeCases:
         with pytest.raises(ValueError, match="fn must be provided"):
             basic_sequence.add("test_slug", "Test Name", fn=None)
     
-    def test_contains_slug_deep_nesting_3plus_levels(self, sample_context: PipelineContext[QAMetadata]):
+    def test_contains_slug_deep_nesting_3plus_levels(self, sample_context: PipelineContext[QAMetadata]) -> None:
         """Test contains_slug() with 3+ levels of nesting.
         
         CompositeStep.contains_slug() should recursively search through deeply nested structures.
         """
         # Create 4 levels of nesting
-        level4 = SimpleStep(name="L4", slug="level_4_step", fn=lambda c: c)
+        level4: SimpleStep[Any] = SimpleStep(name="L4", slug="level_4_step", fn=lambda c: c)
         
-        level3_seq = StepSequence()
+        level3_seq: StepSequence[object] = StepSequence()
         level3_seq.add(level4)
         
-        level2_loop = LoopSequence(
+        level2_loop: LoopSequence[Any] = LoopSequence(
             name="Level 2",
             slug="level_2_loop",
             max_loops=1,
@@ -295,7 +295,7 @@ class TestLegacyAPIEdgeCases:
         )
         level2_loop.add(level3_seq)
         
-        level1_seq = StepSequence()
+        level1_seq: StepSequence[object] = StepSequence()
         level1_seq.add(level2_loop)
         
         # Test contains_slug works through all levels
@@ -303,14 +303,14 @@ class TestLegacyAPIEdgeCases:
         assert level1_seq.contains_slug("level_2_loop") is True
         assert level1_seq.contains_slug("nonexistent") is False
     
-    def test_legacy_add_with_callable(self, basic_sequence: StepSequence):
+    def test_legacy_add_with_callable(self, basic_sequence: StepSequence[object]) -> None:
         """Test legacy add() with callable function.
         
         The old API should support adding steps via slug/name/fn parameters.
         """
-        executed = []
+        executed: list[bool] = []
         
-        def test_fn(ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
+        def test_fn(ctx: PipelineContext[Any]) -> PipelineContext[Any]:
             executed.append(True)
             return ctx
         
@@ -319,7 +319,7 @@ class TestLegacyAPIEdgeCases:
         assert len(basic_sequence.steps) == 1
         assert basic_sequence.steps[0].slug == "test_slug"
     
-    def test_legacy_add_with_stepsequence(self, basic_sequence: StepSequence):
+    def test_legacy_add_with_stepsequence(self, basic_sequence: StepSequence[object]) -> None:
         """Test legacy add() with nested StepSequence.
         
         The old API should support nesting StepSequence objects.

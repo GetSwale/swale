@@ -39,7 +39,7 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         step: BaseStep[T],
         context: PipelineContext[T],
-        executor: "PipelineExecutor"
+        executor: "PipelineExecutor[T]"
     ) -> PipelineContext[T]:
         """Execute a simple step and return updated context.
 
@@ -56,13 +56,11 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected:
                 Control-flow exceptions that propagate without wrapping
         """
-        # Type-check and cast to SimpleStep for attribute access
         if not isinstance(step, SimpleStep):
             raise TypeError(f"SimpleExecutionStrategy requires SimpleStep, got {type(step)}")
 
-        simple_step: SimpleStep[T] = step  # type: ignore[assignment]
-        executor._record_run(simple_step.slug)  # type: ignore[attr-defined]
-
+        simple_step: SimpleStep[T] = step
+        
         try:
             if hasattr(simple_step, "_execute"):
                 result = simple_step._execute(context)
@@ -70,8 +68,8 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 raise AttributeError(f"Step '{simple_step.slug}' has no _execute method")
 
             new_ctx = result
-
-            executor._create_checkpoint_after_step(simple_step.slug, new_ctx)  # type: ignore[attr-defined]
+            
+            executor._create_checkpoint_after_step(simple_step.slug, new_ctx)
 
             return new_ctx
 

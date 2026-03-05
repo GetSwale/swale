@@ -30,6 +30,8 @@ from pathlib import Path
 from typing import Any, Generic, TypeVar
 from unittest.mock import Mock, MagicMock
 
+from opencode_pipelines.core.interfaces import CommandRunnerProtocol
+
 
 T = TypeVar("T")
 

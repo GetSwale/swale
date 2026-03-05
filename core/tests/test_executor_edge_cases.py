@@ -39,13 +39,13 @@ from opencode_pipelines.core.exceptions import (
 # ============================================================================
 
 @pytest.fixture
-def executor() -> PipelineExecutor:
+def executor() -> PipelineExecutor[object]:
     """Create a PipelineExecutor instance for testing."""
     return PipelineExecutor(trace_enabled=True)
 
 
 @pytest.fixture
-def basic_step() -> SimpleStep:
+def basic_step() -> SimpleStep[QAMetadata]:
     """Create a simple test step."""
     def dummy_fn(ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
         return ctx
@@ -75,7 +75,7 @@ def pipeline_context_with_gating(tmp_path: Path) -> PipelineContext[QAMetadata]:
         rel_noext="Foo",
     )
     
-    runner = Mock()
+    runner: Mock = Mock()
     gating = create_gating_manager_from_context(None)
     
     return PipelineContext[QAMetadata](
@@ -99,7 +99,7 @@ def pipeline_context_with_index_start(tmp_path: Path) -> PipelineContext[QAMetad
         rel_noext="Foo",
     )
     
-    runner = Mock()
+    runner: Mock = Mock()
     gating = create_gating_manager_from_context(2)  # Start at index 2
     
     return PipelineContext[QAMetadata](
@@ -123,7 +123,7 @@ def pipeline_context_with_slug_start(tmp_path: Path) -> PipelineContext[QAMetada
         rel_noext="Foo",
     )
     
-    runner = Mock()
+    runner: Mock = Mock()
     gating = create_gating_manager_from_context("step_b")  # Start at slug 'step_b'
     
     return PipelineContext[QAMetadata](
@@ -143,14 +143,14 @@ def pipeline_context_with_slug_start(tmp_path: Path) -> PipelineContext[QAMetada
 class TestIndexBasedStartAt:
     """Test index-based start_at edge cases and slug resolution."""
     
-    def test_negative_index_resolution(self, executor: PipelineExecutor, 
-                                       pipeline_context_with_gating: PipelineContext[QAMetadata],
-                                       tmp_path: Path):
+    def test_negative_index_resolution(self, executor: PipelineExecutor[object], 
+                                        pipeline_context_with_gating: PipelineContext[QAMetadata],
+                                        tmp_path: Path) -> None:
         """Test that negative indices resolve from end of step list.
         
         start_at=-1 should execute only the last step in a sequence.
         """
-        steps = [
+        steps: list[SimpleStep[QAMetadata]] = [
             SimpleStep(name="Step A", slug="step_a", fn=lambda c: c),
             SimpleStep(name="Step B", slug="step_b", fn=lambda c: c),
             SimpleStep(name="Step C", slug="step_c", fn=lambda c: c),
@@ -166,12 +166,13 @@ class TestIndexBasedStartAt:
         result = executor.execute(sequence, ctx)
         
         # Only step_c should have been executed (last step)
+        assert executor._trace is not None
         assert "step_c" in executor._trace.steps_run
         assert "step_a" not in executor._trace.steps_run
         assert "step_b" not in executor._trace.steps_run
     
-    def test_out_of_bounds_negative_index(self, executor: PipelineExecutor,
-                                          pipeline_context_with_gating: PipelineContext[QAMetadata]):
+    def test_out_of_bounds_negative_index(self, executor: PipelineExecutor[object],
+                                          pipeline_context_with_gating: PipelineContext[QAMetadata]) -> None:
         """Test that out-of-bounds negative indices are handled gracefully.
         
         start_at=-100 on a 3-step sequence should execute all steps.
@@ -191,15 +192,16 @@ class TestIndexBasedStartAt:
         # Should not raise, should execute all steps
         result = executor.execute(sequence, ctx)
         
+        assert executor._trace is not None
         assert len(executor._trace.steps_run) == 3
     
-    def test_positive_out_of_bounds_index(self, executor: PipelineExecutor,
-                                          pipeline_context_with_gating: PipelineContext[QAMetadata]):
+    def test_positive_out_of_bounds_index(self, executor: PipelineExecutor[object],
+                                          pipeline_context_with_gating: PipelineContext[QAMetadata]) -> None:
         """Test that positive out-of-bounds indices result in no execution.
         
         start_at=9999 on a 3-step sequence should skip all steps.
         """
-        steps = [
+        steps: list[SimpleStep[QAMetadata]] = [
             SimpleStep(name="Step A", slug="step_a", fn=lambda c: c),
             SimpleStep(name="Step B", slug="step_b", fn=lambda c: c),
             SimpleStep(name="Step C", slug="step_c", fn=lambda c: c),
@@ -214,17 +216,18 @@ class TestIndexBasedStartAt:
         result = executor.execute(sequence, ctx)
         
         # No steps should execute
+        assert executor._trace is not None
         assert len(executor._trace.steps_run) == 0
         assert len(executor._trace.steps_skipped) == 3
     
-    def test_non_existent_slug_resolution(self, executor: PipelineExecutor,
-                                          pipeline_context_with_slug_start: PipelineContext[QAMetadata]):
+    def test_non_existent_slug_resolution(self, executor: PipelineExecutor[object],
+                                          pipeline_context_with_slug_start: PipelineContext[QAMetadata]) -> None:
         """Test that non-existent slugs result in all steps being skipped.
         
         When start_at points to a slug that doesn't exist in the sequence,
         all steps should be skipped gracefully.
         """
-        steps = [
+        steps: list[SimpleStep[QAMetadata]] = [
             SimpleStep(name="Step A", slug="step_a", fn=lambda c: c),
             SimpleStep(name="Step B", slug="step_b", fn=lambda c: c),
             SimpleStep(name="Step C", slug="step_c", fn=lambda c: c),
@@ -238,16 +241,17 @@ class TestIndexBasedStartAt:
         result = executor.execute(sequence, pipeline_context_with_slug_start)
         
         # All steps should execute (step_b exists)
+        assert executor._trace is not None
         assert "step_a" not in executor._trace.steps_run  # Skipped
         assert "step_b" in executor._trace.steps_run
         assert "step_c" in executor._trace.steps_run
     
-    def test_mixed_index_slug_edge_cases(self, executor: PipelineExecutor,
-                                          pipeline_context_with_gating: PipelineContext[QAMetadata]):
+    def test_mixed_index_slug_edge_cases(self, executor: PipelineExecutor[object],
+                                          pipeline_context_with_gating: PipelineContext[QAMetadata]) -> None:
         """Test edge cases mixing index and slug resolution patterns."""
         
         # Test case 1: Index-based start with nested sequences
-        inner_steps = [
+        inner_steps: list[SimpleStep[QAMetadata]] = [
             SimpleStep(name="Inner A", slug="inner_a", fn=lambda c: c),
             SimpleStep(name="Inner B", slug="inner_b", fn=lambda c: c),
         ]
@@ -261,13 +265,14 @@ class TestIndexBasedStartAt:
         result = executor.execute(outer_sequence, ctx)
         
         # Should skip first step, execute second
+        assert executor._trace is not None
         assert "inner_a" not in executor._trace.steps_run
         assert "inner_b" in executor._trace.steps_run
     
-    def test_index_zero_execution(self, executor: PipelineExecutor,
-                                  pipeline_context_with_gating: PipelineContext[QAMetadata]):
+    def test_index_zero_execution(self, executor: PipelineExecutor[object],
+                                  pipeline_context_with_gating: PipelineContext[QAMetadata]) -> None:
         """Test that start_at=0 executes all steps from beginning."""
-        steps = [
+        steps: list[SimpleStep[QAMetadata]] = [
             SimpleStep(name="Step A", slug="step_a", fn=lambda c: c),
             SimpleStep(name="Step B", slug="step_b", fn=lambda c: c),
         ]
@@ -281,21 +286,23 @@ class TestIndexBasedStartAt:
         result = executor.execute(sequence, ctx)
         
         # All steps should execute
+        assert executor._trace is not None
         assert "step_a" in executor._trace.steps_run
         assert "step_b" in executor._trace.steps_run
     
-    def test_index_single_step_sequence(self, executor: PipelineExecutor,
-                                        pipeline_context_with_gating: PipelineContext[QAMetadata]):
+    def test_index_single_step_sequence(self, executor: PipelineExecutor[object],
+                                        pipeline_context_with_gating: PipelineContext[QAMetadata]) -> None:
         """Test index gating with single-step sequences."""
         step = SimpleStep(name="Only Step", slug="only", fn=lambda c: c)
         
         # Test start_at=0 (should execute)
         ctx = pipeline_context_with_gating.replace(start_at=0)
         
-        sequence = StepSequence()
+        sequence: StepSequence[SimpleStep[QAMetadata]] = StepSequence()
         sequence.add(step)
         
         result = executor.execute(sequence, ctx)
+        assert executor._trace is not None
         assert "only" in executor._trace.steps_run
         
         # Reset trace
@@ -304,6 +311,7 @@ class TestIndexBasedStartAt:
         # Test start_at=1 (should skip)
         ctx = pipeline_context_with_gating.replace(start_at=1)
         result = executor.execute(sequence, ctx)
+        assert executor._trace is not None
         assert "only" not in executor._trace.steps_run
 
 
@@ -325,11 +333,12 @@ class TestGatingIntegrationFailures:
         
         step = SimpleStep(name="Test Step", slug="test_step", fn=lambda c: c)
         
-        sequence = StepSequence()
+        sequence: StepSequence[SimpleStep] = StepSequence()
         sequence.add(step)
         
         # Should not raise, should auto-initialize gating
         result = executor.execute(sequence, ctx)
+        assert executor._trace is not None
         assert "test_step" in executor._trace.steps_run
     
     def test_dynamic_field_missing(self, executor: PipelineExecutor,
@@ -401,6 +410,7 @@ class TestGatingIntegrationFailures:
         result = executor.execute(sequence, pipeline_context_with_slug_start)
         
         # step_b should execute (exact match)
+        assert executor._trace is not None
         assert "step_b" in executor._trace.steps_run
     
     def test_dynamic_fields_type_conversion(self, executor: PipelineExecutor,
@@ -786,13 +796,13 @@ class TestGenericStepHandling:
             def __init__(self) -> None:
                 self.name = "Mock Step"
         
-        mock_step = MockStep()
+        mock_step: Any = MockStep()
         
         executor_no_trace = PipelineExecutor(trace_enabled=True)
         
         # The error is wrapped in RuntimeError by the execute method
         with pytest.raises(RuntimeError, match="No execution strategy registered"):
-            executor_no_trace.execute(mock_step, pipeline_context_with_gating)
+            executor_no_trace.execute(mock_step, pipeline_context_with_gating)  # type: ignore[arg-type]
 
 
 # ============================================================================
@@ -830,6 +840,7 @@ class TestEdgeCaseScenarios:
         level1.add(level2)
         
         result = executor.execute(level1, pipeline_context_with_gating)
+        assert executor._trace is not None
         assert "l3_step" in executor._trace.steps_run
     
     def test_loop_with_empty_steps(self, executor: PipelineExecutor,
@@ -863,6 +874,7 @@ class TestEdgeCaseScenarios:
         
         result = executor.execute(skip_step, pipeline_context_with_gating)
         
+        assert executor._trace is not None
         assert "skip_me" in executor._trace.steps_skipped
         assert "skip_me" not in executor._trace.steps_run
     
@@ -876,6 +888,7 @@ class TestEdgeCaseScenarios:
         
         result = executor.execute(step, pipeline_context_with_gating)
         
+        assert executor._trace is not None
         assert "my-custom-slug" in executor._trace.steps_run
         
         # Verify sanitization works

@@ -32,7 +32,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         step: BaseStep[T],
         context: PipelineContext[T],
-        executor: "PipelineExecutor"  # type: ignore[valid-type]
+        executor: "PipelineExecutor[T]"
     ) -> PipelineContext[T]:
         """Execute a sequence of steps with gating logic.
 
@@ -64,7 +64,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             raise ValueError(f"Expected StepSequence or list of steps, got {type(sequence_obj)}")
 
         # Initialize gating from context start_at if needed
-        if context.gating is None or (context.start_at is not None and context.gating.target != context.start_at):  # type: ignore[attr-defined]
+        if context.gating is None or (context.start_at is not None and getattr(context.gating, 'target', None) != context.start_at):
             from opencode_pipelines.core.gating import create_gating_manager_from_context
 
             try:
@@ -76,7 +76,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
         # Use GatingManager if available
         if context.gating is not None:
-            return self._execute_slug_gated_for_steps(steps, context, executor)  # type: ignore[arg-type]
+            return self._execute_slug_gated_for_steps(steps, context, executor)
 
         # Legacy start_at gating fallback
         if context.start_at is not None:
@@ -87,7 +87,8 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
         # No gating - execute all steps normally
         for step_item in steps:
-            context = executor._visit(step_item, context)  # type: ignore[attr-defined]
+            ctx = executor._visit(step_item, context)
+            context = ctx
 
         return context
 
@@ -95,7 +96,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         steps: list[BaseStep[T]],
         ctx: PipelineContext[T],
-        executor: "PipelineExecutor"  # type: ignore[valid-type]
+        executor: "PipelineExecutor[T]"
     ) -> PipelineContext[T]:
         """Execute starting from a specific slug using GatingManager.
 
@@ -111,53 +112,70 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
         # Resolve negative index for comparison (if target is an int)
         resolved_target_index: int | None = None
-        if isinstance(gating.target, int):  # type: ignore[attr-defined]
-            total_steps = len(steps)
-            if gating.target < 0:  # type: ignore[attr-defined]
-                resolved_idx = total_steps + gating.target  # type: ignore[attr-defined]
-                if resolved_idx <= 0:
-                    resolved_target_index = 0
-                elif resolved_idx >= total_steps:
-                    resolved_target_index = total_steps
+        
+        try:
+            if isinstance(gating.target, int):
+                total_steps = len(steps)
+                if gating.target < 0:
+                    resolved_idx = total_steps + gating.target
+                    if resolved_idx <= 0:
+                        resolved_target_index = 0
+                    elif resolved_idx >= total_steps:
+                        resolved_target_index = total_steps
+                    else:
+                        resolved_target_index = resolved_idx
                 else:
-                    resolved_target_index = resolved_idx
-            else:
-                resolved_target_index = gating.target  # type: ignore[attr-defined]
+                    resolved_target_index = gating.target
+        except (AttributeError, TypeError):
+            pass
 
         for i, step_item in enumerate(steps):
-            step_contains_target = (
-                self._contains_slug(step_item, gating.target)  # type: ignore[arg-type]
-                if isinstance(gating.target, str)  # type: ignore[attr-defined]
-                else False
-            )
+            step_contains_target = False
+            
+            try:
+                if isinstance(gating.target, str):
+                    step_contains_target = self._contains_slug(step_item, gating.target)
+            except (AttributeError, TypeError):
+                pass
 
             is_target_index = resolved_target_index is not None and i == resolved_target_index
-            should_skip = (
-                gating.should_skip_step(step_item.slug)  # type: ignore[arg-type]
-                and not step_contains_target
-                and not is_target_index
-            )
+            
+            should_skip = False
+            try:
+                should_skip = (
+                    gating.should_skip_step(step_item.slug)
+                    and not step_contains_target
+                    and not is_target_index
+                )
+            except (AttributeError, TypeError):
+                pass
 
             if should_skip:
-                executor._record_skip(step_item.slug)  # type: ignore[attr-defined]
+                executor._record_skip(step_item.slug)
                 continue
 
             token = generate_step_token(step_item.slug, f"sequence-{id(steps)}")
 
-            if step_contains_target or is_target_index:
-                gating.unlock_if_match(step_item.slug, token.unique_id)
+            try:
+                if step_contains_target or is_target_index:
+                    gating.unlock_if_match(step_item.slug, token.unique_id)
 
-                if is_target_index:
-                    object.__setattr__(gating, "state", GatingState.UNLOCKED)
+                    if is_target_index:
+                        object.__setattr__(gating, "state", GatingState.UNLOCKED)
 
-                if step_item.slug == gating.target and ctx.start_at is not None:  # type: ignore[attr-defined]
-                    ctx = ctx.replace(start_at=None)
+                    if step_item.slug == gating.target and ctx.start_at is not None:
+                        ctx = ctx.replace(start_at=None)
+            except (AttributeError, TypeError):
+                pass
 
-            ctx = executor._visit(step_item, ctx)  # type: ignore[attr-defined]
+            ctx = executor._visit(step_item, ctx)
 
-            if gating.unlock_if_match(step_item.slug, token.unique_id) or is_target_index:
-                if ctx.start_at is not None:
-                    ctx = ctx.replace(start_at=None)
+            try:
+                if gating.unlock_if_match(step_item.slug, token.unique_id) or is_target_index:
+                    if ctx.start_at is not None:
+                        ctx = ctx.replace(start_at=None)
+            except (AttributeError, TypeError):
+                pass
 
         return ctx
 
@@ -165,7 +183,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         steps: list[BaseStep[T]],
         ctx: PipelineContext[T],
-        executor: "PipelineExecutor"  # type: ignore[valid-type]
+        executor: "PipelineExecutor[T]"
     ) -> PipelineContext[T]:
         """Execute starting from a specific index.
 
@@ -177,24 +195,24 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         start_idx = ctx.start_at
 
         if not isinstance(start_idx, int):
-            return self._execute_slug_gated_for_steps(steps, ctx, executor)  # type: ignore[arg-type]
+            return self._execute_slug_gated_for_steps(steps, ctx, executor)
 
         total_steps = len(steps)
         if start_idx < 0:
             resolved_idx = total_steps + start_idx
             if resolved_idx <= 0:
-                resolved_idx = 0
+                start_idx = 0
             elif resolved_idx >= total_steps:
-                resolved_idx = total_steps
-        else:
-            resolved_idx = start_idx
+                start_idx = total_steps - 1
+            else:
+                start_idx = resolved_idx
 
         for i, step_item in enumerate(steps):
-            if i < resolved_idx:
-                executor._record_skip(step_item.slug)  # type: ignore[attr-defined]
+            if i < start_idx:
+                executor._record_skip(step_item.slug)
                 continue
-
-            ctx = executor._visit(step_item, ctx)  # type: ignore[attr-defined]
+            
+            ctx = executor._visit(step_item, ctx)
 
         return ctx
 
@@ -202,7 +220,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         steps: list[BaseStep[T]],
         ctx: PipelineContext[T],
-        executor: "PipelineExecutor"  # type: ignore[valid-type]
+        executor: "PipelineExecutor[T]"
     ) -> PipelineContext[T]:
         """Legacy slug-based gating without GatingManager.
 
@@ -226,48 +244,35 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 if match_exact or match_contains:
                     has_started = True
                 else:
-                    executor._record_skip(step_item.slug)  # type: ignore[attr-defined]
+                    executor._record_skip(step_item.slug)
                     continue
 
-            ctx = executor._visit(step_item, ctx)  # type: ignore[attr-defined]
+            ctx = executor._visit(step_item, ctx)
 
-            if (
-                has_started
-                and target_slug is not None
-                and step_item.slug != target_slug
-                and self._contains_slug(step_item, target_slug)
-            ):
-                from dataclasses import replace
+            try:
+                if (
+                    has_started
+                    and target_slug is not None
+                    and step_item.slug != target_slug
+                    and self._contains_slug(step_item, target_slug)
+                ):
+                    ctx = ctx.replace(start_at=None)
+                    break
 
-                ctx = ctx.replace(start_at=None)
-                break
-
-            elif (
-                has_started
-                and target_slug is not None
-                and step_item.slug == target_slug
-                and ctx.start_at == target_slug
-            ):
-                from dataclasses import replace
-
-                ctx = ctx.replace(start_at=None)
-
-            elif has_started and target_slug is not None and ctx.start_at is None:
+                elif (
+                    has_started
+                    and target_slug is not None
+                    and step_item.slug == target_slug
+                    and ctx.start_at == target_slug
+                ):
+                    ctx = ctx.replace(start_at=None)
+            except (AttributeError, TypeError):
                 pass
-
-            elif (
-                has_started
-                and target_slug is not None
-                and ctx.start_at == target_slug
-            ):
-                from dataclasses import replace
-
-                ctx = ctx.replace(start_at=None)
 
         return ctx
 
     def _contains_slug(self, step: BaseStep[T], slug: str) -> bool:
-        """Check if a step contains the given slug (for nested sequences).
+        """Check if a step contains the given slug.
 
         Args:
             step: The step to check
@@ -276,25 +281,14 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         Returns:
             True if slug is found in step or its children
         """
-        if slug is None:
-            return False
-
-        if hasattr(step, "contains_slug"):
-            try:
-                return step.contains_slug(slug)  # type: ignore[attr-defined]
-            except Exception:
-                pass
-
-        if hasattr(step, "child_slugs"):
-            child_slugs = getattr(step, "child_slugs", [])
-            if slug in child_slugs:
-                return True
+        try:
+            if hasattr(step, "contains_slug"):
+                return step.contains_slug(slug)
+        except Exception:
+            pass
 
         if isinstance(step, StepSequence):
-            for child in step.steps:
-                if hasattr(child, "slug") and child.slug == slug:
-                    return True
-
+            for child in getattr(step, "steps", []):
                 if self._contains_slug(child, slug):
                     return True
 

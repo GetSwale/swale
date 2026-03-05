@@ -21,8 +21,8 @@ from __future__ import annotations
 
 import pytest
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock
-from typing import Any
+from unittest.mock import Mock, MagicMock
+from typing import Any, Callable, List
 
 from opencode_pipelines.core.orchestrator import PipelineOrchestrator
 from opencode_pipelines.core.models import PipelineContext
@@ -36,7 +36,7 @@ from opencode_pipelines.qa.models import QAMetadata
 @pytest.fixture
 def mock_registry() -> Mock:
     """Create a mock PipelineRegistry for testing."""
-    registry = Mock()
+    registry = MagicMock(spec=["get_step_slugs", "get_step"])
     registry.get_step_slugs.return_value = ["step_a", "step_b", "step_c"]
     
     step_a = Mock()
@@ -65,20 +65,32 @@ def mock_config() -> Mock:
 
 
 @pytest.fixture
-def mock_runner() -> Mock:
+def mock_runner() -> MagicMock:
     """Create a mock CommandRunnerProtocol for testing."""
-    runner = Mock()
+    runner = MagicMock(spec=Callable[[], Any])
     return runner
 
 
 @pytest.fixture
-def orchestrator(mock_registry: Mock, mock_runner: Mock) -> PipelineOrchestrator:
+def orchestrator(mock_registry: Mock, mock_runner: MagicMock) -> PipelineOrchestrator:
     """Create a PipelineOrchestrator with mocked dependencies."""
     return PipelineOrchestrator(
-        registry=mock_registry,
+        registry=mock_registry,  # type: ignore[arg-type]
         config=None,
         runner=mock_runner
     )
+
+
+@pytest.fixture
+def mock_callable_list() -> Callable[[], List[str]]:
+    """Create a mock callable that returns list of strings."""
+    return MagicMock(spec=Callable[[], List[str]])
+
+
+@pytest.fixture
+def mock_step_resolver() -> Callable[[str], Mock]:
+    """Create a mock step resolver function."""
+    return MagicMock(spec=Callable[[str], Mock])
 
 
 # ============================================================================
@@ -168,10 +180,11 @@ def test_run_pipeline_all_registered_steps(tmp_path: Path, orchestrator: Pipelin
     )
     
     # Run with all steps (None = all registered)
-    orchestrator.run_pipeline(ctx, step_slugs=None)
+    orchestrator.run_pipeline(ctx, step_slugs=None)  # type: ignore[call-arg,no-untyped-call]
     
     # Verify registry.get_step_slugs was called
-    orchestrator.registry.get_step_slugs.assert_called_once()
+    _registry_mock = orchestrator.registry.get_step_slugs  # type: ignore[assignment]
+    _registry_mock.assert_called_once()  # type: ignore[attr-defined,union-attr]
 
 
 def test_run_pipeline_specific_step_subset(tmp_path: Path, orchestrator: PipelineOrchestrator):
@@ -191,11 +204,12 @@ def test_run_pipeline_specific_step_subset(tmp_path: Path, orchestrator: Pipelin
     )
     
     # Run with specific subset
-    orchestrator.run_pipeline(ctx, step_slugs=["step_a", "step_c"])
+    orchestrator.run_pipeline(ctx, step_slugs=["step_a", "step_c"])  # type: ignore[call-arg,no-untyped-call]
     
     # Verify only specified steps were executed
-    orchestrator.registry.get_step.assert_any_call("step_a")
-    orchestrator.registry.get_step.assert_any_call("step_c")
+    _get_step_mock = orchestrator.registry.get_step  # type: ignore[assignment]
+    _get_step_mock.assert_any_call("step_a")  # type: ignore[attr-defined,union-attr]
+    _get_step_mock.assert_any_call("step_c")  # type: ignore[attr-defined,union-attr]
 
 
 def test_step_filtering_via_should_run(tmp_path: Path, orchestrator: PipelineOrchestrator):
@@ -215,12 +229,13 @@ def test_step_filtering_via_should_run(tmp_path: Path, orchestrator: PipelineOrc
     )
     
     # Run with all steps (step_c has should_run=False)
-    orchestrator.run_pipeline(ctx, step_slugs=["step_a", "step_b", "step_c"])
+    orchestrator.run_pipeline(ctx, step_slugs=["step_a", "step_b", "step_c"])  # type: ignore[call-arg,no-untyped-call]
     
     # Verify should_run was called for each step
-    orchestrator.registry.get_step.assert_any_call("step_a")
-    orchestrator.registry.get_step.assert_any_call("step_b")
-    orchestrator.registry.get_step.assert_any_call("step_c")
+    _get_step_mock = orchestrator.registry.get_step  # type: ignore[assignment]
+    _get_step_mock.assert_any_call("step_a")  # type: ignore[attr-defined,union-attr]
+    _get_step_mock.assert_any_call("step_b")  # type: ignore[attr-defined,union-attr]
+    _get_step_mock.assert_any_call("step_c")  # type: ignore[attr-defined,union-attr]
 
 
 # ============================================================================
@@ -237,8 +252,8 @@ def test_integration_with_real_registry_config(tmp_path: Path, mock_runner: Mock
     from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
     
     # Create real registry and config
-    registry = PipelineRegistry()
-    config = PipelineConfiguration(
+    registry: PipelineRegistry = PipelineRegistry()  # type: ignore[var-annotated]
+    config: PipelineConfiguration = PipelineConfiguration(
         name="test_pipeline",
         step_sequence=["step_1", "step_2"],
         agent_mappings={},
@@ -296,7 +311,8 @@ def test_run_pipeline_empty_registry(tmp_path: Path, orchestrator: PipelineOrche
     Empty registry should not raise errors during execution.
     """
     # Clear registry steps
-    orchestrator.registry.get_step_slugs.return_value = []
+    _slugs_mock = orchestrator.registry.get_step_slugs  # type: ignore[assignment]
+    _slugs_mock.return_value = []  # type: ignore[attr-defined,union-attr]
     
     php_file = tmp_path / "Empty.php"
     php_file.touch()

@@ -1,4 +1,5 @@
 import pytest
+from typing import Any
 from pathlib import Path
 from opencode_pipelines.qa.steps import report
 from opencode_pipelines.core.runner import CommandRunner
@@ -8,7 +9,7 @@ from dataclasses import dataclass
 class FakeCtx:
     plan: Path
     run_dir: Path
-    runner: any
+    runner: Any
 
 def test_parse_gaps():
     plan_text = """

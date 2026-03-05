@@ -1,6 +1,6 @@
 import os
 from dataclasses import dataclass, field, replace
-from typing import Optional
+from typing import Optional, Any
 
 # Add the source directory to the path so we can import our modules
 
@@ -16,7 +16,7 @@ class MockContext:
     plan: str = "some-plan"
     strategic_loop: int = 0
     total_loops: int = 0
-    gating: Optional[any] = None
+    gating: Optional[Any] = None
 
     def replace(self, **kwargs):
         return replace(self, **kwargs)

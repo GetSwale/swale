@@ -237,7 +237,8 @@ class LoopSequence(CompositeStep[T], Generic[T]):
         from opencode_pipelines.core.executor import PipelineExecutor
 
         executor: PipelineExecutor[Any] = PipelineExecutor()
-        return executor.execute(self, ctx)  # type: ignore[arg-type, return-value]
+        result: PipelineContext[T] = executor.execute(self, ctx)
+        return result
 
     def _get_iteration_value(self, ctx: PipelineContext[T], iteration_attr: str) -> int:
         if hasattr(ctx, "dynamic_fields") and iteration_attr in ctx.dynamic_fields:
@@ -363,7 +364,8 @@ class StepSequence(CompositeStep[T], Generic[T]):
         from opencode_pipelines.core.executor import PipelineExecutor
 
         executor: PipelineExecutor[Any] = PipelineExecutor()
-        return executor.execute(self, ctx)  # type: ignore[arg-type, return-value]
+        result: PipelineContext[T] = executor.execute(self, ctx)
+        return result
 
     def contains_slug(self, slug: str) -> bool:
         """Recursively check if this sequence or any nested steps contain the slug.

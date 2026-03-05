@@ -16,7 +16,7 @@ from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.exceptions import (
     PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected
 )
-from opencode_pipelines.core.execution.base import get_strategy_registry
+from opencode_pipelines.core.execution.base import get_strategy_registry, StrategyRegistry
 
 T = TypeVar("T")
 
@@ -43,7 +43,7 @@ class PipelineExecutor(Generic[T]):
     def __init__(self, trace_enabled: bool = False) -> None:
         self._trace_enabled = trace_enabled
         self._trace: ExecutionTrace | None = ExecutionTrace() if trace_enabled else None
-        self._registry = get_strategy_registry()  # type: ignore[assignment]
+        self._registry: StrategyRegistry[object] = get_strategy_registry()
 
     def _sanitize_slug(self, slug: str) -> str:
         """Convert hyphens in slug to underscores for Python attribute compatibility.
@@ -129,7 +129,8 @@ class PipelineExecutor(Generic[T]):
         if strategy is None:
             raise ValueError(f"No execution strategy registered for {type(step).__name__}")
 
-        return strategy.execute(step, ctx, self)  # type: ignore[arg-type]
+        # StrategyRegistry uses invariant object type parameter; at runtime returns correct T type
+        return strategy.execute(step, ctx, self)  # type: ignore[arg-type, return-value]
 
     def _contains_slug(self, step: BaseStep[T], slug: str) -> bool:
         """Check if a step contains the given slug (for nested sequences).
@@ -146,8 +147,8 @@ class PipelineExecutor(Generic[T]):
 
         if hasattr(step, "contains_slug"):
             try:
-                return step.contains_slug(slug)  # type: ignore[attr-defined]
-            except Exception:
+                return step.contains_slug(slug)
+            except (AttributeError, TypeError):
                 pass
 
         if hasattr(step, "child_slugs"):

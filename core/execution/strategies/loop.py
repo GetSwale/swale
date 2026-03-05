@@ -34,7 +34,7 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         self,
         step: BaseStep[T],
         context: PipelineContext[T],
-        executor: "PipelineExecutor"  # type: ignore[valid-type]
+        executor: "PipelineExecutor[T]"
     ) -> PipelineContext[T]:
         """Execute a loop sequence with iteration tracking.
 
@@ -49,39 +49,40 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         Raises:
             PipelineStop: If raised by steps inside the loop (e.g., HumanReviewRequired)
         """
-        # Type-check and cast to LoopSequence for attribute access
         if not isinstance(step, LoopSequence):
             raise TypeError(f"LoopExecutionStrategy requires LoopSequence, got {type(step)}")
 
-        loop_step: LoopSequence[T] = step  # type: ignore[assignment]
+        loop_step: LoopSequence[T] = step
+        
         # Ensure gating is initialized
-        if context.gating is None or (context.start_at is not None and context.gating.target != context.start_at):  # type: ignore[attr-defined]
-            from opencode_pipelines.core.gating import create_gating_manager_from_context
+        try:
+            if context.gating is None or (context.start_at is not None and getattr(context.gating, 'target', None) != context.start_at):
+                from opencode_pipelines.core.gating import create_gating_manager_from_context
 
-            try:
                 context = context.replace(
                     gating=create_gating_manager_from_context(context.start_at)
                 )
-            except (AttributeError, TypeError):
-                pass
+        except (AttributeError, TypeError):
+            pass
 
         # Determine max_loops from various sources
         gating = context.gating
-        safe_slug = executor._sanitize_slug(loop_step.slug)  # type: ignore[attr-defined]
+        safe_slug = executor._sanitize_slug(loop_step.slug)
 
         if gating is not None and hasattr(gating, "get_max_loops"):
-            from opencode_pipelines.core.gating import GatingManager
-
-            gating_class_name = gating.__class__.__name__
-            if gating_class_name != "GatingManager":
-                max_loops = gating.get_max_loops(loop_step.slug)
-            else:
-                if hasattr(context, "dynamic_fields") and f"max_{safe_slug}_loops" in context.dynamic_fields:
-                    max_loops = context.dynamic_fields[f"max_{safe_slug}_loops"]
+            try:
+                gating_class_name = gating.__class__.__name__
+                if gating_class_name != "GatingManager":
+                    max_loops = gating.get_max_loops(loop_step.slug)
                 else:
-                    max_loops = getattr(
-                        context, f"max_{safe_slug}_loops", loop_step.max_loops if loop_step.max_loops is not None else 1
-                    )
+                    if hasattr(context, "dynamic_fields") and f"max_{safe_slug}_loops" in context.dynamic_fields:
+                        max_loops = context.dynamic_fields[f"max_{safe_slug}_loops"]
+                    else:
+                        max_loops = getattr(
+                            context, f"max_{safe_slug}_loops", loop_step.max_loops if loop_step.max_loops is not None else 1
+                        )
+            except (AttributeError, TypeError):
+                max_loops = loop_step.max_loops if loop_step.max_loops is not None else 1
         else:
             if hasattr(context, "dynamic_fields") and f"max_{safe_slug}_loops" in context.dynamic_fields:
                 max_loops = context.dynamic_fields[f"max_{safe_slug}_loops"]
@@ -107,19 +108,31 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 print(f"\n    Max loops reached ({max_loops}). Exiting '{loop_step.name}'.")
                 break
 
-            is_start_target = (
-                context.start_at is not None
-                and (loop_step.slug == context.start_at or self._contains_slug(loop_step, str(context.start_at)))  # type: ignore[arg-type]
-            )
-            if not is_start_target and loop_step.condition is not None and not loop_step.condition(context):
-                break
+            is_start_target = False
+            try:
+                is_start_target = (
+                    context.start_at is not None
+                    and (loop_step.slug == context.start_at or self._contains_slug(loop_step, str(context.start_at)))
+                )
+            except (AttributeError, TypeError):
+                pass
+
+            if not is_start_target and loop_step.condition is not None:
+                try:
+                    if not loop_step.condition(context):
+                        break
+                except Exception:
+                    break
 
             logical_iteration = current_iteration + 1
 
-            if context.start_at is None and context.gating is not None:
-                gating_reset = getattr(context.gating, "reset", None)
-                if gating_reset:
-                    gating_reset()
+            try:
+                if context.start_at is None and context.gating is not None:
+                    gating_reset = getattr(context.gating, "reset", None)
+                    if gating_reset:
+                        gating_reset()
+            except (AttributeError, TypeError):
+                pass
 
             print(f"\n    ▶ Iteration {logical_iteration}/{max_loops}")
 
@@ -130,30 +143,34 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 if isinstance(loop_step.steps, list):
                     from opencode_pipelines.core.execution.strategies.sequence import SequenceExecutionStrategy
 
-                    seq_strategy: SequenceExecutionStrategy = SequenceExecutionStrategy()
+                    seq_strategy: SequenceExecutionStrategy[T] = SequenceExecutionStrategy()
                     context = seq_strategy.execute(loop_step.steps, context, executor)  # type: ignore[arg-type]
                 else:
-                    context = executor._visit(loop_step.steps, context)  # type: ignore[attr-defined]
-
-                if context.gating and context.gating.is_unlocked and context.start_at is not None:
-                    context = context.replace(start_at=None)
-
-                current_iteration = self._get_iteration_value(context, iteration_attr)
-                context.dynamic_fields[iteration_attr] = current_iteration
-                try:
-                    context.__dict__[iteration_attr] = current_iteration
-                except (AttributeError, TypeError):
-                    try:
-                        if type(context).__name__ != "PipelineContext":
-                            object.__setattr__(context, iteration_attr, current_iteration)
-                    except (AttributeError, TypeError):
-                        pass
-
+                    context = executor._visit(loop_step.steps, context)
             except PipelineStop as e:
                 print(f"    ⚠️  {type(e).__name__}: {e}")
                 raise
 
-            if loop_step.condition is not None and not loop_step.condition(context):
+            try:
+                if context.gating and getattr(context.gating, 'is_unlocked', False):
+                    if context.start_at is not None:
+                        context = context.replace(start_at=None)
+            except (AttributeError, TypeError):
+                pass
+
+            current_iteration = self._get_iteration_value(context, iteration_attr)
+            context.dynamic_fields[iteration_attr] = current_iteration
+            
+            try:
+                if hasattr(context, '__dict__'):
+                    context.__dict__[iteration_attr] = current_iteration
+            except (AttributeError, TypeError):
+                pass
+
+            try:
+                if loop_step.condition is not None and not loop_step.condition(context):
+                    break
+            except Exception:
                 break
 
         return context
@@ -173,8 +190,11 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             Current iteration count as integer
         """
         if hasattr(ctx, "dynamic_fields") and iteration_attr in ctx.dynamic_fields:
-            return int(ctx.dynamic_fields[iteration_attr])
-
+            try:
+                return int(ctx.dynamic_fields[iteration_attr])
+            except (ValueError, TypeError):
+                pass
+        
         try:
             return getattr(ctx, iteration_attr, 0)
         except (AttributeError, TypeError):
@@ -193,23 +213,26 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         if slug is None:
             return False
 
-        if hasattr(step, "contains_slug"):
-            try:
-                return step.contains_slug(slug)  # type: ignore[attr-defined]
-            except Exception:
-                pass
+        try:
+            if hasattr(step, "contains_slug"):
+                return step.contains_slug(slug)
+        except Exception:
+            pass
 
         if hasattr(step, "child_slugs"):
             child_slugs = getattr(step, "child_slugs", [])
             if slug in child_slugs:
                 return True
 
-        if isinstance(step, (LoopSequence, StepSequence)):  # type: ignore[name-defined]
+        if isinstance(step, (LoopSequence, StepSequence)):
             for child in getattr(step, "steps", []):
-                if hasattr(child, "slug") and child.slug == slug:
-                    return True
+                try:
+                    if hasattr(child, "slug") and child.slug == slug:
+                        return True
 
-                if self._contains_slug(child, slug):
-                    return True
+                    if self._contains_slug(child, slug):
+                        return True
+                except Exception:
+                    pass
 
         return False

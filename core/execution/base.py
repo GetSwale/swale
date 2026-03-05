@@ -33,7 +33,7 @@ class ExecutionStrategy(ABC, Generic[T]):
 
     @abstractmethod
     def execute(
-        self, step: BaseStep[T], context: PipelineContext[T], executor: "PipelineExecutor"  # type: ignore[valid-type]
+        self, step: BaseStep[T], context: PipelineContext[T], executor: "PipelineExecutor[T]"
     ) -> PipelineContext[T]:
         """Execute a step and return updated context.
 
@@ -105,7 +105,7 @@ class StrategyRegistry(Generic[T]):
         return strategy
 
 
-def get_strategy_registry() -> StrategyRegistry:
+def get_strategy_registry() -> StrategyRegistry[object]:
     """Factory function to create and populate a fully configured registry.
 
     Returns:
@@ -119,7 +119,7 @@ def get_strategy_registry() -> StrategyRegistry:
     from opencode_pipelines.core.execution.strategies.sequence import SequenceExecutionStrategy
     from opencode_pipelines.core.execution.strategies.loop import LoopExecutionStrategy
 
-    registry: StrategyRegistry = StrategyRegistry()
+    registry: StrategyRegistry[object] = StrategyRegistry()
     registry.register(SimpleStep, SimpleExecutionStrategy())
     registry.register(StepSequence, SequenceExecutionStrategy())
     registry.register(LoopSequence, LoopExecutionStrategy())
