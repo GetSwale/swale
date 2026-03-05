@@ -411,7 +411,7 @@ class TestRehydrationIntegration:
         """Verify PipelineContext correctly restores loop counters from checkpoint."""
 
         from opencode_pipelines.core.models.models import PipelineContext
-        from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
+        from opencode_pipelines.core.tests.conftest import MetadataFixture
         from opencode_pipelines.core.runner import CommandRunner
 
         # Create checkpoint with specific loop state
@@ -436,7 +436,7 @@ class TestRehydrationIntegration:
             runner=runner,
             plan=tmp_dir / "plan.md",
             run_dir=tmp_dir / "run",
-            metadata=TestMetadata(
+            metadata=MetadataFixture(
                 php_file=Path("/workspace/test.php"),
                 rel_path="test.php",
                 rel_noext="test"  # Match checkpoint data
@@ -455,11 +455,11 @@ class TestRehydrationIntegration:
         """Verify start_at remains set when no checkpoint exists."""
 
         from opencode_pipelines.core.models.models import PipelineContext
-        from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
+        from opencode_pipelines.core.tests.conftest import MetadataFixture
         from opencode_pipelines.core.runner import CommandRunner
 
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
-        ctx: PipelineContext[TestMetadata] = PipelineContext.with_gating(
+        ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(
             runner=runner,
             php_file=Path("/workspace/test.php"),
             rel_path="test.php" ,
@@ -490,18 +490,18 @@ class TestExecutorCheckpointIntegration:
         """Verify executor creates checkpoint after run_tests step."""
 
         from opencode_pipelines.core.models.models import PipelineContext
-        from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
+        from opencode_pipelines.core.tests.conftest import MetadataFixture
         from opencode_pipelines.core.steps import SimpleStep
         from opencode_pipelines.core.executor import PipelineExecutor
         from opencode_pipelines.core.runner import CommandRunner
 
-        # Create context with TestMetadata
+        # Create context with TestData
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
-        ctx: PipelineContext[TestMetadata] = PipelineContext.with_gating(
+        ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(
             runner=runner,
             plan=tmp_dir / "plan.md",
             run_dir=tmp_dir / "run",
-            metadata=TestMetadata(
+            metadata=MetadataFixture(
                 php_file=Path("/workspace/test.php"),
                 rel_path="test.php",
                 rel_noext="test"
@@ -511,7 +511,7 @@ class TestExecutorCheckpointIntegration:
         )
 
         # Create a simple step that sets test_exit_code in metadata and returns context directly
-        def set_test_result(context: PipelineContext[TestMetadata]) -> PipelineContext[TestMetadata]:
+        def set_test_result(context: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
             return context.replace(
                 metadata=replace(context.metadata, test_exit_code=0)
             )

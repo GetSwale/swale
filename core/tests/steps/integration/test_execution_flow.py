@@ -10,7 +10,7 @@ from typing import Optional, Any, Callable
 import pytest
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps import SimpleStep, StepSequence, LoopSequence
-from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
+from opencode_pipelines.core.tests.conftest import MetadataFixture
 
 
 from opencode_pipelines.core.interfaces import CommandRunnerProtocol
@@ -51,7 +51,7 @@ class MockCommandRunner(CommandRunnerProtocol):
 
 
 @dataclass(frozen=False)
-class ExecutionContext(PipelineContext[TestMetadata]):
+class ExecutionContext(PipelineContext[MetadataFixture]):
     """Mock PipelineContext for testing execution flow with additional test-specific fields."""
 
     # Additional test-specific fields using Any to allow mock flexibility
@@ -108,23 +108,23 @@ class TestFullHierarchyExecution:
         """Test execution through full hierarchy with nested sequences."""
         executed: list[str] = []
 
-        def make_step(name: str) -> Callable[[PipelineContext[TestMetadata]], PipelineContext[TestMetadata]]:
-            def step_fn(ctx: PipelineContext[TestMetadata]) -> PipelineContext[TestMetadata]:
+        def make_step(name: str) -> Callable[[PipelineContext[MetadataFixture]], PipelineContext[MetadataFixture]]:
+            def step_fn(ctx: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
                 executed.append(name)
                 return ctx
             return step_fn
 
         # Create nested structure: outer -> [outer-1, inner_seq, outer-2]
-        inner_seq: StepSequence[TestMetadata] = StepSequence()
+        inner_seq: StepSequence[MetadataFixture] = StepSequence()
         inner_seq.add_step("inner-1", "i1", make_step("inner-1"))
         inner_seq.add_step("inner-2", "i2", make_step("inner-2"))
 
-        outer_seq: StepSequence[TestMetadata] = StepSequence()
+        outer_seq: StepSequence[MetadataFixture] = StepSequence()
         outer_seq.add_step("outer-1", "o1", make_step("outer-1"))
         outer_seq.add_sequence(inner_seq)
         outer_seq.add_step("outer-2", "o2", make_step("outer-2"))
 
-        ctx: PipelineContext[TestMetadata] = PipelineContext(
+        ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
             php_file=Path("/tmp/test.php"),
             rel_path="web/modules/custom/test/test.php",
@@ -150,11 +150,11 @@ class TestFullHierarchyExecution:
                 return ctx
             return step_fn
 
-        inner_seq: StepSequence[TestMetadata] = StepSequence()
+        inner_seq: StepSequence[MetadataFixture] = StepSequence()
         inner_seq.add_step("inner-1", "i1", make_step("inner-1"))
         inner_seq.add_step("inner-2", "i2", make_step("inner-2"))
 
-        outer_seq: StepSequence[TestMetadata] = StepSequence(start_at="i2")
+        outer_seq: StepSequence[MetadataFixture] = StepSequence(start_at="i2")
         outer_seq.add_step("outer-1", "o1", make_step("outer-1"))
         outer_seq.add_sequence(inner_seq)
         outer_seq.add_step("outer-2", "o2", make_step("outer-2"))
@@ -218,13 +218,13 @@ class TestFullHierarchyExecution:
             return step_fn
 
         # Level 1: Outer loop (2 iterations)
-        level_1_inner: StepSequence[TestMetadata] = StepSequence()
+        level_1_inner: StepSequence[MetadataFixture] = StepSequence()
         level_1_inner.add_step("l1-step", "l1s", make_step("l1-step"))
 
         def check_loop(ctx):
             return ctx.total_loops < 2
 
-        level_1_loop: LoopSequence[TestMetadata] = LoopSequence(
+        level_1_loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Level 1",
             slug="l1",
             condition=check_loop,
@@ -233,7 +233,7 @@ class TestFullHierarchyExecution:
         )
 
         # Level 2: Outer sequence containing loop and standalone step
-        outer_seq: StepSequence[TestMetadata] = StepSequence()
+        outer_seq: StepSequence[MetadataFixture] = StepSequence()
         outer_seq.add_step("start", "s", make_step("start"))
         outer_seq.add(level_1_loop)
         outer_seq.add_step("end", "e", make_step("end"))
@@ -257,12 +257,12 @@ class TestExecutionFlowWithConditionals:
         """Test that steps with should_run=False are skipped."""
         executed = []
 
-        class ConditionalStep(SimpleStep[TestMetadata]):
+        class ConditionalStep(SimpleStep[MetadataFixture]):
             def __init__(self, *args, condition=True, **kwargs):
                 super().__init__(*args, **kwargs)
                 self._condition = condition
 
-            def should_run(self, ctx: PipelineContext[TestMetadata]) -> bool:
+            def should_run(self, ctx: PipelineContext[MetadataFixture]) -> bool:
                 return self._condition
 
         seq: StepSequence = StepSequence()

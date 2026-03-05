@@ -32,7 +32,7 @@ class TestMetadataMigration:
     def test_pipeline_metadata_is_abstract_base(self) -> None:
         """Verify that PipelineMetadata serves as abstract base for all metadata types."""
         from opencode_pipelines.qa.models import QAMetadata
-        from opencode_pipelines.core.tests.conftest import _TestDataClass as TestMetadata
+        from opencode_pipelines.core.tests.conftest import MetadataFixture as TestMetadata
 
         # Both should extend PipelineMetadata
         assert issubclass(QAMetadata, PipelineMetadata)

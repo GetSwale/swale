@@ -14,7 +14,7 @@ from opencode_pipelines.core.steps.composite import (
     StepSequence,
     LoopSequence,
 )
-from opencode_pipelines.core.tests.conftest import TestMetadataClass as TestMetadata
+from opencode_pipelines.core.tests.conftest import MetadataFixture as TestMetadata
 
 
 @dataclass(frozen=False)
