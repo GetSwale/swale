@@ -24,7 +24,7 @@ class DocSchema:
     def required_sections(self):
         return ["## Documentation State", "## Outline"]
 
-def test_custom_schema_read_write(tmp_path):
+def test_custom_schema_read_write(tmp_path) -> None:
     plan_path = tmp_path / "manual.doc-plan.md"
     content = """# Documentation Plan for Manual
 ## Documentation State
@@ -71,7 +71,7 @@ def test_custom_schema_read_write(tmp_path):
     assert "Current step: editing" in new_content
     assert "Needs editor: `NO`" in new_content
 
-def test_custom_schema_validation(tmp_path):
+def test_custom_schema_validation(tmp_path) -> None:
     plan_path = tmp_path / "manual.doc-plan.md"
     content = """# Documentation Plan for manual.doc-plan
 ## Documentation State

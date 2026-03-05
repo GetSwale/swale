@@ -15,7 +15,7 @@ class TestCheckpointRehydration:
     domain-agnostic context structure.
     """
 
-    def test_rehydrate_preserves_core_state(self):
+    def test_rehydrate_preserves_core_state(self) -> None:
         """Verify core fields are restored correctly from checkpoint."""
         from unittest.mock import MagicMock
         
@@ -48,7 +48,7 @@ class TestCheckpointRehydration:
             assert ctx2.plan == Path("plan.md")
             assert ctx2.run_dir == run_path
 
-    def test_metadata_rehydrate_from_dict(self):
+    def test_metadata_rehydrate_from_dict(self) -> None:
         """Verify QAMetadata can restore domain state from dict."""
         metadata = QAMetadata()
         
@@ -67,7 +67,7 @@ class TestCheckpointRehydration:
         assert metadata.test_exit_code == 1
         assert metadata.analysis_file == Path("/analysis.md")
 
-    def test_backward_compatible_checkpoint_format(self):
+    def test_backward_compatible_checkpoint_format(self) -> None:
         """Verify old flat checkpoint format still works.
         
         Checkpoints created before domain abstraction should be readable.

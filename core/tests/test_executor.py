@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 # Add source directory to path
 
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.qa.models import QAMetadata
+from opencode_pipelines.core.tests.conftest import TestMetadata
 from opencode_pipelines.core.steps import StepSequence, SimpleStep
 from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.executor import PipelineExecutor
@@ -73,11 +73,11 @@ def test_executor_basic_execution() -> None:
     seq.add_step("step2", "Step 2", step2)
 
     runner: MockCommandRunner = _get_mock_runner()
-    ctx: PipelineContext[QAMetadata] = PipelineContext[QAMetadata](
+    ctx: PipelineContext[TestMetadata] = PipelineContext[TestMetadata](
         runner=runner,
         plan=Path("test-plan"),
         run_dir=Path("/tmp/test"),
-        metadata=QAMetadata())
+        metadata=TestMetadata())
     executor: PipelineExecutor = PipelineExecutor(trace_enabled=True)
     result = executor.execute(seq, ctx)
 
@@ -101,7 +101,7 @@ def test_executor_skips_before_start_at() -> None:
     seq.add_step("Step 2", "step2", step2)
 
     runner: MockCommandRunner = _get_mock_runner()
-    ctx: PipelineContext[QAMetadata] = PipelineContext.with_gating(
+    ctx: PipelineContext[TestMetadata] = PipelineContext.with_gating(
         runner=runner,
         plan=Path("test-plan"),
         run_dir=Path("/tmp/test"),
@@ -137,7 +137,7 @@ def test_executor_nested_sequence_gating() -> None:
     outer_seq.add_step("outer-after", "outer_after", lambda c: c)
 
     runner: MockCommandRunner = _get_mock_runner()
-    ctx: PipelineContext[QAMetadata] = PipelineContext.with_gating(
+    ctx: PipelineContext[TestMetadata] = PipelineContext.with_gating(
         runner=runner,
         plan=Path("test-plan"),
         run_dir=Path("/tmp/test"),

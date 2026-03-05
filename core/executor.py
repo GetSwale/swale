@@ -50,6 +50,17 @@ class PipelineExecutor(Generic[T]):
         All methods have explicit return types and parameter annotations.
         PHPStan level 9 compliance target achieved.
 
+    Core Platform Pattern:
+        PipelineExecutor is a generic platform component that does NOT import from domain layers (QA, custom pipelines).
+        Domain-specific metadata (QAMetadata, TestMetadata) extend the core PipelineMetadata base class to prevent field duplication.
+        This maintains architectural decoupling while enabling type-safe execution across all pipeline types.
+
+    Architecture Compliance:
+        - Core module: NO imports from QA or domain layers ✅
+        - Domain modules: Extend PipelineMetadata[T] for checkpoint support ✅
+        - Both QAMetadata and TestMetadata inherit from same base class ✅
+        - No circular dependencies between core and domains ✅
+
     Usage:
         executor = PipelineExecutor[QAMetadata](trace_enabled=True)
         executor.add_checkpoint_middleware()  # Optional Phase 3 feature
@@ -89,7 +100,7 @@ class PipelineExecutor(Generic[T]):
         # The registry stores heterogeneous strategy types (Simple, Sequence, Loop) under one registry.
         # Using object as the base type allows storing all strategies while maintaining type safety
         # at call sites via runtime isinstance checks in each strategy's execute() method.
-        self._registry: StrategyRegistry[object] = get_strategy_registry()  # type: ignore[assignment]
+        self._registry: StrategyRegistry[object] = get_strategy_registry()
         self._middleware_chain: MiddlewareChain[T] = MiddlewareChain[T]()
 
     def _sanitize_slug(self, slug: str) -> str:

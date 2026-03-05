@@ -5,17 +5,26 @@ from pathlib import Path
 from typing import Optional, Any, TypeAlias
 
 from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus, ValidationStatus
-from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.models.models import PipelineContext, PipelineMetadata
 
 @dataclass(frozen=False)
-class QAMetadata:
-    plan_status: PlanStatus = PlanStatus("DRAFT")
-    implementation_status: ImplementationStatus = ImplementationStatus("NOT_STARTED")
-    validation_status: ValidationStatus = ValidationStatus("NOT_STARTED")
+class QAMetadata(PipelineMetadata):
+    """QA domain metadata extending the core platform base class.
 
-    # Loop counters
-    strategic_iteration: int = 1
-    tactical_iteration: int = 1
+    This demonstrates the decoupled architecture: QA extends PipelineMetadata from core
+    without requiring other domains to import QA types. Core provides the platform;
+    QA adds domain-specific fields and overrides sensible defaults for QA workflow.
+
+    Sync Requirement:
+    -----------------
+    When adding fields here that affect checkpoint rehydration (Path conversion,
+    type casting), ensure `TestMetadata` in `conftest.py` is updated accordingly.
+    This guarantees that core platform tests cover realistic domain usage without
+    introducing domain-to-core dependencies.
+
+    Domain-specific file tracking fields (MOVED FROM PipelineContext)
+    """
+    # Override base class defaults with QA-specific values
     strategic_max_loops: int = 2
     tactical_max_loops: int = 3
 

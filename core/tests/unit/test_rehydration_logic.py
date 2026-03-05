@@ -8,7 +8,7 @@ from opencode_pipelines.qa.models import QAMetadata
 class TestRehydrationLogic:
     """Test suite for domain-agnostic rehydration logic."""
 
-    def test_rehydrate_delegates_to_metadata(self):
+    def test_rehydrate_delegates_to_metadata(self) -> None:
         """Verify that core delegates path reconstruction to metadata.
         
         Core should not directly set php_file, rel_path etc. - these are 
@@ -44,7 +44,7 @@ class TestRehydrationLogic:
         assert ctx.metadata.rel_path == "src/New.php"
         assert ctx.metadata.analysis_file == Path("/analysis.md")
 
-    def test_rehydrate_graceful_failure(self):
+    def test_rehydrate_graceful_failure(self) -> None:
         """Verify that rehydration failures don't crash the pipeline.
         
         If metadata.rehydrate_from_dict() raises an exception, core should
@@ -79,7 +79,7 @@ class TestRehydrationLogic:
         # Core fields still updated (partial success)
         assert ctx.total_loops == 10
 
-    def test_update_statuses_raises_not_implemented(self):
+    def test_update_statuses_raises_not_implemented(self) -> None:
         """Verify that core's update_statuses() raises NotImplementedError.
         
         Status tracking is domain-specific and should never be called from core.
@@ -98,7 +98,7 @@ class TestRehydrationLogic:
         with pytest.raises(NotImplementedError):
             ctx.update_statuses()
 
-    def test_backward_compatibility_with_nested_metadata(self):
+    def test_backward_compatibility_with_nested_metadata(self) -> None:
         """Verify rehydration works with both flat and nested checkpoint formats.
         
         Old checkpoints store domain fields at top level:

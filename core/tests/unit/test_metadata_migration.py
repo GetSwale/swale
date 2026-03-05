@@ -1,19 +1,24 @@
 import pytest
 from pathlib import Path
-from opencode_pipelines.core.models.models import PipelineContext
-from opencode_pipelines.qa.models import QAMetadata
+from typing import Any
+from opencode_pipelines.core.models.models import PipelineContext, PipelineMetadata
+from unittest.mock import Mock
 
 
 class TestMetadataMigration:
-    """Test suite for domain abstraction migration validation."""
+    """Test suite for domain abstraction migration validation.
 
-    def test_pipeline_context_slots_are_agnostic(self):
+    Validates that core models remain decoupled from domain implementations
+    while supporting checkpoint rehydration through Protocol-based design.
+    """
+
+    def test_pipeline_context_slots_are_agnostic(self) -> None:
         """Verify that PipelineContext.__slots__ contains no domain-specific fields.
 
         Acceptance criterion: No references to php_file, rel_path, rel_noext,
         test_exit_code, analysis_file in core model slots.
         """
-        agnostic_fields = {
+        agnostic_fields: set[str] = {
             'runner', 'plan', 'run_dir', 'start_at', 'force', 'gating',
             'total_loops', 'dynamic_fields', 'data_root', 'ignored_paths',
             'metadata'
@@ -24,8 +29,28 @@ class TestMetadataMigration:
             f"Expected: {agnostic_fields}, Got: {set(PipelineContext.__slots__)}"
         )
 
-    def test_qa_metadata_contains_domain_fields(self):
+    def test_pipeline_metadata_is_abstract_base(self) -> None:
+        """Verify that PipelineMetadata serves as abstract base for all metadata types."""
+        from opencode_pipelines.qa.models import QAMetadata
+        from opencode_pipelines.core.tests.conftest import TestMetadata
+
+        # Both should extend PipelineMetadata
+        assert issubclass(QAMetadata, PipelineMetadata)
+        assert issubclass(TestMetadata, PipelineMetadata)
+
+        # Should have common fields from base class
+        qa_meta = QAMetadata()
+        test_meta = TestMetadata()
+
+        assert hasattr(qa_meta, 'plan_status')
+        assert hasattr(test_meta, 'plan_status')
+        assert hasattr(qa_meta, 'strategic_iteration')
+        assert hasattr(test_meta, 'strategic_iteration')
+
+    def test_qa_metadata_contains_domain_fields(self) -> None:
         """Verify that QAMetadata contains all required domain-specific fields."""
+        from opencode_pipelines.qa.models import QAMetadata
+
         metadata = QAMetadata(
             php_file=Path("/test/path.php"),
             rel_path="src/Test.php",
@@ -40,9 +65,11 @@ class TestMetadataMigration:
         assert metadata.test_exit_code == 0
         assert metadata.analysis_file == Path("/analysis.md")
 
-    def test_context_to_dict_excludes_domain_fields(self):
+    def test_context_to_dict_excludes_domain_fields(self) -> None:
         """Verify that PipelineContext.to_dict() delegates domain serialization to metadata."""
-        runner = None  # Mock not needed for this test
+        runner: Any = None  # Mock not needed for this test
+        from opencode_pipelines.qa.models import QAMetadata
+
         metadata = QAMetadata(
             php_file=Path("/test.php"),
             rel_path="src/Test.php",
@@ -50,14 +77,14 @@ class TestMetadataMigration:
             tactical_iteration=1
         )
 
-        ctx = PipelineContext(
+        ctx = PipelineContext[Any](
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
             metadata=metadata
         )
 
-        ctx_dict = ctx.to_dict()
+        ctx_dict: dict[str, Any] = ctx.to_dict()
 
         # Core fields should be present
         assert "plan" in ctx_dict
@@ -69,21 +96,23 @@ class TestMetadataMigration:
 
         # Metadata should contain domain fields
         assert "metadata" in ctx_dict
-        assert ctx_dict["metadata"]["php_file"] == "/test.php"
+        assert ctx_dict["metadata"]["php_file"] == "/test.php"  # type: ignore[index]
 
-    def test_rehydrate_delegates_to_metadata(self):
+    def test_rehydrate_delegates_to_metadata(self) -> None:
         """Verify that _rehydrate_from_checkpoint delegates domain rehydration."""
-        runner = None
+        runner: Any = None
+        from opencode_pipelines.qa.models import QAMetadata
+
         metadata = QAMetadata()
 
-        ctx = PipelineContext(
+        ctx = PipelineContext[Any](
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
             metadata=metadata
         )
 
-        checkpoint_data = {
+        checkpoint_data: dict[str, Any] = {
             "context": {
                 "total_loops": 5,
                 "php_file": "/new/path.php",
@@ -93,16 +122,18 @@ class TestMetadataMigration:
 
         # This should call metadata.rehydrate_from_dict if it exists
         # For now, we verify the method doesn't crash
-        ctx._rehydrate_from_checkpoint(checkpoint_data)
+        ctx._rehydrate_from_checkpoint(checkpoint_data)  # type: ignore[attr-defined]
 
         assert ctx.total_loops == 5
 
-    def test_replace_only_allows_slot_fields(self):
+    def test_replace_only_allows_slot_fields(self) -> None:
         """Verify that replace() only accepts fields defined in __slots__."""
-        runner = None
+        runner: Any = None
+        from opencode_pipelines.qa.models import QAMetadata
+
         metadata = QAMetadata()
 
-        ctx = PipelineContext(
+        ctx = PipelineContext[Any](
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -110,7 +141,7 @@ class TestMetadataMigration:
         )
 
         # Valid field update should work
-        new_ctx = ctx.replace(total_loops=10)
+        new_ctx: PipelineContext[Any] = ctx.replace(total_loops=10)
         assert new_ctx.total_loops == 10
 
         # Invalid field should raise TypeError

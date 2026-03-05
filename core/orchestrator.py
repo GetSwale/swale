@@ -1,16 +1,22 @@
 # Generic Pipeline Orchestrator
 
-from typing import Any, List, Optional, TYPE_CHECKING
+from typing import Any, List, Optional, TYPE_CHECKING, TypeVar, Generic
 from pathlib import Path
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
     from opencode_pipelines.core.models.models import PipelineContext
-    from opencode_pipelines.qa.models import QAMetadata
+
+T = TypeVar("T")
 
 
-class PipelineOrchestrator:
-    """Generic pipeline orchestrator that works with registered steps."""
+class PipelineOrchestrator(Generic[T]):
+    """Generic pipeline orchestrator that works with registered steps.
+
+    This class is intentionally domain-agnostic and does not depend on any
+    specific metadata implementation (QAMetadata, TestMetadata, etc.).
+    Domain-specific orchestrators should override create_context() as needed.
+    """
 
     def __init__(
         self,
@@ -32,42 +38,39 @@ class PipelineOrchestrator:
         rel_noext: str,
         plan: Path,
         run_dir: Path,
+        metadata: T | None = None,
         **kwargs: Any
-    ) -> "PipelineContext[QAMetadata]":
-        """Create a QA-specific pipeline context with initialized metadata.
+    ) -> "PipelineContext[T]":
+        """Create a generic pipeline context.
 
-        This method centralizes context creation for all QA pipeline invocations,
-        ensuring consistent initialization of domain fields in QAMetadata.
-
+        This method is intentionally domain-agnostic and does not depend on any
+        specific metadata implementation (QAMetadata, TestMetadata, etc.).
+        
         Args:
             php_file: Absolute path to PHP file being processed
             rel_path: Relative path string (e.g., 'src/Foo.php')
             rel_noext: Relative path without extension (e.g., 'src/Foo')
             plan: Path to the markdown plan file
             run_dir: Directory for runtime artifacts and logs
-            **kwargs: Additional configuration passed to QAMetadata
+            metadata: Optional custom metadata instance (for testing)
+            **kwargs: Additional configuration passed to PipelineContext
 
         Returns:
-            PipelineContext[QAMetadata] with all domain fields properly initialized
+            PipelineContext[T] with generic metadata type parameter
         """
-        from opencode_pipelines.qa.models import QAMetadata
         from opencode_pipelines.core.models.models import PipelineContext
 
-        # Create metadata container first
-        metadata = QAMetadata(
+        assert self.runner is not None, "Runner must be provided to orchestrator"
+        
+        # Create default metadata if not provided - caller should override for testing
+        ctx = PipelineContext[T](
+            runner=self.runner,
             php_file=php_file,
             rel_path=rel_path,
             rel_noext=rel_noext,
-            **kwargs  # Allows overriding defaults like strategic_max_loops
-        )
-
-        # Create context with metadata as generic parameter
-        assert self.runner is not None, "Runner must be provided to orchestrator"
-        ctx = PipelineContext[QAMetadata](
-            runner=self.runner,
             plan=plan,
             run_dir=run_dir,
-            metadata=metadata,
+            metadata=metadata,  # type: ignore[arg-type]
             **kwargs
         )
 

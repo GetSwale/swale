@@ -14,14 +14,14 @@ from opencode_pipelines.core.steps.composite import (
     StepSequence,
     LoopSequence,
 )
+from opencode_pipelines.core.tests.conftest import TestMetadata
 
 
 @dataclass(frozen=False)
-class MockPipelineContext(PipelineContext):
+class MockPipelineContext(PipelineContext[TestMetadata]):
     """Mock PipelineContext for testing with additional test-specific fields."""
 
     # Required PipelineContext fields - exact types from base class
-    # Using Any to allow mock flexibility in tests
     runner: Any = None  # type: ignore[assignment]
     php_file: Path = field(default_factory=lambda: Path("/tmp/test.php"))
     rel_path: str = "test.php"
@@ -35,7 +35,7 @@ class MockPipelineContext(PipelineContext):
     max_tactical_retries: int = 2
     strategic_loop: int = 0
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         """Initialize with support for arbitrary kwargs to allow dynamic attributes.
 
         This enables the test pattern of reconstructing contexts with additional
@@ -73,7 +73,7 @@ class MockPipelineContext(PipelineContext):
         for key, value in kwargs.items():
             object.__setattr__(self, key, value)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Ensure required fields have defaults."""
         if not hasattr(self, 'start_at'):
             object.__setattr__(self, 'start_at', None)
@@ -82,53 +82,53 @@ class MockPipelineContext(PipelineContext):
 class TestBaseStepInheritance:
     """Tests for BaseStep abstract base class inheritance."""
 
-    def test_simplestep_is_base_step(self):
+    def test_simplestep_is_base_step(self) -> None:
         """Verify SimpleStep is a valid BaseStep."""
-        step = SimpleStep(name="Test", slug="test", fn=lambda c: c)
+        step: SimpleStep[TestMetadata] = SimpleStep(name="Test", slug="test", fn=lambda c: c)  # type: ignore[arg-type]
         assert isinstance(step, BaseStep), "SimpleStep should inherit from BaseStep"
 
-    def test_compositestep_is_base_step(self):
+    def test_compositestep_is_base_step(self) -> None:
         """Verify CompositeStep inherits from BaseStep."""
-        seq = StepSequence()
+        seq: StepSequence[TestMetadata] = StepSequence()
         assert isinstance(seq, BaseStep), "CompositeStep should inherit from BaseStep"
 
-    def test_loopsequence_is_base_step(self):
+    def test_loopsequence_is_base_step(self) -> None:
         """Verify LoopSequence inherits from BaseStep."""
-        loop = LoopSequence(name="Test", slug="test")
+        loop: LoopSequence[TestMetadata] = LoopSequence(name="Test", slug="test")  # type: ignore[call-arg]
         assert isinstance(loop, BaseStep), "LoopSequence should inherit from BaseStep"
 
 
 class TestContainsSlug:
     """Tests for contains_slug functionality across the hierarchy."""
 
-    def test_simplestep_contains_own_slug(self):
+    def test_simplestep_contains_own_slug(self) -> None:
         """Test that SimpleStep contains its own slug."""
-        step = SimpleStep(name="Test", slug="test-slug", fn=lambda c: c)
+        step = SimpleStep(name="Test", slug="test-slug", fn=lambda c: c)  # type: ignore[arg-type]
         assert step.contains_slug("test-slug") is True
 
-    def test_simplestep_contains_child_slugs(self):
+    def test_simplestep_contains_child_slugs(self) -> None:
         """Test that SimpleStep contains its child slugs."""
         step = SimpleStep(
             name="Test",
             slug="parent",
-            fn=lambda c: c,
+            fn=lambda c: c,  # type: ignore[arg-type]
             child_slugs=["child-1", "child-2"]
         )
         assert step.contains_slug("child-1") is True
         assert step.contains_slug("child-2") is True
 
-    def test_simplestep_does_not_contain_other_slugs(self):
+    def test_simplestep_does_not_contain_other_slugs(self) -> None:
         """Test that SimpleStep doesn't contain unrelated slugs."""
-        step = SimpleStep(name="Test", slug="test", fn=lambda c: c)
+        step = SimpleStep(name="Test", slug="test", fn=lambda c: c)  # type: ignore[arg-type]
         assert step.contains_slug("other-slug") is False
 
-    def test_contains_slug_nested_sequence(self):
+    def test_contains_slug_nested_sequence(self) -> None:
         """Test recursive slug detection across nested sequences."""
         inner = StepSequence()
-        inner.add_step("inner_1", "inner-1", lambda c: c)
+        inner.add_step("inner_1", "inner-1", lambda c: c)  # type: ignore[arg-type]
 
         outer = StepSequence()
-        outer.add_step("outer", "outer", lambda c: c)
+        outer.add_step("outer", "outer", lambda c: c)  # type: ignore[arg-type]
         outer.add_sequence(inner)
 
         assert outer.contains_slug("inner-1") is True

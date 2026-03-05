@@ -38,6 +38,34 @@ class ReviewStatus(str, Enum):
     REVIEW_COMPLETE = 'REVIEW_COMPLETE'
 
 
+@dataclass(frozen=False)
+class PipelineMetadata:
+    """Base metadata class for all pipeline contexts.
+
+    Provides the common fields shared across all domain implementations (QA, custom pipelines, etc.).
+    Core module exports this as a platform capability - domains extend it with their own fields.
+
+    This ensures complete decoupling: core provides the base class and generic PipelineContext[T],
+    while each domain (QA, etc.) defines its own Metadata subclass without importing from other domains.
+
+    Attributes:
+        plan_status: Plan approval status (DRAFT/REVIEW_COMPLETE)
+        implementation_status: Implementation progress status
+        validation_status: Test validation progress status
+        strategic_iteration: Current strategic loop number
+        tactical_iteration: Current tactical loop number
+        strategic_max_loops: Maximum strategic iterations allowed
+        tactical_max_loops: Maximum tactical iterations allowed
+    """
+    plan_status: str = "DRAFT"
+    implementation_status: str = "TODO"
+    validation_status: str = "TODO"
+    strategic_iteration: int = 0
+    tactical_iteration: int = 0
+    strategic_max_loops: int = 10
+    tactical_max_loops: int = 5
+
+
 @dataclass(frozen=True)
 class PipelineState:
     """Immutable snapshot of pipeline state at a given point in time.

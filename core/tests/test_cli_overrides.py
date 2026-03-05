@@ -2,8 +2,10 @@
 Test CLI argument parsing for strategic and tactical loop overrides.
 """
 
+import argparse
 import sys
 from pathlib import Path
+from typing import Optional
 
 # Add src to path
 
@@ -13,7 +15,7 @@ from opencode_pipelines.core.cli import parse_pipeline_args, PipelineArgs
 class TestCLIOverrideParsing:
     """Test suite for CLI argument parsing with loop overrides."""
 
-    def test_default_values(self):
+    def test_default_values(self) -> None:
         """Test that default values are correctly set when no overrides provided."""
         sys.argv = ["test", "web/modules/custom/mymodule/src/MyClass.php"]
         args = parse_pipeline_args()
@@ -24,21 +26,21 @@ class TestCLIOverrideParsing:
         assert args.start_at is None
         assert args.force is False
 
-    def test_strategic_override(self):
+    def test_strategic_override(self) -> None:
         """Test custom strategic max loops value."""
         sys.argv = ["test", "web/modules/custom/mymodule/src/MyClass.php", "--strategic-max-loops", "5"]
         args = parse_pipeline_args()
 
         assert args.strategic_max_loops == 5
 
-    def test_tactical_override(self):
+    def test_tactical_override(self) -> None:
         """Test custom tactical max loops value."""
         sys.argv = ["test", "web/modules/custom/mymodule/src/MyClass.php", "--tactical-max-loops", "7"]
         args = parse_pipeline_args()
 
         assert args.tactical_max_loops == 7
 
-    def test_both_overrides(self):
+    def test_both_overrides(self) -> None:
         """Test both strategic and tactical overrides together."""
         sys.argv = [
             "test",
@@ -51,7 +53,7 @@ class TestCLIOverrideParsing:
         assert args.strategic_max_loops == 3
         assert args.tactical_max_loops == 5
 
-    def test_with_force_flag(self):
+    def test_with_force_flag(self) -> None:
         """Test that force flag works with loop overrides."""
         sys.argv = [
             "test",
@@ -64,7 +66,7 @@ class TestCLIOverrideParsing:
         assert args.force is True
         assert args.strategic_max_loops == 2
 
-    def test_with_start_at(self):
+    def test_with_start_at(self) -> None:
         """Test that start-at works with loop overrides."""
         sys.argv = [
             "test",
@@ -79,7 +81,7 @@ class TestCLIOverrideParsing:
         assert args.strategic_max_loops == 3
         assert args.tactical_max_loops == 4
 
-    def test_with_start_at_string(self):
+    def test_with_start_at_string(self) -> None:
         """Test that start-at string works with loop overrides."""
         sys.argv = [
             "test",
@@ -92,7 +94,7 @@ class TestCLIOverrideParsing:
         assert args.start_at == "implement"
         assert args.strategic_max_loops == 2
 
-    def test_old_arg_names_not_present(self):
+    def test_old_arg_names_not_present(self) -> None:
         """Verify old argument names (--max-outer-loops, --max-inner-loops) are removed."""
         sys.argv = ["test", "web/modules/custom/mymodule/src/MyClass.php"]
 

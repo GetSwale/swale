@@ -124,7 +124,7 @@ def get_strategy_registry() -> StrategyRegistry[object]:
     from opencode_pipelines.core.execution.strategies.sequence import SequenceExecutionStrategy
     from opencode_pipelines.core.execution.strategies.loop import LoopExecutionStrategy
 
-    registry: StrategyRegistry[object] = StrategyRegistry()  # type: ignore[type-arg]
+    registry: StrategyRegistry[object] = StrategyRegistry()
     registry.register(SimpleStep, SimpleExecutionStrategy())
     registry.register(StepSequence, SequenceExecutionStrategy())
     registry.register(LoopSequence, LoopExecutionStrategy())

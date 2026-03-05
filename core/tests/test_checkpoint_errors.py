@@ -22,6 +22,7 @@ import json
 import os
 import pytest
 from pathlib import Path
+from typing import Any, Dict
 from unittest.mock import Mock, patch, MagicMock, call
 from datetime import datetime
 
@@ -73,7 +74,7 @@ class TestCheckpointErrorPaths:
     """Test checkpoint error handling paths."""
     
     @pytest.mark.slow  # Filesystem operations
-    def test_permission_denied_on_save(self, tmp_run_dir: Path):
+    def test_permission_denied_on_save(self, tmp_run_dir: Path) -> None:
         """Test that permission errors during save are handled gracefully.
         
         When os.mkdir raises PermissionError, the checkpoint.save() method should
@@ -93,7 +94,7 @@ class TestCheckpointErrorPaths:
                 pass
     
     @pytest.mark.slow  # Filesystem operations
-    def test_corrupted_json_load_failure(self, tmp_path: Path):
+    def test_corrupted_json_load_failure(self, tmp_path: Path) -> None:
         """Test handling of corrupted JSON files during load.
         
         When checkpoint file contains invalid JSON, StateCheckpoint.load() should
@@ -107,7 +108,7 @@ class TestCheckpointErrorPaths:
             StateCheckpoint.load(corrupted_file)
     
     @pytest.mark.slow  # Filesystem operations
-    def test_corrupted_json_partial_write(self, tmp_run_dir: Path):
+    def test_corrupted_json_partial_write(self, tmp_run_dir: Path) -> None:
         """Test handling of partial checkpoint writes.
         
         When a checkpoint file is truncated mid-write, loading should fail gracefully.
@@ -120,7 +121,7 @@ class TestCheckpointErrorPaths:
             StateCheckpoint.load(partial_file)
     
     @pytest.mark.slow  # Filesystem operations
-    def test_checkpoint_file_not_found(self, tmp_path: Path):
+    def test_checkpoint_file_not_found(self, tmp_path: Path) -> None:
         """Test that missing checkpoint files raise FileNotFoundError.
         
         When attempting to load a non-existent checkpoint file, the method should
@@ -132,7 +133,7 @@ class TestCheckpointErrorPaths:
             StateCheckpoint.load(nonexistent)
     
     @pytest.mark.slow  # Filesystem operations
-    def test_load_latest_nonexistent_directory(self, tmp_path: Path):
+    def test_load_latest_nonexistent_directory(self, tmp_path: Path) -> None:
         """Test loading latest checkpoint from non-existent directory.
         
         When run_dir doesn't exist, load_latest should return None gracefully.
@@ -143,7 +144,7 @@ class TestCheckpointErrorPaths:
         assert result is None
     
     @pytest.mark.slow  # Filesystem operations
-    def test_load_latest_empty_directory(self, tmp_run_dir: Path):
+    def test_load_latest_empty_directory(self, tmp_run_dir: Path) -> None:
         """Test loading latest checkpoint from empty directory.
         
         When run_dir exists but contains no checkpoints, load_latest should return None.
@@ -152,7 +153,7 @@ class TestCheckpointErrorPaths:
         assert result is None
     
     @pytest.mark.slow  # Filesystem operations
-    def test_symlink_creation_fallback(self, tmp_run_dir: Path):
+    def test_symlink_creation_fallback(self, tmp_run_dir: Path) -> None:
         """Test symlink creation fallback when symlinks aren't supported.
         
         When symlink creation fails (e.g., on Windows or restricted environments),
@@ -171,7 +172,7 @@ class TestCheckpointErrorPaths:
             assert saved_path.exists()
     
     @pytest.mark.slow  # Filesystem operations
-    def test_symlink_broken_link_recovery(self, tmp_run_dir: Path):
+    def test_symlink_broken_link_recovery(self, tmp_run_dir: Path) -> None:
         """Test recovery when 'latest' symlink is broken.
         
         When checkpoint_latest.json points to a non-existent file,
@@ -204,13 +205,13 @@ class TestCheckpointErrorPaths:
 class TestSerializationEdgeCases:
     """Test serialization edge cases and non-serializable object handling."""
     
-    def test_filter_non_serializable_path_objects(self):
+    def test_filter_non_serializable_path_objects(self) -> None:
         """Test that Path objects are converted to strings by filter_non_serializable.
         
         The filter function should recursively convert all Path objects to strings
         for JSON compatibility.
         """
-        obj = {
+        obj: Dict[str, Any] = {
             "file": Path("/test/path.php"),
             "nested": {
                 "another_path": Path("/another/file.md"),
@@ -218,42 +219,45 @@ class TestSerializationEdgeCases:
             "list_of_paths": [Path("/a.py"), Path("/b.py")],
         }
         
-        result = filter_non_serializable(obj)
+        result: Dict[str, Any] = filter_non_serializable(obj)
         
         assert isinstance(result["file"], str)
         assert result["file"] == "/test/path.php"
         assert isinstance(result["nested"]["another_path"], str)
         assert all(isinstance(p, str) for p in result["list_of_paths"])
     
-    def test_filter_non_serializable_custom_objects(self):
+    def test_filter_non_serializable_custom_objects(self) -> None:
         """Test that custom objects with __dict__ are serialized.
         
         Objects with __dict__ attribute should be converted to dictionaries.
         """
         class CustomObject:
-            def __init__(self):
+            name: str
+            value: Path
+            
+            def __init__(self) -> None:
                 self.name = "test"
                 self.value = Path("/custom/path")
         
-        obj = {
+        obj: Dict[str, Any] = {
             "custom": CustomObject(),
             "regular": "string",
             "number": 42,
         }
         
-        result = filter_non_serializable(obj)
+        result: Dict[str, Any] = filter_non_serializable(obj)
         
         assert isinstance(result["custom"], dict)
         assert result["custom"]["name"] == "test"
         assert result["custom"]["value"] == "/custom/path"
     
-    def test_checkpoint_to_dict_excludes_runner(self, sample_checkpoint: StateCheckpoint):
+    def test_checkpoint_to_dict_excludes_runner(self, sample_checkpoint: StateCheckpoint) -> None:
         """Test that checkpoint.to_dict() excludes non-serializable runner object.
         
         The to_dict method should convert all context fields to serializable format,
         excluding the runner which is not persisted in checkpoints.
         """
-        data = sample_checkpoint.to_dict()
+        data: Dict[str, Any] = sample_checkpoint.to_dict()
         
         # Verify structure
         assert "metadata" in data
@@ -262,13 +266,13 @@ class TestSerializationEdgeCases:
         # Runner should NOT be included (it's a non-serializable object)
         assert "runner" not in data["context"]
     
-    def test_checkpoint_from_dict_backward_compatibility(self, tmp_path: Path):
+    def test_checkpoint_from_dict_backward_compatibility(self, tmp_path: Path) -> None:
         """Test that from_dict handles both nested and flat formats for backward compatibility.
         
         Checkpoints saved with old format (flat) should load correctly alongside new format (nested).
         """
         # Old flat format
-        flat_data = {
+        flat_data: Dict[str, Any] = {
             "php_file": "/test.php",
             "rel_path": "test.php",
             "total_loops": 5,
@@ -279,7 +283,7 @@ class TestSerializationEdgeCases:
         assert checkpoint_flat.total_loops == 5
         
         # New nested format
-        nested_data = {
+        nested_data: Dict[str, Any] = {
             "metadata": {},
             "context": flat_data,
         }
@@ -287,7 +291,7 @@ class TestSerializationEdgeCases:
         checkpoint_nested = StateCheckpoint.from_dict(nested_data)
         assert checkpoint_nested.php_file == "/test.php"
     
-    def test_checkpoint_metadata_timestamp_auto_generation(self):
+    def test_checkpoint_metadata_timestamp_auto_generation(self) -> None:
         """Test that CheckpointMetadata auto-generates created_at timestamp.
         
         When CheckpointMetadata is instantiated without a created_at value,
@@ -300,7 +304,7 @@ class TestSerializationEdgeCases:
         # Verify it's valid ISO format
         datetime.fromisoformat(metadata.created_at)
     
-    def test_checkpoint_metadata_explicit_timestamp(self):
+    def test_checkpoint_metadata_explicit_timestamp(self) -> None:
         """Test that explicit created_at timestamp is preserved.
         
         When a timestamp is provided during initialization, it should not be overwritten.
@@ -310,7 +314,7 @@ class TestSerializationEdgeCases:
         
         assert metadata.created_at == custom_time
     
-    def test_checkpoint_save_creates_run_directory(self, tmp_path: Path):
+    def test_checkpoint_save_creates_run_directory(self, tmp_path: Path) -> None:
         """Test that checkpoint.save() creates run_dir if it doesn't exist.
         
         The save method should call mkdir(parents=True, exist_ok=True) to ensure
@@ -336,7 +340,7 @@ class TestSerializationEdgeCases:
 class TestLoopCounterExtraction:
     """Test loop counter extraction and application utilities."""
     
-    def test_extract_loop_counters_from_context(self):
+    def test_extract_loop_counters_from_context(self) -> None:
         """Test extract_loop_counters_from_context identifies *_iteration attributes.
         
         The utility should find all attributes ending with '_iteration' and extract
@@ -358,24 +362,24 @@ class TestLoopCounterExtraction:
                 'other_attribute': "not_a_counter",
             }.get(attr, default)
             
-            result = extract_loop_counters_from_context(ctx)
+            result: Dict[str, int] = extract_loop_counters_from_context(ctx)
         
         assert result == {"strategic_iteration": 3, "tactical_iteration": 5}
     
-    def test_apply_loop_counters_to_context(self):
+    def test_apply_loop_counters_to_context(self) -> None:
         """Test apply_loop_counters_to_context sets attributes on context.
         
         The inverse operation should restore loop counters from checkpoint data.
         """
         ctx = Mock()
-        counters = {"strategic_iteration": 3, "tactical_iteration": 5}
+        counters: Dict[str, int] = {"strategic_iteration": 3, "tactical_iteration": 5}
         
         apply_loop_counters_to_context(ctx, counters)
         
         assert ctx.strategic_iteration == 3
         assert ctx.tactical_iteration == 5
     
-    def test_extract_no_counters_empty_context(self):
+    def test_extract_no_counters_empty_context(self) -> None:
         """Test extraction from context with no iteration attributes.
         
         When context has no *_iteration attributes, should return empty dict.
@@ -383,7 +387,7 @@ class TestLoopCounterExtraction:
         ctx = Mock()
         ctx.other_attribute = "value"
         
-        result = extract_loop_counters_from_context(ctx)
+        result: Dict[str, int] = extract_loop_counters_from_context(ctx)
         assert result == {}
 
 
@@ -395,7 +399,7 @@ class TestCheckpointLifecycle:
     """Test complete checkpoint lifecycle operations."""
     
     @pytest.mark.slow  # Filesystem operations
-    def test_save_load_round_trip(self, tmp_run_dir: Path):
+    def test_save_load_round_trip(self, tmp_run_dir: Path) -> None:
         """Test that saved checkpoints can be loaded with all data preserved.
         
         Full round-trip test: create -> save -> load should preserve all fields.
@@ -428,7 +432,7 @@ class TestCheckpointLifecycle:
         assert loaded.plan_status == original.plan_status
     
     @pytest.mark.slow  # Filesystem operations
-    def test_multiple_checkpoints_in_directory(self, tmp_run_dir: Path):
+    def test_multiple_checkpoints_in_directory(self, tmp_run_dir: Path) -> None:
         """Test managing multiple checkpoints in same directory.
         
         Multiple checkpoint saves should create timestamped files and update latest symlink.
@@ -450,7 +454,7 @@ class TestCheckpointLifecycle:
         assert len(checkpoint_files) >= 1  # At least the latest one exists
     
     @pytest.mark.slow  # Filesystem operations
-    def test_load_latest_finds_newest_by_timestamp(self, tmp_run_dir: Path):
+    def test_load_latest_finds_newest_by_timestamp(self, tmp_run_dir: Path) -> None:
         """Test that load_latest finds newest checkpoint by filename timestamp.
         
         When no symlink exists or it's broken, should find latest file by sorting filenames.
@@ -463,10 +467,10 @@ class TestCheckpointLifecycle:
             cp.save(tmp_run_dir)
         
         # Should load the most recent one
-        latest = StateCheckpoint.load_latest(tmp_run_dir)
+        latest: StateCheckpoint | None = StateCheckpoint.load_latest(tmp_run_dir)
         assert latest is not None
     
-    def test_checkpoint_repr_debugging(self, sample_checkpoint: StateCheckpoint):
+    def test_checkpoint_repr_debugging(self, sample_checkpoint: StateCheckpoint) -> None:
         """Test that __repr__ provides useful debugging information.
         
         The string representation should include key state fields for debugging.
@@ -486,7 +490,7 @@ class TestCheckpointLifecycle:
 class TestShouldCreateCheckpointUtility:
     """Test the should_create_checkpoint utility function."""
     
-    def test_key_steps_trigger_checkpoints(self):
+    def test_key_steps_trigger_checkpoints(self) -> None:
         """Test that key steps trigger checkpoint creation.
         
         Steps in the key set (run_tests, validate, evaluate, plan) should return True.
@@ -496,7 +500,7 @@ class TestShouldCreateCheckpointUtility:
         assert should_create_checkpoint("evaluate") is True
         assert should_create_checkpoint("plan") is True
     
-    def test_non_key_steps_skip_checkpoints(self):
+    def test_non_key_steps_skip_checkpoints(self) -> None:
         """Test that non-key steps skip checkpoint creation.
         
         Steps not in the key set should return False for performance optimization.
@@ -511,7 +515,7 @@ class TestShouldCreateCheckpointUtility:
 # ============================================================================
 
 @pytest.mark.slow  # Filesystem operations
-def test_symlink_with_absolute_vs_relative_paths(tmp_run_dir: Path):
+def test_symlink_with_absolute_vs_relative_paths(tmp_run_dir: Path) -> None:
     """Test symlink creation with different path types.
     
     Verify that symlinks work correctly whether using absolute or relative paths.
@@ -529,7 +533,7 @@ def test_symlink_with_absolute_vs_relative_paths(tmp_run_dir: Path):
 
 
 @pytest.mark.slow  # Filesystem operations
-def test_checkpoint_with_special_characters_in_paths(tmp_path: Path):
+def test_checkpoint_with_special_characters_in_paths(tmp_path: Path) -> None:
     """Test checkpoint handling of special characters in paths.
     
     Paths with spaces, unicode, or other special characters should be handled correctly.
