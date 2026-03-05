@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 #!/usr/bin/env python3
 """
 qa_validate.py
@@ -17,22 +19,24 @@ import subprocess
 import sys
 from pathlib import Path
 
+from opencode_pipelines.core.models.models import Status
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.models import PipelineContext, Status
+from opencode_pipelines.qa.models import QAMetadata, QACtx
+from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.plan import (
     PlanFile, validate_plan_detailed, snapshot_plan
 )
 from opencode_pipelines.core.exceptions import PipelineStop
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.steps.base import BaseStep
 
 
-class ValidateStep(BasePipelineStep):
+class ValidateStep(BaseStep[QAMetadata]):
     """Validate step that validates implemented tests."""
 
-    def __init__(self):
-        super().__init__(slug="validate", name="Validate")
+    def __init__(self) -> None:
+        super().__init__(name="Validate", slug="validate")
 
-    def run(self, context: PipelineContext) -> None:
+    def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -40,37 +44,55 @@ class ValidateStep(BasePipelineStep):
         """
         return self._execute(context)
 
-    def should_run(self, context: PipelineContext) -> bool:
-        """Determine if this step should run in the current context."""
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step contains the given slug.
+        
+        Args:
+            slug: The slug to search for
+            
+        Returns:
+            True if this step's slug matches
+        """
+        return self.slug == slug
+
+    def should_run(self, ctx: PipelineContext[QAMetadata]) -> bool:
+        """Determine if this step should run in the current context.
+
+        Override of BaseStep.should_run with explicit type annotation to match base class signature.
+        QACtx is an alias for PipelineContext[QAMetadata].
+        
+        Returns:
+            True - validate step always runs unless explicitly gated by parent loop conditions
+        """
         # Validate should run when plan is not complete
         return True
 
-    def _execute(self, context: PipelineContext) -> None:
+    def _execute(self, ctx: QACtx) -> QACtx:
         """Runs the validator agent on a single testing plan."""
         print("──────────────────────────────────────")
         print("    Step 5: Validating")
         print("──────────────────────────────────────")
 
-        test_ec = context.test_exit_code
+        test_ec = ctx.metadata.test_exit_code
         if test_ec is None:
-            ec_file = context.run_dir / "tests.exitcode"
+            ec_file = ctx.run_dir / "tests.exitcode"
             test_ec = int(ec_file.read_text().strip()) if ec_file.exists() else 1
 
-        log = context.run_dir / "validate.log.md"
+        log = ctx.run_dir / "validate.log.md"
 
         # Parity fixes:
         # 1. Pass test exit code: {context.test_exit_code} in the agent prompt
-        # 2. Pass test logs: {context.run_dir} in the agent prompt
+        # 2. Pass test logs: {ctx.run_dir} in the agent prompt
         # 3. Pass markdown file if it exists
-        markdown_path = context.run_dir / "evaluate.md"
+        markdown_path = ctx.run_dir / "evaluate.md"
         if markdown_path.exists():
-            prompt = f"your plan is: {context.plan}, test exit code: {test_ec}, test logs: {context.run_dir}, evaluate.md: {markdown_path}"
+            prompt = f"your plan is: {ctx.plan}, test exit code: {test_ec}, test logs: {ctx.run_dir}, evaluate.md: {markdown_path}"
         else:
-            prompt = f"your plan is: {context.plan}, test exit code: {test_ec}, test logs: {context.run_dir}"
+            prompt = f"your plan is: {ctx.plan}, test exit code: {test_ec}, test logs: {ctx.run_dir}"
 
         # Translate all project root paths to /workspace for the agent
         from opencode_pipelines.core.runner import translate_args
-        translated_prompt = translate_args([prompt], context.runner.project_root)[0]
+        translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
 
         # Disable TTY for agent runs within the pipeline to avoid \r artifacts
         import os
@@ -80,18 +102,18 @@ class ValidateStep(BasePipelineStep):
         # We use run_captured with the direct command to bash oc-run.sh
         # because CommandRunner.run_oc does not yet support log_file correctly
         # with the Popen implementation in run_captured.
-        cmd = ["bash", str(context.runner.oc_run_path), "run", "--agent", "qa-validator", translated_prompt]
-        ec = context.runner.run_captured(cmd, log_file=log, env=env).returncode
+        cmd = ["bash", str(ctx.runner.oc_run_path), "run", "--agent", "qa-validator", translated_prompt]
+        ec, _ = ctx.runner.run_captured(cmd, log_file=log, env=env)
 
         if ec != 0:
-            print(f"    ⚠️  Validator failed for {context.plan}")
+            print(f"    ⚠️  Validator failed for {ctx.plan}")
             raise PipelineStop(f"Validator failed with exit code {ec}")
 
         # Post-agent programmatic update
         # We update the state via the PlanFile class which is much more robust than apply_patch.
         # The agent is still responsible for updating checkboxes via apply_patch (fine for individual lines),
         # but the orchestrator takes over the critical Pipeline State block.
-        plan_content = context.plan.read_text(encoding="utf-8")
+        plan_content = ctx.plan.read_text(encoding="utf-8")
 
         # Determine new validation status based on checkboxes in the plan
         has_failed = "- [f]" in plan_content
@@ -103,7 +125,7 @@ class ValidateStep(BasePipelineStep):
         elif has_unimplemented:
             new_status = Status.NOT_IMPLEMENTED_REMAIN
 
-        PlanFile(context.plan).record_action(
+        PlanFile(ctx.plan).record_action(
             agent_slug="validator",
             log_message=f"Validator: validation status set to {new_status.value}",
             validation_status=new_status
@@ -111,20 +133,21 @@ class ValidateStep(BasePipelineStep):
 
         print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
 
-        ok, reasons = validate_plan_detailed(context.plan)
+        ok, reasons = validate_plan_detailed(ctx.plan)
         if not ok:
             print("    ⛔  Validator corrupted the plan file:")
             for r in reasons:
                 print(f"        - {r}")
             raise PipelineStop("Validator corrupted the plan file")
 
-        snapshot_plan(context.plan, context.run_dir, "validated")
+        snapshot_plan(ctx.plan, ctx.run_dir, "validated")
+        return ctx
 
 
-def run(ctx: PipelineContext) -> None:
+def run(ctx: QACtx) -> QACtx:
     """Execute validation logic (standalone)."""
     step = ValidateStep()
-    step._execute(ctx)
+    return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -141,13 +164,14 @@ def main(runner: CommandRunner | None = None) -> None:
     Currently, this CLI wrapper is primarily for manual bulk validation.
     """
     import argparse
+    from opencode_pipelines.core.models.models import PipelineContext
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")
     args = parser.parse_args()
 
     from opencode_pipelines.core.runner import CommandRunner
     from opencode_pipelines.core.plan import PlanFile
-    from opencode_pipelines.core.models import Status
+    from opencode_pipelines.core.models.models import Status
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     _env_root = os.environ.get("QA_PROJECT_ROOT")
@@ -198,15 +222,19 @@ def main(runner: CommandRunner | None = None) -> None:
         # We don't have a specific run_dir, so we'll use the plan's directory
         # as a fallback run_dir for logs if needed, but run() will try to
         # read tests.exitcode from it.
-        ctx = PipelineContext(
+        metadata = QAMetadata(
+            php_file=Path("unknown.php"),  # Not used by run()
+            rel_path="unknown.php",
+            rel_noext="unknown",
+            strategic_max_loops=0,
+        )
+        ctx = PipelineContext[QAMetadata](
             runner=runner,
-            php_file=Path(""),  # Not used by run()
-            rel_path="",
-            rel_noext="",
             plan=plan,
             run_dir=plan.parent,
-            strategic_max_loops=0,
+            metadata=metadata,
             start_at=None,
+            gating=None,
             force=False,
             data_root=Path(".")
         )

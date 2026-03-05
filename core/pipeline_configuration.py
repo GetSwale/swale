@@ -12,7 +12,7 @@ class PipelineConfiguration:
     agent_mappings: Dict[str, str]
     default_settings: Dict[str, Any]
     
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.step_sequence:
             self.step_sequence = []
         if not self.agent_mappings:

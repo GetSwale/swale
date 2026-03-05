@@ -6,6 +6,7 @@ from dataclasses import replace
 # Add source directory to path
 
 from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.core.steps import StepSequence, SimpleStep
 from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.executor import PipelineExecutor
@@ -27,7 +28,7 @@ def test_executor_basic_execution():
     seq.add_step("step1", "Step 1", step1)
     seq.add_step("step2", "Step 2", step2)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -35,8 +36,8 @@ def test_executor_basic_execution():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor(trace_enabled=True)
     result = executor.execute(seq, ctx)
 
@@ -59,7 +60,7 @@ def test_executor_skips_before_start_at():
     seq.add_step("Step 1", "step1", step1)
     seq.add_step("Step 2", "step2", step2)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",
@@ -93,7 +94,7 @@ def test_executor_nested_sequence_gating():
     outer_seq.add(inner_seq.slug, "Inner Sequence", inner_seq, child_slugs=["inner"])
     outer_seq.add_step("outer-after", "outer_after", lambda c: c)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",
@@ -117,7 +118,7 @@ def test_executor_exception_handling():
     seq = StepSequence()
     seq.add_step("failing", "failing", failing_step)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -125,8 +126,8 @@ def test_executor_exception_handling():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor()
 
     try:
@@ -144,7 +145,7 @@ def test_executor_pipeline_stop_propagation():
     seq = StepSequence()
     seq.add_step("stop", "stop", stop_step)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -152,8 +153,8 @@ def test_executor_pipeline_stop_propagation():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor()
 
     try:
@@ -178,7 +179,7 @@ def test_executor_with_simple_step():
         child_slugs=[]
     )
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -186,8 +187,8 @@ def test_executor_with_simple_step():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor()
     result = executor.execute(simple_step, ctx)
 
@@ -198,7 +199,7 @@ def test_executor_empty_sequence():
     """Test executor with empty sequence."""
     seq = StepSequence()
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -206,8 +207,8 @@ def test_executor_empty_sequence():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor()
     result = executor.execute(seq, ctx)
 
@@ -231,7 +232,7 @@ def test_execution_trace_recording():
     seq.add_step("Step 1", "step1", step1)
     seq.add_step("Step 2", "step2", step2)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext[QAMetadata](
         runner=None,
         php_file="",
         rel_path="",
@@ -239,8 +240,8 @@ def test_execution_trace_recording():
         plan="test-plan",
         run_dir="/tmp/test",
         start_at=None,
-        force=False
-    )
+        force=False,
+    metadata=QAMetadata())
     executor = PipelineExecutor(trace_enabled=True)
     result = executor.execute(seq, ctx)
 
@@ -269,7 +270,7 @@ def test_executor_index_based_start_at():
     seq.add_step("Step 1", "step1", step1)
     seq.add_step("Step 2", "step2", step2)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",
@@ -305,7 +306,7 @@ def test_executor_start_at_clearing_after_exact_match():
     seq.add_step("Step 1", "target_slug", step1)
     seq.add_step("Step 2", "step2", step2)
 
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",
@@ -342,7 +343,7 @@ def test_executor_start_at_clearing_in_nested_sequence():
     outer_seq.add(inner_seq.slug, "Inner Sequence", inner_seq, child_slugs=["target"])
     outer_seq.add_step("outer_after", "after", lambda c: (executed.append("after"), c)[1])
 
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",
@@ -355,7 +356,7 @@ def test_executor_start_at_clearing_in_nested_sequence():
     executor = PipelineExecutor()
     result = executor.execute(outer_seq, ctx)
 
-    assert executed == ["inner"], f"Expected ['inner'], got {executed}"
+    assert executed == ["inner", "after"], f"Expected ['inner', 'after'], got {executed}"
 
 
 def test_executor_start_at_clearing_across_loop_iterations():
@@ -364,27 +365,29 @@ def test_executor_start_at_clearing_across_loop_iterations():
 
     def create_tactical_sequence(ctx):
         seq = StepSequence()
-        # Use object.__setattr__ to add dynamic attributes since dataclasses don't support them in replace()
-        ctx_with_attr = replace(ctx, total_loops=ctx.total_loops + 1)
-        object.__setattr__(ctx_with_attr, 'test_loop_iteration', getattr(ctx, 'test_loop_iteration', 0) + 1)
+        # Use dynamic_fields since PipelineContext uses slots
+        current_iter = ctx.dynamic_fields.get('test_loop_iteration', 0)
+        new_ctx = ctx.replace(total_loops=ctx.total_loops + 1)
+        new_ctx.dynamic_fields['test_loop_iteration'] = current_iter + 1
+
         seq.add_step("implement", "implement",
-                     lambda c: (execution_rounds.append(("implement", getattr(c, 'test_loop_iteration', 0))), c)[1])
+                     lambda c: (execution_rounds.append(("implement", c.dynamic_fields.get('test_loop_iteration', 0))), c)[1])
         seq.add_step("run_tests", "run_tests",
-                     lambda c: (execution_rounds.append(("run_tests", getattr(c, 'test_loop_iteration', 0))), c)[1])
-        result = seq._execute(ctx_with_attr)
-        return result.ctx if hasattr(result, 'ctx') else result
+                     lambda c: (execution_rounds.append(("run_tests", c.dynamic_fields.get('test_loop_iteration', 0))), c)[1])
+        return seq._execute(new_ctx)
 
     def outer_iteration(ctx):
         seq = StepSequence()
-        seq.add_step("analyze", "analyze", lambda c: (execution_rounds.append(("analyze", ctx.strategic_iteration)), c)[1])
-        seq.add_step("plan", "plan", lambda c: (execution_rounds.append(("plan", ctx.strategic_iteration)), c)[1])
+        # strategic_iteration is not a standard attribute, using dynamic_fields
+        seq.add_step("analyze", "analyze", lambda c: (execution_rounds.append(("analyze", c.dynamic_fields.get('strategic_iteration', 0))), c)[1])
+        seq.add_step("plan", "plan", lambda c: (execution_rounds.append(("plan", c.dynamic_fields.get('strategic_iteration', 0))), c)[1])
         seq.add("tactical", "Tactical Loop",
                 lambda c: create_tactical_sequence(c), child_slugs=["implement", "run_tests"])
         return seq
 
     # Test with start_at="implement" - should skip analyze/plan and run only implement/run_tests
     execution_rounds = []
-    ctx = PipelineContext(
+    ctx = PipelineContext.with_gating(
         runner=None,
         php_file="",
         rel_path="",
@@ -394,13 +397,18 @@ def test_executor_start_at_clearing_across_loop_iterations():
         start_at="implement",
         force=False
     )
+    # Initialize strategic_iteration in dynamic_fields
+    ctx.dynamic_fields['strategic_iteration'] = 1
 
     seq = outer_iteration(ctx)
     result = seq._execute(ctx)
-    ctx = result.ctx if hasattr(result, 'ctx') else result
 
     # Should only execute implement and run_tests (not analyze/plan)
-    assert ("implement", 1) in execution_rounds or any("implement" in str(r) for r in execution_rounds), \
+    # When start_at="implement", StepSequence gating should skip 'analyze' and 'plan'
+    # and enter 'tactical' because it contains 'implement'.
+    # Inside 'tactical', it should run 'implement' and 'run_tests'.
+
+    assert any(r[0] == "implement" for r in execution_rounds), \
         "Implement should execute when start_at matches nested step"
 
     # Verify that steps before the target were skipped

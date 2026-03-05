@@ -27,11 +27,11 @@ def in_git_repo(runner: Any) -> bool:  # CommandRunner type from .runner module
     """
     if not shutil.which("git"):
         return False
-    ec = runner.run(
+    result: int = runner.run(
         ["git", "rev-parse", "--is-inside-work-tree"],
         capture_output=True,
     )
-    return ec == 0
+    return result == 0
 
 
 def _module_root_from_rel(rel_path: str) -> str:
@@ -68,7 +68,7 @@ def _git_changed_files(scope: str, runner: Any) -> List[str]:  # CommandRunner t
     return [f for f in result.stdout.splitlines() if f]
 
 
-def enforce_tests_only_diff(ctx: PipelineContext) -> bool:
+def enforce_tests_only_diff(ctx: "PipelineContext[Any]") -> bool:
     """Fail if non-test files were modified within the module root.
 
     This is a security gate that ensures only test files have been modified
@@ -91,7 +91,7 @@ def enforce_tests_only_diff(ctx: PipelineContext) -> bool:
         print("ℹ️  Not a git repo (or git missing) — skipping diff gate.")  # noqa: T201
         return True
 
-    module_root = _module_root_from_rel(ctx.rel_path)
+    module_root = _module_root_from_rel(ctx.metadata.rel_path or "")
     changed = _git_changed_files(module_root, ctx.runner)
 
     if not changed:

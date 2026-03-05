@@ -1,15 +1,20 @@
 """Pipeline execution engine that decouples gating logic from blueprint classes."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import TYPE_CHECKING, TypeVar, Generic, Union, Any
 import sys
 import os
 
 # Add source directory to path for imports
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
+if TYPE_CHECKING:
+    from opencode_pipelines.core.interfaces import CommandRunnerProtocol
+
 from opencode_pipelines.core.steps import (
-    SimpleStep, StepSequence, LoopSequence, StepResult
+    SimpleStep, StepSequence, LoopSequence
 )
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.core.models import PipelineContext
@@ -17,6 +22,8 @@ from opencode_pipelines.core.exceptions import (
     PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected
 )
 from opencode_pipelines.core.gating import generate_step_token
+
+T = TypeVar("T")
 
 
 @dataclass
@@ -27,7 +34,7 @@ class ExecutionTrace:
     steps_skipped: list[str] = field(default_factory=list)
 
 
-class PipelineExecutor:
+class PipelineExecutor(Generic[T]):
     """Centralized execution engine that decouples gating/skipping logic from blueprint classes.
 
     This executor handles all step execution with proper support for:
@@ -42,7 +49,7 @@ class PipelineExecutor:
         result = executor.execute(blueprint, context)
     """
 
-    def __init__(self, trace_enabled: bool = False):
+    def __init__(self, trace_enabled: bool = False) -> None:
         self._trace_enabled = trace_enabled
         self._trace: ExecutionTrace | None = ExecutionTrace() if trace_enabled else None
 
@@ -60,7 +67,19 @@ class PipelineExecutor:
         """
         return slug.replace("-", "_")
 
-    def execute(self, blueprint: BaseStep, ctx: PipelineContext) -> Any:
+    def _get_iteration_value(self, ctx: PipelineContext[T], iteration_attr: str) -> int:
+        """Get iteration value from context, supporting both dynamic_fields and direct attributes."""
+        # Check dynamic_fields first
+        if hasattr(ctx, "dynamic_fields") and iteration_attr in ctx.dynamic_fields:
+            return int(ctx.dynamic_fields[iteration_attr])
+
+        # Fallback to direct attribute (for mocks or legacy objects)
+        try:
+            return getattr(ctx, iteration_attr, 0)
+        except (AttributeError, TypeError):
+            return 0
+
+    def execute(self, blueprint: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute a blueprint (step or sequence) with the given context.
 
         Args:
@@ -70,6 +89,11 @@ class PipelineExecutor:
         Returns:
             Updated context after execution completes
         """
+        # Ensure gating is initialized from context start_at if not already present
+        if ctx.gating is None:
+            from opencode_pipelines.core.gating import create_gating_manager_from_context
+            ctx = ctx.replace(gating=create_gating_manager_from_context(ctx.start_at))
+
         try:
             return self._visit(blueprint, ctx)
         except Exception as e:
@@ -80,8 +104,6 @@ class PipelineExecutor:
             # Wrap all other exceptions with context about which step failed
             if hasattr(blueprint, 'slug'):
                 slug = blueprint.slug
-            elif hasattr(blueprint, '_slug'):
-                slug = blueprint._slug
             else:
                 slug = "unknown"
 
@@ -90,7 +112,7 @@ class PipelineExecutor:
 
             raise RuntimeError(f"Step '{slug}' failed: {e}") from e
 
-    def _visit(self, step: Any, ctx: PipelineContext) -> Any:
+    def _visit(self, step: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Dispatch to appropriate visitor method based on step type."""
         # Ensure step has required attributes or handle gracefully
         if not hasattr(step, 'slug'):
@@ -98,7 +120,8 @@ class PipelineExecutor:
              # For now, let's assume all steps should be BaseStep subclasses
              # but provide a fallback if possible.
              if callable(step):
-                  return step(ctx)
+                  result: PipelineContext[T] = step(ctx)
+                  return result
              raise ValueError(f"Visited object {type(step)} has no 'slug' attribute")
 
         # Check if this specific step should run (step-level gating)
@@ -112,74 +135,90 @@ class PipelineExecutor:
         # Check by concrete class name to be extra safe against multiple inheritance or stale imports
         type_name = type(step).__name__
 
-        if type_name == 'LoopSequence' or isinstance(step, LoopSequence):
+        if isinstance(step, LoopSequence):
             return self._visit_loop(step, ctx)
 
-        elif type_name == 'StepSequence' or isinstance(step, StepSequence):
+        elif isinstance(step, StepSequence):
             return self._visit_sequence(step, ctx)
 
-        elif type_name == 'SimpleStep' or isinstance(step, SimpleStep):
+        elif isinstance(step, SimpleStep):
             return self._visit_simple(step, ctx)
 
         else:
             # Fallback for custom step types
             return self._visit_generic(step, ctx)
 
-    def _visit_sequence(self, sequence: Any, ctx: PipelineContext) -> Any:
+    def _visit_sequence(self, sequence: Union[StepSequence[T], list[BaseStep[T]]], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Visit a StepSequence with gating logic.
 
         Accepts either a StepSequence object or a plain list of BaseStep objects
         (for LoopSequence compatibility).
         """
         # Extract steps list from sequence or use directly if already a list
-        if hasattr(sequence, 'steps'):
-            steps: list[BaseStep] = sequence.steps
+        if isinstance(sequence, StepSequence):
+            steps: list[BaseStep[T]] = sequence.steps
         elif isinstance(sequence, list):
             steps = sequence
         else:
              raise ValueError(f"Expected StepSequence or list of steps, got {type(sequence)}")
+
+        # Check for changes in context that might require re-initializing gating
+        if ctx.gating is None or (ctx.start_at is not None and ctx.gating.target != ctx.start_at):
+            from opencode_pipelines.core.gating import create_gating_manager_from_context
+            try:
+                ctx = ctx.replace(gating=create_gating_manager_from_context(ctx.start_at))
+            except (AttributeError, TypeError):
+                # Fallback for mock contexts that don't support replace/gating slot
+                pass
+
+        # Use GatingManager if available in context
+        if ctx.gating is not None:
+            return self._execute_slug_gated_for_steps(steps, ctx)
 
         # Check if we have start_at gating configured
         if ctx.start_at is not None:
             if isinstance(ctx.start_at, int):
                 return self._execute_index_gated_for_steps(steps, ctx)
             else:
-                return self._execute_slug_gated_for_steps(steps, ctx)
+                return self._execute_slug_gated_legacy_for_steps(steps, ctx)
 
         # No gating - execute all steps normally
         for step in steps:
-            result = self._visit(step, ctx)
-            # Unwrap StepResult if returned
-            if isinstance(result, StepResult):
-                ctx = result.ctx
-            else:
-                ctx = result
+            ctx = self._visit(step, ctx)
 
         return ctx
 
-    def _execute_index_gated_for_steps(self, steps: list[BaseStep], ctx: PipelineContext) -> Any:
+    def _execute_index_gated_for_steps(self, steps: list[BaseStep[T]], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute starting from a specific index (for plain lists)."""
         start_idx = ctx.start_at
 
         if not isinstance(start_idx, int):
-            raise ValueError(f"Expected integer for start_at, got {type(ctx.start_at)}")
+            # This should not happen if called correctly, but we guard against it
+            return self._execute_slug_gated_for_steps(steps, ctx)
+
+        # Convert negative indices to positive (e.g., -1 means last step)
+        total_steps = len(steps)
+        if start_idx < 0:
+            resolved_idx = total_steps + start_idx
+            # Clamp to valid range [0, total_steps]
+            if resolved_idx <= 0:
+                resolved_idx = 0
+            elif resolved_idx >= total_steps:
+                resolved_idx = total_steps
+        else:
+            resolved_idx = start_idx
 
         # Skip steps before the start index
         for i, step in enumerate(steps):
-            if i < start_idx:
+            if i < resolved_idx:
                 self._record_skip(step.slug)
                 continue
 
-            result = self._visit(step, ctx)
-            # Unwrap StepResult if returned
-            if isinstance(result, StepResult):
-                ctx = result.ctx
-            else:
-                ctx = result
+            ctx = self._visit(step, ctx)
 
         return ctx
 
-    def _execute_slug_gated_for_steps(self, steps: list[BaseStep], ctx: PipelineContext) -> Any:
+    def _execute_slug_gated_for_steps(self, steps: list[BaseStep[T]], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute starting from a specific slug using GatingManager (for plain lists)."""
 
         # Use GatingManager instead of local has_started flag
@@ -189,11 +228,30 @@ class PipelineExecutor:
             # Fallback to legacy behavior if gating not initialized
             return self._execute_slug_gated_legacy_for_steps(steps, ctx)
 
-        for step in steps:
+        # Resolve negative index for comparison (if target is an int)
+        resolved_target_index: int | None = None
+        if isinstance(gating.target, int):
+            total_steps = len(steps)
+            if gating.target < 0:
+                resolved_idx = total_steps + gating.target
+                # Clamp to valid range [0, total_steps]
+                if resolved_idx <= 0:
+                    resolved_target_index = 0
+                elif resolved_idx >= total_steps:
+                    resolved_target_index = total_steps
+                else:
+                    resolved_target_index = resolved_idx
+            else:
+                resolved_target_index = gating.target
+
+        for i, step in enumerate(steps):
             # Check if this specific step should run (delegated to GatingManager)
             # For wrapped sequences, also check if they contain the target slug
             step_contains_target = self._contains_slug(step, gating.target) if isinstance(gating.target, str) else False
-            should_skip = gating.should_skip_step(step.slug) and not step_contains_target
+
+            # Special case for index-based gating with resolved negative indices
+            is_target_index = (resolved_target_index is not None and i == resolved_target_index)
+            should_skip = gating.should_skip_step(step.slug) and not step_contains_target and not is_target_index
 
             if should_skip:
                 self._record_skip(step.slug)
@@ -201,26 +259,29 @@ class PipelineExecutor:
 
             # Check for early unlock before visiting (for nested structures that contain target)
             token = generate_step_token(step.slug, f"sequence-{id(steps)}")
-            if step_contains_target:
+            # For sequences that contain the target OR index target, we MUST unlock before visiting
+            if step_contains_target or is_target_index:
                 gating.unlock_if_match(step.slug, token.unique_id)
-                ctx = replace(ctx, start_at=None)
+                # For index gating, we manually unlock if match
+                if is_target_index:
+                    from opencode_pipelines.core.gating import GatingState
+                    object.__setattr__(gating, 'state', GatingState.UNLOCKED)
 
-            result_visit = self._visit(step, ctx)
+                # Ensure start_at is cleared for backward compatibility if it matches exact slug
+                if step.slug == gating.target and ctx.start_at is not None:
+                    ctx = ctx.replace(start_at=None)
 
-            # Unwrap StepResult if returned
-            if isinstance(result_visit, StepResult):
-                ctx = result_visit.ctx
-            else:
-                ctx = result_visit
+            ctx = self._visit(step, ctx)
 
             # Check for unlock after step execution (for simple steps that match target)
-            if gating.unlock_if_match(step.slug, token.unique_id):
-                # Gating unlocked - clear start_at from context for backward compatibility
-                ctx = replace(ctx, start_at=None)
+            if gating.unlock_if_match(step.slug, token.unique_id) or is_target_index:
+                # Clear start_at once gating is unlocked
+                if ctx.start_at is not None:
+                    ctx = ctx.replace(start_at=None)
 
         return ctx
 
-    def _execute_slug_gated_legacy_for_steps(self, steps: list[BaseStep], ctx: PipelineContext) -> Any:
+    def _execute_slug_gated_legacy_for_steps(self, steps: list[BaseStep[T]], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Legacy slug-based gating without GatingManager (fallback for plain lists)."""
         target_slug = ctx.start_at
 
@@ -243,27 +304,19 @@ class PipelineExecutor:
                     self._record_skip(step.slug)
                     continue
 
-            result = self._visit(step, ctx)
-
-            # Unwrap StepResult if returned
-            if isinstance(result, StepResult):
-                step_ctx = result.ctx
-            else:
-                step_ctx = result
-
-            ctx = step_ctx
+            ctx = self._visit(step, ctx)
 
             # Special case: if we matched via contains_slug (not exact match),
             # clear start_at and break to skip remaining steps in this sequence
             if has_started and target_slug is not None and step.slug != target_slug and self._contains_slug(step, target_slug):
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
                 break
 
             # If we just started and this was an exact match, clear start_at immediately
             elif has_started and target_slug is not None and step.slug == target_slug and ctx.start_at == target_slug:
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
             # Check if start_at was cleared by nested execution (for non-exact matches)
             elif has_started and target_slug is not None and ctx.start_at is None:
@@ -275,11 +328,11 @@ class PipelineExecutor:
                 # This indicates the slug was matched but state wasn't properly managed
                 # Force clear it to prevent repeated triggering
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
         return ctx
 
-    def _execute_slug_gated(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
+    def _execute_slug_gated(self, sequence: StepSequence[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute starting from a specific slug using GatingManager."""
 
         # Use GatingManager instead of local has_started flag
@@ -289,11 +342,14 @@ class PipelineExecutor:
             # Fallback to legacy behavior if gating not initialized
             return self._execute_slug_gated_legacy(sequence, ctx)
 
-        for step in sequence.steps:
+        for i, step in enumerate(sequence.steps):
             # Check if this specific step should run (delegated to GatingManager)
             # For wrapped sequences, also check if they contain the target slug
             step_contains_target = self._contains_slug(step, gating.target) if isinstance(gating.target, str) else False
-            should_skip = gating.should_skip_step(step.slug) and not step_contains_target
+
+            # Special case for index-based gating
+            is_target_index = (isinstance(gating.target, int) and i == gating.target)
+            should_skip = gating.should_skip_step(step.slug) and not step_contains_target and not is_target_index
 
             if should_skip:
                 self._record_skip(step.slug)
@@ -301,26 +357,25 @@ class PipelineExecutor:
 
             # Check for early unlock before visiting (for nested structures that contain target)
             token = generate_step_token(step.slug, f"sequence-{id(sequence)}")
-            if step_contains_target:
+            # For sequences that contain the target OR index target, we MUST unlock before visiting
+            if step_contains_target or is_target_index:
                 gating.unlock_if_match(step.slug, token.unique_id)
-                ctx = replace(ctx, start_at=None)
+                # For index gating, we manually unlock if match
+                if is_target_index:
+                    from opencode_pipelines.core.gating import GatingState
+                    object.__setattr__(gating, 'state', GatingState.UNLOCKED)
 
-            result_visit = self._visit(step, ctx)
-
-            # Unwrap StepResult if returned
-            if isinstance(result_visit, StepResult):
-                ctx = result_visit.ctx
-            else:
-                ctx = result_visit
+            ctx = self._visit(step, ctx)
 
             # Check for unlock after step execution (for simple steps that match target)
-            if gating.unlock_if_match(step.slug, token.unique_id):
-                # Gating unlocked - clear start_at from context for backward compatibility
-                ctx = replace(ctx, start_at=None)
+            if gating.unlock_if_match(step.slug, token.unique_id) or is_target_index:
+                # Clear start_at once gating is unlocked
+                if ctx.start_at is not None:
+                    ctx = ctx.replace(start_at=None)
 
         return ctx
 
-    def _execute_slug_gated_legacy(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
+    def _execute_slug_gated_legacy(self, sequence: StepSequence[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Legacy slug-based gating without GatingManager (fallback)."""
         target_slug = ctx.start_at
 
@@ -343,27 +398,19 @@ class PipelineExecutor:
                     self._record_skip(step.slug)
                     continue
 
-            result = self._visit(step, ctx)
-
-            # Unwrap StepResult if returned
-            if isinstance(result, StepResult):
-                step_ctx = result.ctx
-            else:
-                step_ctx = result
-
-            ctx = step_ctx
+            ctx = self._visit(step, ctx)
 
             # Special case: if we matched via contains_slug (not exact match),
             # clear start_at and break to skip remaining steps in this sequence
             if has_started and target_slug is not None and step.slug != target_slug and self._contains_slug(step, target_slug):
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
                 break
 
             # If we just started and this was an exact match, clear start_at immediately
             elif has_started and target_slug is not None and step.slug == target_slug and ctx.start_at == target_slug:
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
             # Check if start_at was cleared by nested execution (for non-exact matches)
             elif has_started and target_slug is not None and ctx.start_at is None:
@@ -375,33 +422,40 @@ class PipelineExecutor:
                 # This indicates the slug was matched but state wasn't properly managed
                 # Force clear it to prevent repeated triggering
                 from dataclasses import replace
-                ctx = replace(ctx, start_at=None)
+                ctx = ctx.replace(start_at=None)
 
         return ctx
 
-    def _execute_index_gated(self, sequence: StepSequence, ctx: PipelineContext) -> Any:
+    def _execute_index_gated(self, sequence: StepSequence[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute starting from a specific index."""
         start_idx = ctx.start_at
 
         if not isinstance(start_idx, int):
             raise ValueError(f"Expected integer for start_at, got {type(ctx.start_at)}")
 
+        # Convert negative indices to positive (e.g., -1 means last step)
+        total_steps = len(sequence.steps)
+        if start_idx < 0:
+            resolved_idx = total_steps + start_idx
+            # Clamp to valid range [0, total_steps]
+            if resolved_idx <= 0:
+                resolved_idx = 0
+            elif resolved_idx >= total_steps:
+                resolved_idx = total_steps
+        else:
+            resolved_idx = start_idx
+
         # Skip steps before the start index
         for i, step in enumerate(sequence.steps):
-            if i < start_idx:
+            if i < resolved_idx:
                 self._record_skip(step.slug)
                 continue
 
-            result = self._visit(step, ctx)
-            # Unwrap StepResult if returned
-            if isinstance(result, StepResult):
-                ctx = result.ctx
-            else:
-                ctx = result
+            ctx = self._visit(step, ctx)
 
         return ctx
 
-    def _visit_loop(self, loop: LoopSequence, ctx: PipelineContext) -> Any:
+    def _visit_loop(self, loop: LoopSequence[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute a loop sequence with proper gating and iteration tracking.
 
         Standard Semantics (Double-Gating):
@@ -423,23 +477,37 @@ class PipelineExecutor:
         Raises:
             PipelineStop: If raised by steps inside the loop (e.g., HumanReviewRequired)
         """
-        # Unwrap context if it's a StepResult (legacy compatibility)
-        if hasattr(ctx, 'ctx') and not hasattr(ctx, 'total_loops'):
-             ctx = getattr(ctx, 'ctx')
+        # Ensure gating is initialized
+        if ctx.gating is None or (ctx.start_at is not None and ctx.gating.target != ctx.start_at):
+            from opencode_pipelines.core.gating import create_gating_manager_from_context
+            try:
+                ctx = ctx.replace(gating=create_gating_manager_from_context(ctx.start_at))
+            except (AttributeError, TypeError):
+                pass
 
-        # Sanitize slug for attribute names (hyphens → underscores)
+        # Use GatingManager for loop limits if available
+        gating = ctx.gating
         safe_slug = self._sanitize_slug(loop.slug)
-
-        # Get max_loops from context using sanitized attribute name, or use loop definition
-        stored_max = getattr(ctx, f"max_{safe_slug}_loops", None)
-        if stored_max is not None:
-            max_loops = stored_max
+        if gating is not None and hasattr(gating, 'get_max_loops'):
+            from opencode_pipelines.core.gating import GatingManager
+            # Only use gating.get_max_loops if it's not the base GatingManager (which defaults to 1)
+            # OR if it's the QA-specific QAGatingManager from orchestrate_file.py
+            gating_class_name = gating.__class__.__name__
+            if gating_class_name != 'GatingManager':
+                max_loops = gating.get_max_loops(loop.slug)
+            else:
+                # Use loop definition or context attributes
+                if hasattr(ctx, "dynamic_fields") and f"max_{safe_slug}_loops" in ctx.dynamic_fields:
+                    max_loops = ctx.dynamic_fields[f"max_{safe_slug}_loops"]
+                else:
+                    max_loops = getattr(ctx, f"max_{safe_slug}_loops", loop.max_loops if loop.max_loops is not None else 1)
         else:
-            max_loops = loop.max_loops if loop.max_loops is not None else 1
-
-        # Set max_loops in context for the first time (idempotent) using sanitized name
-        if not hasattr(ctx, f"max_{safe_slug}_loops"):
-            object.__setattr__(ctx, f"max_{safe_slug}_loops", max_loops)
+            # Fallback to loop definition or context attributes (backward compatibility)
+            # Check dynamic_fields first
+            if hasattr(ctx, "dynamic_fields") and f"max_{safe_slug}_loops" in ctx.dynamic_fields:
+                max_loops = ctx.dynamic_fields[f"max_{safe_slug}_loops"]
+            else:
+                max_loops = getattr(ctx, f"max_{safe_slug}_loops", loop.max_loops if loop.max_loops is not None else 1)
 
         print(f"\n  ────────────────────────────────────")
         print(f"    {loop.name} (max: {max_loops})")
@@ -448,45 +516,71 @@ class PipelineExecutor:
         iteration_attr = f"{safe_slug}_iteration"
 
         # RESET ITERATION COUNTER for fresh entry into this loop
-        # This ensures nested loops restart from 1 when their parent loop executes them again.
-        object.__setattr__(ctx, iteration_attr, 0)
+        # Use dynamic_fields for iteration tracking to avoid polluting context
+        ctx.dynamic_fields[iteration_attr] = 0
 
         # Main loop execution
         while True:
             # 1. Check current iteration vs max_loops
-            current_iteration = getattr(ctx, iteration_attr, 0)
+            current_iteration = self._get_iteration_value(ctx, iteration_attr)
 
             if current_iteration >= max_loops:
                 print(f"\n    Max loops reached ({max_loops}). Exiting '{loop.name}'.")
                 break
 
+            # Check logical condition BEFORE iteration execution
+            # Special case for start_at: always run at least once if we're jumping in
+            is_start_target = ctx.start_at is not None and (loop.slug == ctx.start_at or self._contains_slug(loop, str(ctx.start_at)))
+            if not is_start_target and loop.condition is not None and not loop.condition(ctx):
+                break
+
             # Increment iteration for current run (becomes 1-indexed in context)
             logical_iteration = current_iteration + 1
 
+            # Prepare context for iteration
+            # Ensure we reset gating for each iteration if we're not using start_at
+            if ctx.start_at is None and ctx.gating is not None:
+                gating_reset = getattr(ctx.gating, 'reset', None)
+                if gating_reset:
+                    gating_reset()
+
             print(f"\n    ▶ Iteration {logical_iteration}/{max_loops}")
 
-            # Prepare context for iteration
-            ctx_iter = ctx
-            object.__setattr__(ctx_iter, iteration_attr, logical_iteration)
-
             # Increment global counter BEFORE successful iteration
-            # (Matches legacy loop_count behavior)
-            object.__setattr__(ctx_iter, 'total_loops', ctx_iter.total_loops + 1)
+            ctx = ctx.replace(total_loops=ctx.total_loops + 1)
 
+            # Ensure logical_iteration is set on the NEW ctx after replace()
+            ctx.dynamic_fields[iteration_attr] = logical_iteration
+
+            # Execute inner steps as a sequence
             try:
                 # Execute inner steps as a sequence
-                step_result = self._visit_sequence(loop.steps, ctx_iter)
-
-                # Apply updates to result_ctx from step execution
-                if hasattr(step_result, 'ctx') and not hasattr(step_result, 'total_loops'):
-                    ctx = getattr(step_result, 'ctx')
+                # For LoopSequence, we want to run the sequence of steps
+                if isinstance(loop.steps, list):
+                    ctx = self._execute_slug_gated_for_steps(loop.steps, ctx)
                 else:
-                    ctx = step_result
+                    ctx = self._visit(loop.steps, ctx)
 
-                # CRITICAL FIX: Ensure dynamic iteration attribute is preserved/updated on result_ctx
-                # When inner steps return new context objects via type(ctx)(**{...}),
-                # the iteration_attr set on ctx_iter would be lost. Must re-apply it here.
-                object.__setattr__(ctx, iteration_attr, logical_iteration)
+                # Clear start_at once gating is unlocked
+                if ctx.gating and ctx.gating.is_unlocked and ctx.start_at is not None:
+                    ctx = ctx.replace(start_at=None)
+
+                # Ensure dynamic iteration attribute is preserved on ctx
+                # and also update current_iteration for the while loop check
+                # NOTE: We use getattr here to handle both dynamic_fields and direct attributes
+                # which ensures we see updates made by steps inside the loop.
+                current_iteration = self._get_iteration_value(ctx, iteration_attr)
+                ctx.dynamic_fields[iteration_attr] = current_iteration
+                try:
+                    # If it's a mock or has a __dict__, setting it here helps tests
+                    ctx.__dict__[iteration_attr] = current_iteration
+                except (AttributeError, TypeError):
+                    # Slotted object (like PipelineContext)
+                    try:
+                        if type(ctx).__name__ != 'PipelineContext':
+                            object.__setattr__(ctx, iteration_attr, current_iteration)
+                    except (AttributeError, TypeError):
+                        pass
 
             except PipelineStop as e:
                 # Handle pipeline stop exceptions (e.g., HumanReviewRequired)
@@ -495,18 +589,26 @@ class PipelineExecutor:
 
             # Check logical condition AFTER iteration execution
             if loop.condition is not None and not loop.condition(ctx):
-                print(f"\n    Loop condition False after iteration {logical_iteration}. Exiting '{loop.name}'.")
                 break
 
         return ctx
 
-    def _contains_slug(self, step: BaseStep, slug: str) -> bool:
+    def _contains_slug(self, step: BaseStep[T], slug: str) -> bool:
         """Check if a step contains the given slug (for nested sequences)."""
+        if slug is None:
+            return False
+
         if hasattr(step, 'contains_slug'):
             try:
                 return step.contains_slug(slug)
             except Exception:
                 pass
+
+        # Check child_slugs attribute if present (used in some test mocks/wrappers)
+        if hasattr(step, 'child_slugs'):
+            child_slugs = getattr(step, 'child_slugs', [])
+            if slug in child_slugs:
+                return True
 
         # Fallback: check if it's a StepSequence with matching child slugs
         if isinstance(step, StepSequence):
@@ -521,7 +623,7 @@ class PipelineExecutor:
         return False
 
 
-    def _visit_simple(self, step: SimpleStep, ctx: PipelineContext) -> Any:
+    def _visit_simple(self, step: SimpleStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Execute a SimpleStep.
 
 Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline resilience and rehydration support."""
@@ -550,19 +652,19 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
     def _create_checkpoint_after_step(
         self,
         step_slug: str,
-        ctx_or_result: Any
+        ctx_or_result: PipelineContext[T] | BaseStep[T]
     ) -> None:
         """Create checkpoint after key steps for pipeline resilience.
 
         This method creates checkpoints only after meaningful state-changing operations to optimize performance while preserving execution state for rehydration scenarios."""
         from pathlib import Path
-        from opencode_pipelines.core.steps import StepResult
 
-        # Unwrap context if StepResult passed
-        if isinstance(ctx_or_result, StepResult):
-            ctx = ctx_or_result.ctx
-        else:
+        # Unwrap context if StepResult passed or BaseStep
+        # PipelineContext has 'runner' attribute; metadata objects don't
+        if hasattr(ctx_or_result, 'runner'):
             ctx = ctx_or_result
+        else:
+            ctx = getattr(ctx_or_result, 'metadata', ctx_or_result)
 
         try:
             # Import here to avoid circular dependency issues
@@ -577,74 +679,110 @@ Creates checkpoints after key steps (run_tests, validate, evaluate) for pipeline
 
             loop_counters = extract_loop_counters_from_context(ctx)
 
-            checkpoint = StateCheckpoint(
-                php_file=str(ctx.php_file),
-                rel_path=ctx.rel_path,
-                rel_noext=ctx.rel_noext,
-                plan=str(ctx.plan),
-                run_dir=str(ctx.run_dir),
-                total_loops=getattr(ctx, 'total_loops', 0),
-                dynamic_fields=loop_counters,
-                test_exit_code=getattr(ctx, 'test_exit_code', None),
-                plan_status=getattr(ctx, 'plan_status', 'DRAFT'),
-                implementation_status=getattr(
+            # Get domain-specific fields from metadata container (for TypedContext patterns)
+            test_exit_code = None
+            plan_status = 'DRAFT'
+            implementation_status = 'NOT_STARTED'
+            validation_status = 'NOT_STARTED'
+            analysis_file = ''
+
+            if hasattr(ctx, 'metadata') and ctx.metadata is not None:
+                # Try to get from metadata first (new pattern)
+                test_exit_code = getattr(ctx.metadata, 'test_exit_code', None)
+                plan_status = str(getattr(ctx.metadata, 'plan_status', 'DRAFT'))
+                implementation_status = str(getattr(
+                    ctx.metadata,
+                    'implementation_status',
+                    'NOT_STARTED'
+                ))
+                validation_status = str(getattr(
+                    ctx.metadata,
+                    'validation_status',
+                    'NOT_STARTED'
+                ))
+                analysis_file = str(getattr(ctx.metadata, 'analysis_file', ''))
+
+            # Fallback to direct context attributes for backward compatibility
+            if test_exit_code is None:
+                test_exit_code = getattr(ctx, 'test_exit_code', None)
+            if plan_status == 'DRAFT':
+                plan_status = str(getattr(ctx, 'plan_status', 'DRAFT'))
+            if implementation_status == 'NOT_STARTED':
+                implementation_status = str(getattr(
                     ctx,
                     'implementation_status',
                     'NOT_STARTED'
-                ),
-                validation_status=getattr(
+                ))
+            if validation_status == 'NOT_STARTED':
+                validation_status = str(getattr(
                     ctx,
                     'validation_status',
                     'NOT_STARTED'
-                ),
-                start_at=ctx.start_at,
-                force=ctx.force,
-                data_root=str(ctx.data_root) if ctx.data_root else None,
-                analysis_file=str(ctx.analysis_file) if ctx.analysis_file else None,
-                ignored_paths=ctx.ignored_paths
+                ))
+            if not analysis_file:
+                analysis_file = str(getattr(ctx, 'analysis_file', ''))
+
+            checkpoint = StateCheckpoint(
+                php_file=str(getattr(ctx, 'php_file', '')),
+                rel_path=getattr(ctx, 'rel_path', ''),
+                rel_noext=getattr(ctx, 'rel_noext', ''),
+                plan=str(getattr(ctx, 'plan', '')),
+                run_dir=str(getattr(ctx, 'run_dir', '')),
+                total_loops=getattr(ctx, 'total_loops', 0),
+                dynamic_fields=loop_counters,
+                test_exit_code=test_exit_code,
+                plan_status=plan_status,
+                implementation_status=implementation_status,
+                validation_status=validation_status,
+                start_at=getattr(ctx, 'start_at', None),
+                force=getattr(ctx, 'force', False),
+                data_root=str(getattr(ctx, 'data_root', '')) if getattr(ctx, 'data_root', None) else None,
+                analysis_file=analysis_file,
+                ignored_paths=getattr(ctx, 'ignored_paths', [])
             )
 
             checkpoint.metadata.step_slug = step_slug
 
-            if hasattr(ctx, 'run_dir') and ctx.run_dir:
-                saved_path = checkpoint.save(Path(ctx.run_dir))
+            run_dir_val = getattr(ctx, 'run_dir', None)
+            if run_dir_val:
+                run_dir_path = Path(run_dir_val)
+                run_dir_path.mkdir(parents=True, exist_ok=True)
+                saved_path = checkpoint.save(run_dir_path)
 
         except Exception as e:
             # Log checkpoint creation failures but don't break pipeline execution
+            import traceback
             print(f"  ⚠️  Checkpoint save failed for step '{step_slug}': {e}")
+            print(f"     Traceback: {traceback.format_exc()}")
 
-    def _visit_generic(self, step: BaseStep, ctx: PipelineContext) -> Any:
+    def _visit_generic(self, step: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         self._record_run(step.slug)
 
         if isinstance(step, (LoopSequence, StepSequence)):
              return self._visit(step, ctx)
 
         if hasattr(step, '_execute'):
-            result = step._execute(ctx)
-            # Unwrap StepResult if returned
-            if isinstance(result, StepResult):
-                return result.ctx
-            return result
+            return step._execute(ctx)
 
         else:
             raise ValueError(f"Step '{step.slug}' has no _execute method")
 
-    def _record_run(self, slug: str):
+    def _record_run(self, slug: str) -> None:
         """Record that a step was executed."""
         if self._trace_enabled and self._trace is not None:
             self._trace.steps_run.append(slug)
 
-    def _record_skip(self, slug: str):
+    def _record_skip(self, slug: str) -> None:
         """Record that a step was skipped."""
         if self._trace_enabled and self._trace is not None:
             self._trace.steps_skipped.append(slug)
 
-    def _log_warning(self, message: str):
+    def _log_warning(self, message: str) -> None:
         """Log a warning message for debugging."""
         print(f"⚠️  Warning: {message}")
 
 
-def run_pipeline(blueprint: BaseStep, ctx: PipelineContext) -> Any:
+def run_pipeline(blueprint: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
     """Convenience function for running a pipeline with the executor.
 
     This provides backward compatibility for code that used to call .run() directly.
@@ -656,5 +794,5 @@ def run_pipeline(blueprint: BaseStep, ctx: PipelineContext) -> Any:
     Returns:
         Updated context after execution completes
     """
-    executor = PipelineExecutor()
+    executor: PipelineExecutor[Any] = PipelineExecutor()
     return executor.execute(blueprint, ctx)

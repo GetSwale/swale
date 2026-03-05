@@ -23,7 +23,7 @@ class CheckpointMetadata:
     step_slug: Optional[str] = None
     pipeline_run_id: Optional[str] = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.created_at:
             object.__setattr__(self, 'created_at', datetime.now().isoformat())
 
@@ -99,7 +99,7 @@ This enables future pipelines to define their own loop types without schema chan
     force: bool = False
 
     # Dynamic fields storage for arbitrary loop slugs and iteration counters
-    dynamic_fields: dict = field(default_factory=dict)
+    dynamic_fields: "dict[str, Any]" = field(default_factory=dict)
 
     # Optional fields that may be None (converted from Path to string if needed)
     data_root: Optional[str] = None
@@ -257,7 +257,7 @@ Raises:
         data = json.loads(json_data)
         return cls.from_dict(data)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Human-readable representation for debugging."""
         loop_info = ", ".join(f"{k}={v}" for k, v in self.dynamic_fields.items()) if self.dynamic_fields else "no loops"
         return (f"StateCheckpoint(step={self.metadata.step_slug}, total_loops={self.total_loops}, "

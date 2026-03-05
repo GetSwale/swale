@@ -32,19 +32,40 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Any, Iterator
+from typing import Any, Iterator, Optional
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from opencode_pipelines.core.runner import CommandRunner, translate_args
 from opencode_pipelines.core.cli import parse_pipeline_args
 from opencode_pipelines.core.models import PipelineContext, PipelineState, Status, ReviewStatus
+from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan, plan_is_complete
+from opencode_pipelines.core.gating import GatingManager, create_gating_manager_from_context
+
+
+class QAGatingManager(GatingManager):
+    """QA-specific gating manager that reads loop limits from metadata."""
+
+    def __init__(self, target: Optional[str | int] = None, metadata: Optional[QAMetadata] = None) -> None:
+        super().__init__(target=target)
+        self.metadata = metadata
+
+    def get_max_loops(self, step_slug: str) -> int:
+        if not self.metadata:
+            return 1
+
+        if step_slug == "strategic":
+            return self.metadata.strategic_max_loops
+        if step_slug == "tactical":
+            return self.metadata.tactical_max_loops
+
+        return 1
 from opencode_pipelines.core.steps import StepSequence
 from opencode_pipelines.core.exceptions import PipelineStop, HumanReviewRequired, MaxLoopsExceeded, NonTestEditsDetected, PreflightFailed
 from opencode_pipelines.core.utils import enforce_tests_only_diff, in_git_repo
 from opencode_pipelines.qa.steps import preflight, analyze, plan, review, implement, run_tests, validate, evaluate
-from opencode_pipelines.qa.steps import report
+from opencode_pipelines.qa.steps.report import ReportStep
 from opencode_pipelines.qa.pipeline import QAPipeline
 
 
@@ -82,13 +103,13 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
     module_root = _module_root_from_rel(rel_path)
 
     # Check for changes outside the module root
-    result = runner.run_captured(
+    ec, stdout = runner.run_captured(
         ["git", "ls-files", "--modified", "--others",
          "--exclude-standard",
          f":(exclude){module_root}",
          ":(exclude).opencode/data/qa"]
     )
-    unrelated = [f for f in result.stdout.splitlines() if f]
+    unrelated = [f for f in stdout.splitlines() if f]
     if unrelated:
         print(f"⚠️  WARNING: There are uncommitted changes outside of the target module root ({module_root}):")
         for f in unrelated[:10]:
@@ -108,10 +129,11 @@ def check_preexisting_diff(rel_path: str, runner: CommandRunner) -> None:
 
 # ── Main Pipeline ─────────────────────────────────────────────────────────────
 
-def _generate_report(ctx: PipelineContext, outcome: str) -> None:
+def _generate_report(ctx: QACtx, outcome: str) -> None:
     """Generate the human-readable report, silently skipping on errors."""
     try:
-        report._execute(ctx, pipeline_outcome=outcome)
+        step = ReportStep()
+        step._execute(ctx, pipeline_outcome=outcome)
     except Exception as e:
         print(f"  ⚠️  Report generation failed (non-fatal): {e}")
 
@@ -142,16 +164,23 @@ def run_pipeline(
     plan.parent.mkdir(parents=True, exist_ok=True)
     run_dir.mkdir(parents=True, exist_ok=True)
 
+    metadata = QAMetadata(
+        strategic_max_loops=strategic_max_loops,
+        tactical_max_loops=tactical_max_loops,
+    )
+
+    gating = QAGatingManager(target=start_at, metadata=metadata) if start_at else None
+
     ctx = PipelineContext(
         runner=runner,
         php_file=php_file,
         rel_path=rel_path,
         rel_noext=rel_noext,
         plan=plan,
+        metadata=metadata,
         analysis_file=analysis_file,
         run_dir=run_dir,
-        strategic_max_loops=strategic_max_loops,
-        tactical_max_loops=tactical_max_loops,
+        gating=gating,
         start_at=start_at,
         force=force,
         data_root=data_root,
@@ -160,9 +189,17 @@ def run_pipeline(
 
     # Store log overrides in context if provided
     if unit_log_override:
-        ctx = replace(ctx, unit_log_override=Path(unit_log_override))
+        new_meta = replace(
+            ctx.metadata,
+            unit_log_override=Path(unit_log_override)
+        )
+        ctx = ctx.replace(metadata=new_meta)
     if kernel_log_override:
-        ctx = replace(ctx, kernel_log_override=Path(kernel_log_override))
+        new_meta = replace(
+            ctx.metadata,
+            kernel_log_override=Path(kernel_log_override)
+        )
+        ctx = ctx.replace(metadata=new_meta)
 
     print("════════════════════════════════════════")
     print(f"  Start at: {ctx.start_at}")
@@ -183,7 +220,8 @@ def run_pipeline(
                 print(f"      Loop counters: [{loop_status}]")
 
     # ── Pre-run checks ────────────────────────────────────────────────────────
-    check_preexisting_diff(ctx.rel_path, ctx.runner)
+    ctx_runner: CommandRunner = ctx.runner  # type: ignore[assignment]
+    check_preexisting_diff(ctx.metadata.rel_path or "", ctx_runner)
 
     # Create and run the QAPipeline
     pipeline = QAPipeline()
@@ -207,7 +245,7 @@ def run_pipeline(
 
     print("════════════════════════════════════════")
     print("  ✅  Pipeline complete — passed")
-    print(f"  File: {ctx.rel_path}")
+    print(f"  File: {ctx.metadata.rel_path or ''}")
 
     # Use getattr for dynamic attributes (strategic_iteration, tactical_iteration)
     strat_iter = getattr(ctx, 'strategic_iteration', 1)

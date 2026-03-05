@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 #!/usr/bin/env python3
 """
 Plan.py
@@ -16,7 +18,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args, PROJECT_ROOT
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.qa.models import QAMetadata, QACtx
+from opencode_pipelines.core.steps.base import BaseStep
 
 # Resolve OC_RUN
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -29,6 +32,7 @@ from opencode_pipelines.core.plan import (
 )
 from opencode_pipelines.qa.plan_validator import validate_qa_plan_features, QASchema
 from opencode_pipelines.core.exceptions import PipelineStop
+from opencode_pipelines.core.gating import create_gating_manager_from_context
 
 
 def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
@@ -69,19 +73,14 @@ def run_oc(runner: CommandRunner, agent: str, prompt: str) -> None:
     """Helper to run an agent via oc-run."""
     runner.run_oc(agent, prompt)
 
-def run(ctx: PipelineContext) -> None:
-    """Execute plan generation logic (standalone)."""
-    step = PlanStep()
-    step._execute(ctx)
 
-
-class PlanStep(BasePipelineStep):
+class PlanStep(BaseStep[QAMetadata]):
     """Plan generation step that creates testing plans."""
 
-    def __init__(self):
-        super().__init__(slug="plan", name="Planning")
+    def __init__(self) -> None:
+        super().__init__(name="Planning", slug="plan")
 
-    def run(self, context: PipelineContext) -> None:
+    def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -89,11 +88,28 @@ class PlanStep(BasePipelineStep):
         """
         return self._execute(context)
 
-    def should_run(self, context: PipelineContext) -> bool:
-        """Determine if this step should run in the current context."""
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step contains the given slug.
+        
+        Args:
+            slug: The slug to search for
+            
+        Returns:
+            True if this step's slug matches
+        """
+        return self.slug == slug
+
+    def should_run(self, ctx: PipelineContext[QAMetadata]) -> bool:
+        """Determine if this step should run in the current context.
+
+        Override of BaseStep.should_run with explicit type annotation to match base class signature.
+        
+        Returns:
+            True - plan step always runs unless explicitly gated by parent loop conditions
+        """
         return True
 
-    def _execute(self, ctx: PipelineContext) -> None:
+    def _execute(self, ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
         """Execute plan generation step with parity fix for strategic loops."""
         print("──────────────────────────────────────")
         print("  Step 1: Planning")
@@ -110,23 +126,26 @@ class PlanStep(BasePipelineStep):
                     print("📋  Forcing re-plan because start_at == 'plan'")
                 else:
                     print("✅  Valid plan already exists, skipping.")
-                    return
+                    return ctx
             else:
                 print("⚠️  Existing plan file is invalid or corrupted:")
                 for r in reasons:
                     print(f"    - {r}")
-                if not restore_plan_from_snapshot(ctx.plan, ctx.rel_noext):
+                rel_noext = ctx.metadata.rel_noext
+                if rel_noext is None:
+                    raise ValueError("rel_noext cannot be None")
+                if not restore_plan_from_snapshot(ctx.plan, rel_noext):
                     print("ℹ️  Starting fresh plan.")
 
-        strat_iter = getattr(ctx, 'strategic_iteration', 1)
+        strat_iter = ctx.metadata.strategic_iteration
         if strat_iter > 1:
             activity_log = PlanFile(ctx.plan, schema=QASchema()).read_activity()
         else:
             activity_log = ""
 
-        analysis_arg = f", analysis: {ctx.analysis_file}" if ctx.analysis_file and ctx.analysis_file.exists() else ""
+        analysis_arg = f", analysis: {ctx.metadata.analysis_file}" if ctx.metadata.analysis_file and ctx.metadata.analysis_file.exists() else ""
         prompt = (
-            f"your file is: {ctx.php_file}{analysis_arg}, plan output path: {ctx.plan}. "
+            f"your file is: {ctx.metadata.php_file}{analysis_arg}, plan output path: {ctx.plan}. "
             f"CRITICAL: The plan MUST contain the following sections: '## Pipeline State', '## Summary', and '## Activity Log'. "
             f"The '## Summary' section MUST include '- Total gaps identified: N' where N is the count of gaps."
         )
@@ -134,7 +153,7 @@ class PlanStep(BasePipelineStep):
             prompt += f", previous activity log: {activity_log}"
 
         print("📋  Running planner")
-        runner = ctx.runner
+        runner: CommandRunner = ctx.runner  # type: ignore[assignment]
         translated_prompt = translate_args([prompt], runner.project_root)[0]
 
         max_retries = 3
@@ -172,7 +191,6 @@ class PlanStep(BasePipelineStep):
         total_gaps = plan_content.count("- [ ]") + plan_content.count("- [x]") + plan_content.count("- [s]")
 
         action_msg = f"Planner: Initial draft generated with {total_gaps} gaps"
-        strat_iter = getattr(ctx, 'strategic_iteration', 1)
         if strat_iter > 1:
             action_msg = f"Planner: Strategic re-evaluation complete. Loop {strat_iter}."
 
@@ -184,6 +202,7 @@ class PlanStep(BasePipelineStep):
 
         print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")
         print()
+        return ctx
 
 
 def emit_plan_for_file(php_file: Path, runner: CommandRunner) -> None:
@@ -221,14 +240,9 @@ def find_php_files(directory: Path) -> list[Path]:
     return results
 
 
-def run(ctx: PipelineContext) -> None:
-    """Execute planning logic (standalone helper)."""
-    step = PlanStep()
-    step._execute(ctx)
-
-
 def main(runner: CommandRunner | None = None) -> None:
     import argparse
+    from opencode_pipelines.core.models.models import PipelineContext
     parser = argparse.ArgumentParser()
     parser.add_argument("target")
     args = parser.parse_args()
@@ -268,15 +282,20 @@ def main(runner: CommandRunner | None = None) -> None:
 
         print(f"📋  Planning: {rel_str}")
 
-        ctx = PipelineContext(
-            runner=runner,
+        metadata = QAMetadata(
             php_file=php_file,
             rel_path=rel_str,
             rel_noext=rel_noext,
+            strategic_max_loops=1,
+        )
+
+        ctx = PipelineContext[QAMetadata](
+            runner=runner,
             plan=plan_path,
             run_dir=DATA_ROOT / "runs" / rel_noext / datetime.now().strftime("%Y%m%d_%H%M%S"),
-            strategic_max_loops=1,
+            metadata=metadata,
             start_at=None,
+            gating=None,
             force=False,
             data_root=DATA_ROOT
         )

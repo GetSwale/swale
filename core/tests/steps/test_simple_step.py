@@ -1,25 +1,24 @@
-# Test file for SimpleStep execution and StepResult wrapper
+# Test file for SimpleStep execution
 
-"""Unit tests for SimpleStep class and StepResult wrapper."""
+"""Unit tests for SimpleStep class."""
 
 import pytest
 from dataclasses import dataclass, field
 from typing import Optional, Any
 
-from opencode_pipelines.core.steps import SimpleStep, StepResult
+from opencode_pipelines.core.steps import SimpleStep
 from opencode_pipelines.core.models import PipelineContext
 
 
 @dataclass
 class MockCommandRunner:
     """Minimal mock command runner for testing."""
-    
+
     def run(self, cmd: list[str], **kwargs: Any) -> int:
         return 0
-    
-    def run_captured(self, cmd: list[str], **kwargs: Any) -> Any:
-        from subprocess import CompletedProcess
-        return CompletedProcess(cmd, 0, "", "")
+
+    def run_captured(self, cmd: list[str], **kwargs: Any) -> tuple[int, str]:
+        return 0, ""
 
 
 @dataclass
@@ -50,22 +49,21 @@ class MockPipelineContext:
 
 
 class TestSimpleStepExecution:
-    """Tests for SimpleStep execution and StepResult wrapper."""
+    """Tests for SimpleStep execution."""
 
     def test_simplestep_run(self):
         """Verify SimpleStep executes function correctly."""
         executed = []
-        
+
         def step_fn(ctx):
             executed.append("executed")
             return ctx
-        
+
         ctx = MockPipelineContext()
         step = SimpleStep(name="Test", slug="test", fn=step_fn)
         result = step._execute(ctx)
-        
-        assert isinstance(result, StepResult), "run() should return StepResult"
-        assert result.ctx is not None, "StepResult should contain context"
+
+        assert result is ctx, "run() should return context"
         assert len(executed) == 1, "Function should be called once"
 
     def test_simplestep_should_run_default(self):
@@ -79,49 +77,16 @@ class TestSimpleStepExecution:
         class CustomStep(SimpleStep):
             def should_run(self, ctx: MockPipelineContext) -> bool:
                 return ctx.total_loops > 0
-        
+
         step = CustomStep(name="Custom", slug="custom", fn=lambda c: c)
-        
+
         # Should not run when total_loops == 0
         ctx1 = MockPipelineContext(total_loops=0)
         assert step.should_run(ctx1) is False
-        
+
         # Should run when total_loops > 0
         ctx2 = MockPipelineContext(total_loops=1)
         assert step.should_run(ctx2) is True
-
-
-class TestStepResultWrapper:
-    """Tests for StepResult wrapper class."""
-
-    def test_stepresult_contains_context(self):
-        """Test that StepResult wraps context correctly."""
-        ctx = MockPipelineContext()
-        result = StepResult(ctx)
-        
-        assert result.ctx is ctx, "StepResult should contain the original context"
-
-    def test_stepresult_is_immutable_wrapper(self):
-        """Test that StepResult doesn't modify the wrapped context."""
-        ctx = MockPipelineContext(total_loops=5)
-        result = StepResult(ctx)
-        
-        # Context should be the same object
-        assert result.ctx is ctx, "Should wrap same context object"
-
-    def test_stepresult_preserves_context_state(self):
-        """Test that StepResult preserves all context state after execution."""
-        original_loops = 42
-        
-        def step_fn(ctx):
-            # Modify context
-            return ctx
-        
-        ctx = MockPipelineContext(total_loops=original_loops)
-        step = SimpleStep(name="Test", slug="test", fn=step_fn)
-        result = step._execute(ctx)
-        
-        assert result.ctx.total_loops == original_loops
 
 
 class TestSimpleStepSlugContainment:
@@ -135,8 +100,8 @@ class TestSimpleStepSlugContainment:
     def test_simplestep_contains_child_slugs(self):
         """Test that SimpleStep contains its child slugs."""
         step = SimpleStep(
-            name="Test", 
-            slug="parent", 
+            name="Test",
+            slug="parent",
             fn=lambda c: c,
             child_slugs=["child-1", "child-2"]
         )
@@ -147,19 +112,3 @@ class TestSimpleStepSlugContainment:
         """Test that SimpleStep doesn't contain unrelated slugs."""
         step = SimpleStep(name="Test", slug="test", fn=lambda c: c)
         assert step.contains_slug("other-slug") is False
-
-    def test_stepresult_preserves_contains_slug(self):
-        """Test that StepResult preserves contains_slug from wrapped step."""
-        class WrapperStep(SimpleStep):
-            pass
-        
-        step = WrapperStep(
-            name="Test", 
-            slug="test-slug", 
-            fn=lambda c: c,
-            child_slugs=["child-1"]
-        )
-        
-        result = StepResult(MockPipelineContext())
-        # Note: This test shows that StepResult doesn't delegate contains_slug
-        # The actual step object is accessible via result.ctx if needed

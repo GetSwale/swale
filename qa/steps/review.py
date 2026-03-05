@@ -13,6 +13,8 @@ Behavior:
   - Skips plans where Plan status is already REVIEW_COMPLETE unless --force
 """
 
+from __future__ import annotations
+
 import os
 import sys
 import argparse
@@ -24,69 +26,85 @@ PROJECT_ROOT = Path(_env_root).resolve()
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
+from opencode_pipelines.core.models.models import ReviewStatus
 from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.models import PipelineContext, ReviewStatus
+from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan
 from opencode_pipelines.core.exceptions import HumanReviewRequired, PipelineStop
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.steps.base import BaseStep
 
 
-class ReviewStep(BasePipelineStep):
+class ReviewStep(BaseStep[QAMetadata]):
     """Review step that reviews testing plans."""
 
-    def __init__(self):
-        super().__init__(slug="review", name="Review")
+    def __init__(self) -> None:
+        super().__init__(name="Review", slug="review")
 
-    def run(self, context: PipelineContext) -> None:
+    def run(self, ctx: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
-            context: The current pipeline context
-        """
-        return self._execute(context)
+            ctx: The current pipeline context
 
-    def should_run(self, context: PipelineContext) -> bool:
+        Returns:
+            Updated context after execution
+        """
+        return self._execute(ctx)
+
+    def should_run(self, ctx: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext) -> None:
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step or any child steps contain the given slug.
+
+        Args:
+            slug: The slug to search for
+
+        Returns:
+            True if the slug is found in this step or any children
+        """
+        return self.slug == slug
+
+    def _execute(self, ctx: QACtx) -> QACtx:
         """Execute review logic (standalone)."""
         print("──────────────────────────────────────")
         print("    Step 2: Reviewing")
         print("──────────────────────────────────────")
-        pf = PlanFile(context.plan)
+        pf = PlanFile(ctx.plan)
         state = pf.read_state()
 
         # Check if human review is required
-        if state.requires_human_review and context.start_at != "review":
-            raise HumanReviewRequired(context.plan, "Plan requires human review")
+        if state.requires_human_review and ctx.start_at != "review":
+            raise HumanReviewRequired(ctx.plan, "Plan requires human review")
 
         # Check if plan is already reviewed unless force is set
-        if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not context.force and context.start_at != "review":
-            raise PipelineStop(context.plan, "Plan already reviewed, use --force to re-review")
+        if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not ctx.force and ctx.start_at != "review":
+            raise PipelineStop(ctx.plan, "Plan already reviewed, use --force to re-review")
 
-        ec = context.runner.run_oc("qa-reviewer", f"your file is: {context.plan}, plan is: {context.plan}")
+        ec = ctx.runner.run_oc("qa-reviewer", f"your file is: {ctx.plan}, plan is: {ctx.plan}")
         if ec != 0:
             raise PipelineStop("Reviewer failed")
-        is_valid, failures = validate_plan_detailed(context.plan)
+        is_valid, failures = validate_plan_detailed(ctx.plan)
         if not is_valid:
             raise PipelineStop(f"Plan validation failed: {failures}")
-        snapshot_plan(context.plan, context.run_dir, "reviewed")
+        snapshot_plan(ctx.plan, ctx.run_dir, "reviewed")
 
         # Programmatically update the Pipeline State after the reviewer finishes
-        PlanFile(context.plan).record_action(
+        PlanFile(ctx.plan).record_action(
             agent_slug="reviewer",
             log_message="Reviewer: review complete — plan marked REVIEW_COMPLETE",
             plan_status=ReviewStatus.REVIEW_COMPLETE
         )
 
-        print(f"    ✅  Orchestrator updated plan state for {context.plan.name}")
+        print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")
+        return ctx
 
 
-def run(ctx: PipelineContext) -> None:
+def run(ctx: QACtx) -> QACtx:
     """Execute review logic (standalone)."""
     step = ReviewStep()
-    step._execute(ctx)
+    return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -97,6 +115,8 @@ def main(runner: CommandRunner | None = None) -> None:
 
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+
+    from opencode_pipelines.core.models.models import PipelineContext
 
     directory = Path(args.directory)
     if not directory.is_dir():
@@ -114,15 +134,19 @@ def main(runner: CommandRunner | None = None) -> None:
     errors = 0
 
     for plan in plans:
-        ctx = PipelineContext(
-            plan=plan,
-            run_dir=Path(args.directory),
-            runner=runner,
-            php_file=Path(),
+        metadata = QAMetadata(
+            php_file=Path("unknown.php"),
             rel_path=str(plan).replace(".testing-plan.md", ".php"),
             rel_noext=str(plan).replace(".testing-plan.md", ""),
             strategic_max_loops=1,
+        )
+        ctx = PipelineContext[QAMetadata](
+            runner=runner,
+            plan=plan,
+            run_dir=Path(args.directory),
+            metadata=metadata,
             start_at=None,
+            gating=None,
             force=args.force,
             data_root=PROJECT_ROOT
         )

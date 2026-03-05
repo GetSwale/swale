@@ -11,6 +11,8 @@ Only runs on plans where Implementation status is NOT_STARTED or IN_PROGRESS.
 Skips plans where Implementation status is COMPLETE or Requires human review is YES.
 """
 
+from __future__ import annotations
+
 import os
 import sys
 import argparse
@@ -23,62 +25,78 @@ _env_root = os.environ.get("QA_PROJECT_ROOT")
 PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
-from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.models import PipelineContext, Status
+from opencode_pipelines.core.models.models import Status
+from opencode_pipelines.core.runner import CommandRunner, translate_args
+from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan
 from opencode_pipelines.core.exceptions import PipelineStop, NonTestEditsDetected
+from opencode_pipelines.core.gating import create_gating_manager_from_context
 from opencode_pipelines.core.utils import enforce_tests_only_diff
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.steps.base import BaseStep
 
 
-class ImplementStep(BasePipelineStep):
+class ImplementStep(BaseStep[QAMetadata]):
     """Implementation step that implements tests based on plans."""
 
-    def __init__(self):
-        super().__init__(slug="implement", name="Implement")
+    def __init__(self) -> None:
+        super().__init__(name="Implement", slug="implement")
 
-    def run(self, context: PipelineContext) -> None:
+    def run(self, ctx: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
-            context: The current pipeline context
-        """
-        return self._execute(context)
+            ctx: The current pipeline context
 
-    def should_run(self, context: PipelineContext) -> bool:
+        Returns:
+            Updated context after execution
+        """
+        return self._execute(ctx)
+
+    def should_run(self, ctx: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext) -> None:
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step or any child steps contain the given slug.
+
+        Args:
+            slug: The slug to search for
+
+        Returns:
+            True if the slug is found in this step or any children
+        """
+        return self.slug == slug
+
+    def _execute(self, ctx: QACtx) -> QACtx:
         """Execute implementation logic (standalone)."""
         print("  ────────────────────────────────────")
         print("    Step 3: Implementing/Fixing")
         print("  ────────────────────────────────────")
 
-        prompt = f"your plan is: {context.plan}"
+        prompt = f"your plan is: {ctx.plan}"
 
         # Parity fix: the steps file never passes error logs to the agent in fix mode.
         # The orchestrator does this when tactical iteration > 1.
-        tact_iter = getattr(context, 'tactical_iteration', 1)
+        tact_iter = ctx.metadata.tactical_iteration
         if tact_iter > 1:
             test_logs = ""
             for log_name in ("phpunit-unit.log", "phpunit-kernel.log"):
-                log_path = context.run_dir / log_name
+                log_path = ctx.run_dir / log_name
                 if log_path.exists():
                     test_logs += log_path.read_text(encoding="utf-8")
             prompt += f", fix mode: TRUE, error logs: {test_logs}"
 
         # Log implementation run
-        log = context.run_dir / "implement.log.md"
+        log = ctx.run_dir / "implement.log.md"
 
         # run_oc logic (translated_prompt + oc-run.sh call)
         from opencode_pipelines.core.runner import translate_args
-        translated_prompt = translate_args([prompt], context.runner.project_root)[0]
+        translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
 
         # Run the agent
         env = os.environ.copy()
         env["OPENCODE_NO_TTY"] = "true"
-        ec = context.runner.run(
+        ec = ctx.runner.run(
             ["bash", str(OC_RUN), "run", "--agent", "qa-implementer", translated_prompt],
             log_file=log,
             env=env
@@ -88,7 +106,7 @@ class ImplementStep(BasePipelineStep):
             raise PipelineStop(f"Implementer failed with exit code {ec}")
 
         # Post-agent validation
-        ok, reasons = validate_plan_detailed(context.plan)
+        ok, reasons = validate_plan_detailed(ctx.plan)
         if not ok:
             print("    ⛔  Implementer corrupted the plan file:")
             for r in reasons:
@@ -96,18 +114,18 @@ class ImplementStep(BasePipelineStep):
             raise PipelineStop("Implementer corrupted the plan file")
 
         # Success snapshot
-        snapshot_plan(context.plan, context.run_dir, "implemented")
+        snapshot_plan(ctx.plan, ctx.run_dir, "implemented")
 
         # Programmatically update the Pipeline State after the implementer finishes
         # Determine implementation status based on whether all gaps are attempted
-        plan_content = context.plan.read_text(encoding="utf-8")
+        plan_content = ctx.plan.read_text(encoding="utf-8")
         has_not_started = "- [ ]" in plan_content
 
         new_status = Status.COMPLETE
         if has_not_started:
             new_status = Status.IN_PROGRESS
 
-        PlanFile(context.plan).record_action(
+        PlanFile(ctx.plan).record_action(
             agent_slug="implementer",
             log_message=f"Implementer: implementation status set to {new_status.value}",
             implementation_status=new_status
@@ -116,8 +134,8 @@ class ImplementStep(BasePipelineStep):
         print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
 
         # Diff gate enforcement
-        if not enforce_tests_only_diff(context):
-            PlanFile(context.plan).record_action(
+        if not enforce_tests_only_diff(ctx):
+            PlanFile(ctx.plan).record_action(
                 agent_slug="implementer",
                 log_message="Orchestrator: Non-test edits detected. Marked plan for human review.",
                 requires_human_review=True
@@ -125,11 +143,13 @@ class ImplementStep(BasePipelineStep):
             print("⛔  Non-test edits detected. Marked plan for human review.")
             raise NonTestEditsDetected("Non-test edits detected in module root")
 
+        return ctx
 
-def run(ctx: PipelineContext) -> None:
+
+def run(ctx: QACtx) -> QACtx:
     """Execute implementation logic (standalone)."""
     step = ImplementStep()
-    step._execute(ctx)
+    return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -139,6 +159,8 @@ def main(runner: CommandRunner | None = None) -> None:
 
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+
+    from opencode_pipelines.core.models.models import PipelineContext
 
     directory = Path(args.directory)
     if not directory.is_dir():
@@ -171,14 +193,21 @@ def main(runner: CommandRunner | None = None) -> None:
 
         print(f"🔨  Implementing: {plan}")
 
-        ctx = PipelineContext(
+        gating = create_gating_manager_from_context(None)
+
+        metadata = QAMetadata(
+            php_file=Path("unknown.php"),
+            rel_path="unknown.php",
+            rel_noext="unknown",
+            strategic_max_loops=0,
+        )
+
+        ctx = PipelineContext[QAMetadata](
             runner=runner,
-            php_file=Path(""),
-            rel_path="",
-            rel_noext="",
             plan=plan,
             run_dir=plan.parent,
-            strategic_max_loops=0,
+            metadata=metadata,
+            gating=gating,
             start_at=None,
             force=False,
             data_root=Path(".")

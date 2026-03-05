@@ -1,54 +1,64 @@
-# Interfaces for Pipeline Steps and Orchestrators
+"""Core protocols for pipeline type safety."""
 
-from typing import Protocol, List, Any
+from typing import Protocol, runtime_checkable, Optional, Any
 from pathlib import Path
 
-# Note: PipelineState moved to opencode_pipelines.core.models
-# PipelineStepInterface is now superseded by BaseStep in steps/simple.py
-# This protocol is kept for backward compatibility with external code
-class PipelineStepInterface(Protocol):
-    """Legacy interface for pipeline steps (deprecated, use BaseStep instead)."""
+
+@runtime_checkable
+class CommandRunnerProtocol(Protocol):
+    """Protocol for command execution abstraction.
+
+    Defines the interface that any command runner must implement.
+    Used for structural typing and mock-friendly testing.
+    """
 
     @property
-    def slug(self) -> str:
-        """Unique identifier for the step."""
-        ...
+    def project_root(self) -> Path: ...
 
     @property
-    def name(self) -> str:
-        """Human-readable name for the step."""
-        ...
+    def oc_run_path(self) -> Path: ...
 
-    def should_run(self, context: Any) -> bool:
-        """Determine if this step should run in the current context."""
-        ...
+    def run(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> int: ...
 
-    def _execute(self, context: Any) -> Any:
-        """Internal execution method. Called by executor or standalone runners."""
-        ...
+    def run_captured(
+        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
+    ) -> tuple[int, str]: ...
 
-class PipelineRegistryInterface(Protocol):
-    """Interface for pipeline step registries."""
+    def run_oc(
+        self, agent: str, prompt: str, pipeline_name: Optional[str] = None, **kwargs: Any
+    ) -> int: ...
 
-    def register_step(self, step: PipelineStepInterface) -> None:
-        """Register a step with the registry."""
-        ...
+    def run_ddev(
+        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
+    ) -> tuple[int, str]: ...
 
-    def get_step(self, slug: str) -> PipelineStepInterface:
-        """Get a step by its slug."""
-        ...
 
-    def get_all_steps(self) -> List[PipelineStepInterface]:
-        """Get all registered steps."""
-        ...
+@runtime_checkable
+class GatingManagerProtocol(Protocol):
+    """Protocol for gating state management.
 
-    def get_step_slugs(self) -> List[str]:
-        """Get all registered step slugs."""
-        ...
+    Defines the interface for controlling step execution based on
+    start_at conditions and gating state.
+    """
 
-class PipelineOrchestratorInterface(Protocol):
-    """Interface for pipeline orchestrators."""
+    target: Optional[str | int]
 
-    def run_pipeline(self, context: Any) -> None:
-        """Run the pipeline with the given context."""
-        ...
+    @property
+    def is_locked(self) -> bool: ...
+
+    @property
+    def is_unlocked(self) -> bool: ...
+
+    def should_skip_step(self, step_slug: str) -> bool: ...
+
+    def unlock_if_match(
+        self,
+        step_slug: str,
+        unique_token: Optional[str] = None
+    ) -> bool: ...
+
+    def get_max_loops(self, step_slug: str) -> int: ...
+
+    def reset(self) -> None: ...
+
+    def get_status(self) -> dict[str, Any]: ...

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Optional, Callable
 
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.simple import SimpleStep, BaseStep, StepResult
+from opencode_pipelines.core.steps.simple import SimpleStep, BaseStep
 from opencode_pipelines.core.steps.composite import (
     CompositeStep,
     StepSequence,
@@ -21,7 +21,8 @@ class MockPipelineContext(PipelineContext):
     """Mock PipelineContext for testing with additional test-specific fields."""
 
     # Required PipelineContext fields - exact types from base class
-    runner: Any = None  # type: ignore
+    # Using Any to allow mock flexibility in tests
+    runner: Any = None  # type: ignore[assignment]
     php_file: Path = field(default_factory=lambda: Path("/tmp/test.php"))
     rel_path: str = "test.php"
     rel_noext: str = "test"
@@ -43,6 +44,11 @@ class MockPipelineContext(PipelineContext):
         # Extract known PipelineContext fields
         start_at = kwargs.pop('start_at', None)
         force = kwargs.pop('force', False)
+        gating = kwargs.pop('gating', None)
+
+        if start_at is not None and gating is None:
+            from opencode_pipelines.core.gating import create_gating_manager_from_context
+            gating = create_gating_manager_from_context(start_at)
 
         # Initialize base class first
         super().__init__(
@@ -54,6 +60,7 @@ class MockPipelineContext(PipelineContext):
             run_dir=kwargs.pop('run_dir', Path("/tmp/runs")),
             start_at=start_at,
             force=force,
+            gating=gating,
         )
 
         # Set MockPipelineContext-specific fields

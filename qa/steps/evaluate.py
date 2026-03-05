@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 #!/usr/bin/env python3
 from __future__ import annotations
 
@@ -8,8 +10,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional, List, Any
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.qa.models import QAMetadata, QACtx
+from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.core.gating import create_gating_manager_from_context
 
 __all__ = [
     "ResultRecord",
@@ -37,7 +40,7 @@ class ResultRecord:
     status: str
 
 
-def parse_json_result(json_data: dict, category: str = "Unit") -> tuple[int, int, int, List[ResultRecord]]:
+def parse_json_result(json_data: dict[str, Any], category: str = "Unit") -> tuple[int, int, int, List[ResultRecord]]:
     """Parse PHPUnit JSON result data into our ResultRecord format.
 
     Supports the dywm JsonResultPrinterExtension format (counts + separate status arrays)
@@ -185,7 +188,7 @@ def extract_filename_from_test_name(test_name: str) -> Optional[str]:
     return None
 
 
-def serialize_results(results: List[ResultRecord], exit_code: int) -> dict:
+def serialize_results(results: List[ResultRecord], exit_code: int) -> "dict[str, Any]":
     """Convert results to JSON-serializable dictionary."""
     class_name = "Unknown"
     if results:
@@ -213,33 +216,52 @@ def serialize_results(results: List[ResultRecord], exit_code: int) -> dict:
     return json_output
 
 
-class EvaluateStep(BasePipelineStep):
+class EvaluateStep(BaseStep[QAMetadata]):
     """Step to evaluate the current state and identify improvements."""
 
-    def __init__(self):
-        super().__init__(slug="evaluate", name="Evaluate")
+    def __init__(self) -> None:
+        super().__init__(name="Evaluate", slug="evaluate")
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def run(self, context: QACtx) -> QACtx:
+        """Internal execution method. Called by executor or standalone runners.
+
+        Args:
+            context: The current pipeline context
+        """
+        return self._execute(context)
+
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step contains the given slug.
+        
+        Args:
+            slug: The slug to search for
+            
+        Returns:
+            True if this step's slug matches
+        """
+        return self.slug == slug
+
+    def should_run(self, ctx: PipelineContext[QAMetadata]) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext) -> Path:
+    def _execute(self, ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
         """Parse PHPUnit JSON results and generate normalized output.
 
         Args:
-            context: PipelineContext containing runner, php_file, run_dir, etc.
+            context: QACtx containing runner, metadata, run_dir, etc.
 
         Returns:
-            Path to generated evaluate.json file
+            QACtx
         """
         print("────────────────────────────────────────")
         print("     Evaluating Test Output")
         print("────────────────────────────────────────")
 
-        run_dir = context.run_dir
-        runner = context.runner
-        php_file = Path(context.php_file)
-        project_root = Path(runner.project_root)
+        run_dir = ctx.run_dir
+        runner = ctx.runner
+        php_file = Path(ctx.metadata.php_file) if ctx.metadata.php_file else Path.cwd()
+        project_root = runner.project_root
 
         module_root = _module_root_from_php(php_file, project_root)
         if not module_root:
@@ -249,7 +271,7 @@ class EvaluateStep(BasePipelineStep):
         run_dir.mkdir(parents=True, exist_ok=True)
 
         # Look for JSON result file (new format) or fall back to text logs (legacy)
-        json_log_path = context.unit_log_override if context.unit_log_override else (run_dir / "phpunit-results.json")
+        json_log_path = ctx.metadata.unit_log_override if ctx.metadata.unit_log_override else (run_dir / "phpunit-results.json")
 
         exit_code_path = run_dir / "tests.exitcode"
         exit_code = -1
@@ -321,7 +343,7 @@ class EvaluateStep(BasePipelineStep):
         print(f"  Output: {json_path}")
         print(f"  Markdown: {markdown_path}")
 
-        return json_path
+        return ctx
 
 
 def _module_root_from_php(php_file: Path, project_root: Path) -> Optional[str]:
@@ -338,6 +360,7 @@ def _module_root_from_php(php_file: Path, project_root: Path) -> Optional[str]:
 
 if __name__ == "__main__":
     from opencode_pipelines.core.runner import CommandRunner
+    from opencode_pipelines.core.models.models import PipelineContext
 
     if len(sys.argv) < 3:
         print("Usage: python3 evaluate.py <project_root> <run_dir>")
@@ -349,14 +372,21 @@ if __name__ == "__main__":
     runner = CommandRunner(project_root, Path(__file__).parent / "orchestrate_file.py" / ".." / ".." / "bin" / "oc-run.sh")
     php_file = run_dir.parent.parent / "web" / "modules" / "custom" / "qa_pipe_test" / "src" / "Service" / "Adder.php"
 
-    ctx = PipelineContext(
-        runner=runner,
+    gating = create_gating_manager_from_context(None)
+
+    metadata = QAMetadata(
         php_file=php_file,
         rel_path=str(php_file),
         rel_noext=str(php_file.with_suffix('')),
+        strategic_max_loops=1,
+    )
+
+    ctx = PipelineContext[QAMetadata](
+        runner=runner,
         plan=run_dir / "plan.md",
         run_dir=run_dir,
-        strategic_max_loops=1,
+        metadata=metadata,
+        gating=gating,
         start_at=None,
         force=False,
         data_root=Path(".")

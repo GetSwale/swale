@@ -16,6 +16,10 @@ class MockContext:
     plan: str = "some-plan"
     strategic_loop: int = 0
     total_loops: int = 0
+    gating: Optional[any] = None
+
+    def replace(self, **kwargs):
+        return replace(self, **kwargs)
 
 def test_step_sequence_start_at():
     """Test that StepSequence respects start_at."""
@@ -35,6 +39,8 @@ def test_step_sequence_start_at():
 
     # Case 1: Start at the beginning
     ctx = MockContext()
+    from opencode_pipelines.core.gating import GatingManager
+    ctx.gating = GatingManager(target=None)
     seq = StepSequence(start_at=None)
     seq.add("step1", "Step 1", step1)
     seq.add("step2", "Step 2", step2)
@@ -45,6 +51,7 @@ def test_step_sequence_start_at():
     # Case 2: Start at step2
     executed = []
     ctx = MockContext(start_at="step2")
+    ctx.gating = GatingManager(target="step2")
     seq = StepSequence() # Should fallback to ctx.start_at
     seq.add("step1", "Step 1", step1)
     seq.add("step2", "Step 2", step2)
@@ -82,7 +89,9 @@ def test_nested_step_sequence_start_at():
     seq.add("step2", "Step 2", sub_seq)
     seq.add("step3", "Step 3", step3)
 
+    from opencode_pipelines.core.gating import GatingManager
     ctx = MockContext(start_at="step2_2")
+    ctx.gating = GatingManager(target="step2_2")
     seq._execute(ctx)
 
     assert executed == ["step2_2", "step3"], f"Expected [step2_2, step3], got {executed}"
@@ -106,7 +115,7 @@ def test_full_qa_sim():
         return seq
 
     def tactical_iteration(ctx):
-        ctx = replace(ctx, total_loops=ctx.total_loops + 1, tactical_loop=ctx.tactical_loop + 1)
+        ctx = ctx.replace(total_loops=ctx.total_loops + 1, tactical_loop=ctx.tactical_loop + 1)
         ctx = get_tactical_sequence(ctx)._execute(ctx)
         return ctx
 
@@ -121,7 +130,9 @@ def test_full_qa_sim():
 
     # Case: start-at="implement" but from strategic level
     executed = []
+    from opencode_pipelines.core.gating import GatingManager
     ctx = MockContext(start_at="implement", max_tactical_retries=1)
+    ctx.gating = GatingManager(target="implement")
     seq = get_strategic_sequence(ctx)
     seq._execute(ctx)
     assert executed == ["implement", "run_tests", "validate"], f"Expected [implement, run_tests, validate], got {executed}"

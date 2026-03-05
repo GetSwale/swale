@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 #!/usr/bin/env python3
 from __future__ import annotations
 """
@@ -39,17 +41,17 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from opencode_pipelines.core.runner import CommandRunner
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.qa.models import QAMetadata, QACtx
+from opencode_pipelines.core.steps.base import BaseStep
 
 
-class RunTestsStep(BasePipelineStep):
+class RunTestsStep(BaseStep[QAMetadata]):
     """Run tests step that executes PHPUnit tests."""
 
-    def __init__(self):
-        super().__init__(slug="run_tests", name="Run Tests")
+    def __init__(self) -> None:
+        super().__init__(name="Run Tests", slug="run_tests")
 
-    def run(self, context: PipelineContext) -> None:
+    def run(self, context: QACtx) -> QACtx:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -57,14 +59,25 @@ class RunTestsStep(BasePipelineStep):
         """
         return self._execute(context)
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step contains the given slug.
+        
+        Args:
+            slug: The slug to search for
+            
+        Returns:
+            True if this step's slug matches
+        """
+        return self.slug == slug
+
+    def should_run(self, ctx: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext) -> int:
-        php_file = context.php_file
-        run_dir = context.run_dir
-        runner = context.runner
+    def _execute(self, ctx: QACtx) -> QACtx:
+        php_file = ctx.metadata.php_file
+        run_dir = ctx.run_dir
+        runner = ctx.runner
 
         print("──────────────────────────────────────")
         print("  ...Running tests")
@@ -72,7 +85,8 @@ class RunTestsStep(BasePipelineStep):
         module_root = _module_root_from_rel(str(php_file))
         if not module_root:
             print(f"Error: Could not infer module root from {php_file}")
-            return 1
+            ctx.metadata.test_exit_code = 1
+            return ctx
 
         # Ensure we use the full path for existence checks.
         # runner.project_root might be a string or Path.
@@ -91,20 +105,10 @@ class RunTestsStep(BasePipelineStep):
             rel_unit_dir = os.path.relpath(unit_dir, root_path)
 
             # Run PHPUnit and capture JSON from stdout (extension writes to both file and stdout)
-            result = runner.run_ddev(
+            ec, stdout = runner.run_ddev(
                 ["exec", "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_unit_dir],
                 log_file=log_file
             )
-            ec = result
-            # Re-run to capture output since run_ddev with log_file returns exit code only
-            captured = runner.run_captured(
-                ["exec", "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_unit_dir]
-            )
-            stdout = captured.stdout
-
-            # Write text log
-            with open(log_file, 'w', encoding='utf-8') as f:
-                f.write(stdout)
 
             if ec != 0:
                 total_ec = 1
@@ -157,15 +161,8 @@ class RunTestsStep(BasePipelineStep):
                 "vendor/bin/phpunit", "-c", "/var/www/html/phpunit.xml.dist", "--display-all-issues", rel_kernel_dir
             ]
 
-            # Run with logging
-            ec = runner.run_ddev(cmd, log_file=log_file)
-            # Capture output for JSON parsing
-            captured = runner.run_captured(cmd)
-            stdout = captured.stdout
-
-            # Write text log
-            with open(log_file, 'w', encoding='utf-8') as f:
-                f.write(stdout)
+            # Run with logging and capture output for JSON parsing
+            ec, stdout = runner.run_ddev(cmd, log_file=log_file)
 
             if ec != 0:
                 total_ec = 1
@@ -200,11 +197,11 @@ class RunTestsStep(BasePipelineStep):
                 json_file.write_text('{"error":"Could not parse test results"}')
 
         (run_dir / "tests.exitcode").write_text(str(total_ec))
-        context.test_exit_code = total_ec
-        return total_ec
+        ctx.metadata.test_exit_code = total_ec
+        return ctx
 
 
-def run(ctx: PipelineContext) -> int:
+def run(ctx: QACtx) -> QACtx:
     """Execute run tests logic (standalone)."""
     step = RunTestsStep()
     return step._execute(ctx)
@@ -226,6 +223,7 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 def main(runner: CommandRunner | None = None) -> None:
     from opencode_pipelines.core.runner import CommandRunner
+    from opencode_pipelines.core.models.models import PipelineContext
 
     if len(sys.argv) < 3:
         print("Usage: python3 run_tests.py <php_file> <run_dir>")
@@ -236,22 +234,27 @@ def main(runner: CommandRunner | None = None) -> None:
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
 
-    ctx = PipelineContext(
-        runner=runner,
+    metadata = QAMetadata(
         php_file=php_file,
         rel_path=str(php_file),
         rel_noext=str(php_file.with_suffix('')),
+        strategic_max_loops=1,
+    )
+
+    ctx = PipelineContext[QAMetadata](
+        runner=runner,
         plan=run_dir / "plan.md", # Dummy plan path for CLI usage
         run_dir=run_dir,
-        strategic_max_loops=1,
+        metadata=metadata,
         start_at=None,
+        gating=None,
         force=False,
         data_root=run_dir.parent
     )
 
-    ec = run(ctx)
+    ctx_result = run(ctx)
 
-    sys.exit(ec)
+    sys.exit(ctx_result.metadata.test_exit_code)
 
 
 def _module_root_from_rel(rel_path: str) -> str | None:

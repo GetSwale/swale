@@ -405,6 +405,7 @@ class TestRehydrationIntegration:
         """Verify PipelineContext correctly restores loop counters from checkpoint."""
 
         from opencode_pipelines.core.models import PipelineContext
+        from opencode_pipelines.qa.models import QAMetadata
         from opencode_pipelines.core.runner import CommandRunner
 
         # Create checkpoint with specific loop state
@@ -425,31 +426,34 @@ class TestRehydrationIntegration:
 
         # Create new context with start_at to trigger rehydration
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
-        ctx = PipelineContext(
+        ctx = PipelineContext.with_gating(
             runner=runner,
-            php_file=Path("/workspace/test.php"),
-            rel_path="test.php" ,
-            rel_noext="test",
             plan=tmp_dir / "plan.md",
-            run_dir=tmp_dir / "run" ,
+            run_dir=tmp_dir / "run",
+            metadata=QAMetadata(
+                php_file=Path("/workspace/test.php"),
+                rel_path="test.php",
+                rel_noext="test"  # Match checkpoint data
+            ),
             start_at="validate",  # Trigger rehydration
             force=False
         )
 
         # Verify loop counters were restored
         assert ctx.total_loops == 7
-        assert getattr(ctx, 'strategic_iteration', 0) == 2
-        assert getattr(ctx, 'tactical_iteration', 0) == 5
-        assert ctx.test_exit_code == 0
+        assert ctx.dynamic_fields.get('strategic_iteration') == 2
+        assert ctx.dynamic_fields.get('tactical_iteration') == 5
+        assert ctx.metadata.test_exit_code == 0
 
     def test_context_preserves_start_at_when_no_checkpoint_exists(self, tmp_dir: Path) -> None:
         """Verify start_at remains set when no checkpoint exists."""
 
         from opencode_pipelines.core.models import PipelineContext
+        from opencode_pipelines.qa.models import QAMetadata
         from opencode_pipelines.core.runner import CommandRunner
 
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
-        ctx = PipelineContext(
+        ctx = PipelineContext.with_gating(
             runner=runner,
             php_file=Path("/workspace/test.php"),
             rel_path="test.php" ,
@@ -479,27 +483,31 @@ class TestExecutorCheckpointIntegration:
         """Verify executor creates checkpoint after run_tests step."""
 
         from opencode_pipelines.core.models import PipelineContext
+        from opencode_pipelines.qa.models import QAMetadata
         from opencode_pipelines.core.steps import SimpleStep
         from opencode_pipelines.core.executor import PipelineExecutor
         from opencode_pipelines.core.runner import CommandRunner
 
-        # Create context
+        # Create context with QAMetadata
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
-        ctx = PipelineContext(
+        ctx = PipelineContext[QAMetadata](
             runner=runner,
-            php_file=Path("/workspace/test.php"),
-            rel_path="test.php" ,
-            rel_noext="test",
             plan=tmp_dir / "plan.md",
-            run_dir=tmp_dir / "run" ,
+            run_dir=tmp_dir / "run",
+            metadata=QAMetadata(
+                php_file=Path("/workspace/test.php"),
+                rel_path="test.php",
+                rel_noext="test"
+            ),
             start_at=None,
             force=False
         )
 
-        # Create a simple step that sets test_exit_code and returns context directly
+        # Create a simple step that sets test_exit_code in metadata and returns context directly
         def set_test_result(context):
-            from dataclasses import replace
-            return replace(context, test_exit_code=0)
+            return context.replace(
+                metadata=replace(context.metadata, test_exit_code=0)
+            )
 
         step = SimpleStep(
             name="Run Tests",
@@ -511,9 +519,11 @@ class TestExecutorCheckpointIntegration:
         executor = PipelineExecutor()
         result_ctx = executor.execute(step, ctx)
 
+        import os
+        
         # Verify checkpoint was created
         checkpoint_file = tmp_dir / "run" / "checkpoint_latest.json"
-        assert checkpoint_file.exists(), "Checkpoint should be created after run_tests"
+        assert checkpoint_file.exists(), f"Checkpoint should be created after run_tests. run_dir exists: {(tmp_dir / 'run').exists()}"
 
         # Verify checkpoint contains test_exit_code
         loaded_cp = StateCheckpoint.load(checkpoint_file)

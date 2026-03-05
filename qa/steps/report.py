@@ -16,7 +16,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from opencode_pipelines.core.step_base import BasePipelineStep
 from opencode_pipelines.core.models import PipelineContext
@@ -32,7 +32,7 @@ class GapResult:
     failure_note: Optional[str] = None
     phpunit_diff: Optional[str] = None
     loop_count: int = 0
-    test_result: Optional[dict] = None
+    test_result: Optional[dict[str, Any]] = None
 
 
 # ── Plan parsing ──────────────────────────────────────────────────────────────
@@ -290,7 +290,7 @@ def _format_failed_section(
     source_text: Optional[str],
     unit_log: Optional[str],
     kernel_log: Optional[str],
-    evaluate_data: Optional[dict] = None,
+    evaluate_data: Optional[dict[str, Any]] = None,
 ) -> str:
     failed = [g for g in gaps if g.state == "f"]
     if not failed:
@@ -449,29 +449,23 @@ def _format_activity_section(activity: str) -> str:
     return f"## Activity Log\n\n{activity}"
 
 
-def run(context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
+def run(context: "PipelineContext[Any]", pipeline_outcome: str = "complete") -> Path:
     """Execute report step."""
     step = ReportStep()
     return step._execute(context, pipeline_outcome)
 
 
-def _execute(context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
-    """Execute report step (legacy)."""
-    step = ReportStep()
-    return step.run(context, pipeline_outcome)
-
-
 class ReportStep(BasePipelineStep):
     """Report step that reviews testing plans."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(slug="report", name="Review")
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def should_run(self, context: "PipelineContext[Any]") -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, context: PipelineContext, pipeline_outcome: str = "complete") -> Path:
+    def _execute(self, context: "PipelineContext[Any]", pipeline_outcome: str = "complete") -> Path:
         """
         Generate report.md in ctx.run_dir.
 
@@ -596,12 +590,6 @@ class ReportStep(BasePipelineStep):
 
 # ── Main entry point ──────────────────────────────────────────────────────────
 
-def run(ctx, pipeline_outcome: str = "complete") -> Path:
-    """Execute report logic (standalone)."""
-    step = ReportStep()
-    return step._execute(ctx, pipeline_outcome)
-
-
 def main() -> None:
     """Main entry point for direct execution."""
     import argparse
@@ -625,13 +613,16 @@ def main() -> None:
     run_dir = Path(args.run_dir).resolve()
 
     # Create a basic PipelineContext
-    ctx = PipelineContext(
+    ctx: PipelineContext[object] = PipelineContext(
+        runner=runner,
+        php_file=Path("unknown.php"),  # Not used in report generation
+        rel_path="unknown.php",
+        rel_noext="unknown",
         plan=plan_path,
         run_dir=run_dir,
-        php_file=Path("unknown.php"),  # Not used in report generation
-        runner=runner,
         analysis_file=Path("unknown.analysis.md"),  # Not used in report generation
         start_at=None,
+        gating=None,
         strategic_loop=1,
         tactical_loop=1,
         force=False

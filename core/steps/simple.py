@@ -4,32 +4,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Callable, Optional
+from typing import Callable, Optional, Generic, TypeVar
 
 from opencode_pipelines.core.models import PipelineContext
 from .base import BaseStep
 
-
-@dataclass(frozen=False)
-class StepResult:
-    """Wrapper for step execution results containing the updated context.
-
-    This class encapsulates the result of executing any pipeline step,
-    providing a consistent interface for returning the modified state
-    after step execution.
-
-    Attributes:
-        ctx: The updated PipelineContext after step execution
-    """
-
-    __slots__ = ('ctx',)
-
-    def __init__(self, ctx: 'PipelineContext'):
-        self.ctx: 'PipelineContext' = ctx
+T = TypeVar("T")
 
 
-class SimpleStep(BaseStep):
+class SimpleStep(BaseStep[T], Generic[T]):
     """A simple step that wraps a callable function.
 
     SimpleStep is the most basic unit of work in the pipeline system - it wraps
@@ -46,24 +29,23 @@ class SimpleStep(BaseStep):
         self,
         name: str,
         slug: str,
-        fn: Callable[['PipelineContext'], 'PipelineContext'],
+        fn: Callable[[PipelineContext[T]], PipelineContext[T]],
         child_slugs: Optional[list[str]] = None
-    ):
+    ) -> None:
         super().__init__(name=name, slug=slug)
         self.fn = fn
         self.child_slugs = child_slugs or []
 
-    def _execute(self, ctx: 'PipelineContext') -> StepResult:
+    def _execute(self, ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             ctx: The current pipeline context
 
         Returns:
-            StepResult containing the updated context
+            PipelineContext: Updated context after execution
         """
-        new_ctx = self.fn(ctx)
-        return StepResult(new_ctx)
+        return self.fn(ctx)
 
     def contains_slug(self, slug: str) -> bool:
         """Check if this step's slug or child slugs match."""

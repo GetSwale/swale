@@ -7,30 +7,40 @@ Reads a PHP class and produces a ClassName.analysis.md findings document
 for consumption by the QA Planner.
 """
 
-from dataclasses import dataclass
+from __future__ import annotations
+
+import argparse
+import sys
 from pathlib import Path
 
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args, PROJECT_ROOT
-from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.exceptions import PipelineStop
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.steps.base import BaseStep
 
 
-def run(ctx: PipelineContext) -> None:
-    """Execute analysis step."""
+def run(ctx: QACtx) -> QACtx:
+    """Execute analysis step.
+
+    Args:
+        ctx: The current pipeline context
+
+    Returns:
+        Updated context after execution
+    """
     step = AnalyzeStep()
-    step._execute(ctx)
+    return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
-    import argparse
+    from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.gating import create_gating_manager_from_context
+
     parser = argparse.ArgumentParser()
     parser.add_argument("php_file")
     args = parser.parse_args()
 
     if runner is None:
-        from opencode_pipelines.core.runner import PROJECT_ROOT
-        # Resolve OC_RUN
         OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
 
@@ -49,13 +59,21 @@ def main(runner: CommandRunner | None = None) -> None:
     analysis_file = DATA_ROOT / "analysis" / f"{rel_noext}.analysis.md"
     analysis_file.parent.mkdir(parents=True, exist_ok=True)
 
-    ctx = PipelineContext(
-        runner=runner,
+    gating = create_gating_manager_from_context(None)
+
+    metadata = QAMetadata(
         php_file=php_file,
         rel_path=rel_str,
         rel_noext=rel_noext,
-        plan=Path(""),  # Not used in analysis
+        analysis_file=analysis_file
+    )
+
+    ctx = PipelineContext[QAMetadata](
+        runner=runner,
+        plan=Path(""),
         run_dir=DATA_ROOT / "runs" / rel_noext,
+        metadata=metadata,
+        gating=gating,
         start_at=None,
         force=False,
         data_root=DATA_ROOT
@@ -65,37 +83,67 @@ def main(runner: CommandRunner | None = None) -> None:
     step._execute(ctx)
 
 
-class AnalyzeStep(BasePipelineStep):
+class AnalyzeStep(BaseStep[QAMetadata]):
     """Analysis step that analyzes PHP classes."""
 
-    def __init__(self):
-        super().__init__(slug="analyze", name="Analysis")
+    def __init__(self) -> None:
+        super().__init__(name="Analysis", slug="analyze")
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def run(self, ctx: QACtx) -> QACtx:
+        """Internal execution method. Called by executor or standalone runners.
+
+        Args:
+            ctx: The current pipeline context
+
+        Returns:
+            Updated context after execution
+        """
+        return self._execute(ctx)
+
+    def should_run(self, ctx: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, ctx: PipelineContext) -> None:
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step or any child steps contain the given slug.
+
+        Args:
+            slug: The slug to search for
+
+        Returns:
+            True if the slug is found in this step or any children
+        """
+        return self.slug == slug
+
+    def _execute(self, ctx: QACtx) -> QACtx:
         print("──────────────────────────────────────")
         print("  Step 0: Analysis")
         print("──────────────────────────────────────")
 
-        prompt = f"your file is: {ctx.php_file}, analysis output path: {ctx.analysis_file}"
+        if not ctx.metadata.analysis_file:
+            # Initialize analysis file if not present
+            analysis_file = DATA_ROOT / "analysis" / f"{ctx.metadata.rel_noext}.analysis.md"
+            analysis_file.parent.mkdir(parents=True, exist_ok=True)
+            ctx.metadata.analysis_file = analysis_file
+
+        prompt = f"your file is: {ctx.metadata.php_file}, analysis output path: {ctx.metadata.analysis_file}"
 
         print("🔍  Running analyzer")
         translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
         ctx.runner.run_oc("qa-analyzer", translated_prompt)
 
-        if not ctx.analysis_file.exists():
-            msg = f"Analyzer produced no output at {ctx.analysis_file}"
+        if not ctx.metadata.analysis_file.exists():
+            msg = f"Analyzer produced no output at {ctx.metadata.analysis_file}"
             raise PipelineStop(msg)
 
-        if ctx.analysis_file.stat().st_size < 100:
-            msg = f"Analyzer output appears empty or truncated: {ctx.analysis_file}"
+        if ctx.metadata.analysis_file.stat().st_size < 100:
+            msg = f"Analyzer output appears empty or truncated: {ctx.metadata.analysis_file}"
             raise PipelineStop(msg)
 
-        print(f"✅  Analysis written: {ctx.analysis_file.relative_to(ctx.runner.project_root)}")
+        print(f"✅  Analysis written: {ctx.metadata.analysis_file.relative_to(ctx.runner.project_root)}")
         print()
+
+        return ctx
 
 
 if __name__ == "__main__":

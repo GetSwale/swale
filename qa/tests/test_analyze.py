@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 from opencode_pipelines.qa.steps import analyze
 from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.qa.models import QAMetadata
 
 def test_analyze_step_run(tmp_path):
     php_file = tmp_path / "Adder.php"
@@ -17,19 +18,22 @@ def test_analyze_step_run(tmp_path):
     runner.project_root = tmp_path
     runner.run_oc.side_effect = fake_run_oc
 
-    ctx = PipelineContext(
-        runner=runner,
+    metadata = QAMetadata(
         php_file=php_file,
         rel_path="Adder.php",
         rel_noext="Adder",
-        plan=tmp_path / "Adder.plan.md",
         analysis_file=analysis_file,
-        run_dir=tmp_path / "run",
         strategic_max_loops=1,
         tactical_max_loops=1,
+    )
+
+    ctx = PipelineContext[QAMetadata](
+        runner=runner,
+        plan=tmp_path / "Adder.plan.md",
+        run_dir=tmp_path / "run",
+        metadata=metadata,
         start_at=None,
         force=False,
-        data_root=tmp_path / "data"
     )
 
     step = analyze.AnalyzeStep()
