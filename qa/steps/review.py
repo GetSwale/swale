@@ -26,6 +26,7 @@ PROJECT_ROOT = Path(_env_root).resolve()
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
+from opencode_pipelines.core.domain_types import PlanStatus
 from opencode_pipelines.core.models.models import ReviewStatus
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.qa.models import QAMetadata, QACtx
@@ -79,7 +80,7 @@ class ReviewStep(BaseStep[QAMetadata]):
             raise HumanReviewRequired(ctx.plan, "Plan requires human review")
 
         # Check if plan is already reviewed unless force is set
-        if state.plan_status == ReviewStatus.REVIEW_COMPLETE and not ctx.force and ctx.start_at != "review":
+        if state.plan_status == PlanStatus.REVIEW_COMPLETE and not ctx.force and ctx.start_at != "review":
             raise PipelineStop(ctx.plan, "Plan already reviewed, use --force to re-review")
 
         ec = ctx.runner.run_oc("qa-reviewer", f"your file is: {ctx.plan}, plan is: {ctx.plan}")
@@ -94,7 +95,7 @@ class ReviewStep(BaseStep[QAMetadata]):
         PlanFile(ctx.plan).record_action(
             agent_slug="reviewer",
             log_message="Reviewer: review complete — plan marked REVIEW_COMPLETE",
-            plan_status=ReviewStatus.REVIEW_COMPLETE
+            plan_status=PlanStatus.REVIEW_COMPLETE
         )
 
         print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")

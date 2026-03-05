@@ -25,9 +25,10 @@ _env_root = os.environ.get("QA_PROJECT_ROOT")
 PROJECT_ROOT = Path(_env_root).resolve() if _env_root else (SCRIPT_DIR / "../../../../../..").resolve()
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
-from opencode_pipelines.core.models.models import Status
-from opencode_pipelines.core.runner import CommandRunner, translate_args
-from opencode_pipelines.qa.models import QAMetadata, QACtx
+# Import domain types for status checking
+from opencode_pipelines.core.domain_types import ImplementationStatus
+from opencode_pipelines.core.runner import CommandRunner
+from opencode_pipelines.qa.models import QAMetadata, QACtx, QAStatus
 from opencode_pipelines.core.plan import PlanFile, validate_plan_detailed, snapshot_plan
 from opencode_pipelines.core.exceptions import PipelineStop, NonTestEditsDetected
 from opencode_pipelines.core.gating import create_gating_manager_from_context
@@ -121,9 +122,9 @@ class ImplementStep(BaseStep[QAMetadata]):
         plan_content = ctx.plan.read_text(encoding="utf-8")
         has_not_started = "- [ ]" in plan_content
 
-        new_status = Status.COMPLETE
+        new_status = ImplementationStatus.COMPLETE
         if has_not_started:
-            new_status = Status.IN_PROGRESS
+            new_status = ImplementationStatus.IN_PROGRESS
 
         PlanFile(ctx.plan).record_action(
             agent_slug="implementer",
@@ -186,7 +187,7 @@ def main(runner: CommandRunner | None = None) -> None:
             skipped += 1
             continue
 
-        if state.implementation_status == Status.COMPLETE:
+        if state.implementation_status == ImplementationStatus.COMPLETE:
             print(f"✅  Skipping (already complete): {plan}")
             skipped += 1
             continue

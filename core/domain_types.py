@@ -1,5 +1,6 @@
 """Semantic type aliases for pipeline domain concepts."""
 
+from enum import Enum
 from typing import NewType
 
 # Core identifiers
@@ -9,15 +10,25 @@ Slug = NewType("Slug", str)
 PathRel = NewType("PathRel", str)
 """Relative path without extension (e.g., 'Foo' from 'Foo.php')."""
 
-# Status enumerations as typed strings
-PlanStatus = NewType("PlanStatus", str)
-"""Plan lifecycle status: DRAFT, REVIEW_COMPLETE."""
+# Status enumerations
+class PlanStatus(str, Enum):
+    """Plan lifecycle status."""
+    DRAFT = 'DRAFT'
+    REVIEW_COMPLETE = 'REVIEW_COMPLETE'
 
-ImplementationStatus = NewType("ImplementationStatus", str)
-"""Implementation state: NOT_STARTED, IN_PROGRESS, COMPLETE, BLOCKED."""
+class ImplementationStatus(str, Enum):
+    """Implementation state."""
+    NOT_STARTED = 'NOT_STARTED'
+    IN_PROGRESS = 'IN_PROGRESS'
+    COMPLETE = 'COMPLETE'
+    BLOCKED = 'BLOCKED'
 
-ValidationStatus = NewType("ValidationStatus", str)
-"""Validation state: NOT_STARTED, PASSING, FAILING, SKIPPED."""
+class ValidationStatus(str, Enum):
+    """Validation state."""
+    NOT_STARTED = 'NOT_STARTED'
+    PASSING = 'PASSING'
+    FAILING = 'FAILING'
+    SKIPPED = 'SKIPPED'
 
 # Blueprint types
 StepSequenceType = NewType("StepSequenceType", str)

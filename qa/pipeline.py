@@ -11,7 +11,7 @@ from opencode_pipelines.core.plan import (
     plan_is_complete,
 )
 from opencode_pipelines.qa.plan_validator import QASchema
-from opencode_pipelines.core.models import Status
+from opencode_pipelines.qa.models import QAStatus
 from opencode_pipelines.core.steps import StepSequence, LoopSequence
 from opencode_pipelines.core.exceptions import (
     MaxLoopsExceeded
@@ -69,7 +69,7 @@ class QAPipeline(BasePipeline["QAMetadata"]):
         step = self.registry.get_step(slug)
         if step is None:
             raise RuntimeError(f"Required step '{slug}' not found in registry")
-        return cast("BaseStep[QAMetadata]", step)
+        return step
 
     def _initialize_default_steps(self) -> None:
         """Initialize default QA steps."""
@@ -223,9 +223,9 @@ class QAPipeline(BasePipeline["QAMetadata"]):
             # Update metadata with latest plan status values
             new_metadata = replace(
                 ctx.metadata,
-                plan_status=state.plan_status,  # type: ignore[arg-type]
-                implementation_status=state.implementation_status,  # type: ignore[arg-type]
-                validation_status=state.validation_status  # type: ignore[arg-type]
+                plan_status=state.plan_status,
+                implementation_status=state.implementation_status,
+                validation_status=state.validation_status
             )
 
             return ctx.replace(metadata=new_metadata)
@@ -341,7 +341,7 @@ class QAPipeline(BasePipeline["QAMetadata"]):
 
     def run_pipeline_with_config(self, context: "QACtx", config: PipelineConfiguration) -> None:
         """Run the pipeline with a specific configuration."""
-        orchestrator = PipelineOrchestrator(self.registry, config)
+        orchestrator: PipelineOrchestrator["QAMetadata"] = PipelineOrchestrator(self.registry, config)
         orchestrator.run_pipeline_with_config(context, config)
 
     def get_step_sequence(self) -> list[str]:

@@ -3,11 +3,13 @@
 This module validates that checkpoints correctly save/restore pipeline execution state, including loop counters, computed values (test_exit_code), and status flags."""
 
 import pytest
-from pathlib import Path
 import tempfile
 import shutil
+from pathlib import Path
+from typing import Any, Generator, Optional
 from dataclasses import replace
 from opencode_pipelines.core.checkpoint import StateCheckpoint
+from opencode_pipelines.core.domain_types import ImplementationStatus
 
 # Resolve PROJECT_ROOT for tests
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -21,12 +23,13 @@ class TestCheckpointCreation:
 Key Design Principle: Loop limits (max_*_loops) are configuration parameters that flow through the orchestration chain from CLI args, not runtime state to be persisted in checkpoints."""
 
     @pytest.fixture
-    def tmp_dir(self):
+    def tmp_dir(self) -> Generator[Path, None, None]:
         temp = Path(tempfile.mkdtemp())
 
-        yield temp
-
-        shutil.rmtree(str(temp))
+        try:
+            yield temp
+        finally:
+            shutil.rmtree(str(temp))
 
     def test_create_minimal_checkpoint(self, tmp_dir: Path) -> None:
         """Verify minimal checkpoint can be created without errors."""
@@ -102,12 +105,13 @@ class TestCheckpointPersistence:
     """Test checkpoint file I/O operations."""
 
     @pytest.fixture
-    def tmp_dir(self):
+    def tmp_dir(self) -> Generator[Path, None, None]:
         temp = Path(tempfile.mkdtemp())
 
-        yield temp
-
-        shutil.rmtree(str(temp))
+        try:
+            yield temp
+        finally:
+            shutil.rmtree(str(temp))
 
     def test_checkpoint_save_creates_file_with_timestamp(self, tmp_dir: Path) -> None:
         """Verify checkpoint.save() creates a timestamped JSON file."""
@@ -171,12 +175,13 @@ class TestLoopCounterPersistence:
     """Test that loop iteration counters are correctly persisted across runs."""
 
     @pytest.fixture
-    def tmp_dir(self):
+    def tmp_dir(self) -> Generator[Path, None, None]:
         temp = Path(tempfile.mkdtemp())
 
-        yield temp
-
-        shutil.rmtree(str(temp))
+        try:
+            yield temp
+        finally:
+            shutil.rmtree(str(temp))
 
     def test_checkpoint_preserves_generic_loop_counters(self, tmp_dir: Path) -> None:
         """Verify checkpoint preserves generic loop counters in dynamic_fields dict.
@@ -254,12 +259,13 @@ class TestRehydrationScenario:
     """Test realistic rehydration scenarios where pipelines resume from checkpoints."""
 
     @pytest.fixture
-    def tmp_dir(self):
+    def tmp_dir(self) -> Generator[Path, None, None]:
         temp = Path(tempfile.mkdtemp())
 
-        yield temp
-
-        shutil.rmtree(str(temp))
+        try:
+            yield temp
+        finally:
+            shutil.rmtree(str(temp))
 
     def test_scenario_skip_run_tests_use_cached_result(self, tmp_dir: Path) -> None:
         """Scenario: User runs pipeline, tests fail. User fixes code and reruns with start_at=validate.
@@ -299,7 +305,7 @@ Expected behavior: All state from before interruption is restored."""
                 "tactical_iteration": 2     # Inner fix-test-validate cycles within that strategic iter
             },
             test_exit_code=0,  # Tests passed before interruption
-            implementation_status="IN_PROGRESS"
+            implementation_status=ImplementationStatus.IN_PROGRESS
         )
 
         cp.save(Path(str(tmp_dir)))
@@ -379,14 +385,14 @@ class TestShouldCreateCheckpoint:
 class TestCheckpointMetadata:
     """Test checkpoint metadata handling."""
 
-    def test_default_metadata_has_timestamp(self):
+    def test_default_metadata_has_timestamp(self) -> None:
         from opencode_pipelines.core.checkpoint import CheckpointMetadata
 
         md = CheckpointMetadata()
 
         assert len(md.created_at) > 0
 
-    def test_custom_step_slug_in_metadata(self):
+    def test_custom_step_slug_in_metadata(self) -> None:
         from opencode_pipelines.core.checkpoint import CheckpointMetadata, StateCheckpoint
 
 
@@ -394,18 +400,19 @@ class TestRehydrationIntegration:
     """Test full rehydration flow from checkpoint to context restoration."""
 
     @pytest.fixture
-    def tmp_dir(self):
+    def tmp_dir(self) -> Generator[Path, None, None]:
         temp = Path(tempfile.mkdtemp())
 
-        yield temp
-
-        shutil.rmtree(str(temp))
+        try:
+            yield temp
+        finally:
+            shutil.rmtree(str(temp))
 
     def test_context_rehydrates_loop_counters_from_checkpoint(self, tmp_dir: Path) -> None:
         """Verify PipelineContext correctly restores loop counters from checkpoint."""
 
-        from opencode_pipelines.core.models import PipelineContext
-        from opencode_pipelines.qa.models import QAMetadata
+        from opencode_pipelines.core.models.models import PipelineContext
+        from opencode_pipelines.core.tests.conftest import MetadataFixture
         from opencode_pipelines.core.runner import CommandRunner
 
         # Create checkpoint with specific loop state
@@ -430,7 +437,7 @@ class TestRehydrationIntegration:
             runner=runner,
             plan=tmp_dir / "plan.md",
             run_dir=tmp_dir / "run",
-            metadata=QAMetadata(
+            metadata=MetadataFixture(
                 php_file=Path("/workspace/test.php"),
                 rel_path="test.php",
                 rel_noext="test"  # Match checkpoint data
@@ -448,12 +455,12 @@ class TestRehydrationIntegration:
     def test_context_preserves_start_at_when_no_checkpoint_exists(self, tmp_dir: Path) -> None:
         """Verify start_at remains set when no checkpoint exists."""
 
-        from opencode_pipelines.core.models import PipelineContext
-        from opencode_pipelines.qa.models import QAMetadata
+        from opencode_pipelines.core.models.models import PipelineContext
+        from opencode_pipelines.core.tests.conftest import MetadataFixture
         from opencode_pipelines.core.runner import CommandRunner
 
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
-        ctx = PipelineContext.with_gating(
+        ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(
             runner=runner,
             php_file=Path("/workspace/test.php"),
             rel_path="test.php" ,
@@ -472,29 +479,30 @@ class TestExecutorCheckpointIntegration:
     """Test that executor correctly creates checkpoints during execution."""
 
     @pytest.fixture
-    def tmp_dir(self):
+    def tmp_dir(self) -> Generator[Path, None, None]:
         temp = Path(tempfile.mkdtemp())
 
-        yield temp
-
-        shutil.rmtree(str(temp))
+        try:
+            yield temp
+        finally:
+            shutil.rmtree(str(temp))
 
     def test_checkpoint_created_after_run_tests_step(self, tmp_dir: Path) -> None:
         """Verify executor creates checkpoint after run_tests step."""
 
-        from opencode_pipelines.core.models import PipelineContext
-        from opencode_pipelines.qa.models import QAMetadata
+        from opencode_pipelines.core.models.models import PipelineContext
+        from opencode_pipelines.core.tests.conftest import MetadataFixture
         from opencode_pipelines.core.steps import SimpleStep
         from opencode_pipelines.core.executor import PipelineExecutor
         from opencode_pipelines.core.runner import CommandRunner
 
-        # Create context with QAMetadata
+        # Create context with TestData
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
-        ctx = PipelineContext[QAMetadata](
+        ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(
             runner=runner,
             plan=tmp_dir / "plan.md",
             run_dir=tmp_dir / "run",
-            metadata=QAMetadata(
+            metadata=MetadataFixture(
                 php_file=Path("/workspace/test.php"),
                 rel_path="test.php",
                 rel_noext="test"
@@ -504,7 +512,7 @@ class TestExecutorCheckpointIntegration:
         )
 
         # Create a simple step that sets test_exit_code in metadata and returns context directly
-        def set_test_result(context):
+        def set_test_result(context: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
             return context.replace(
                 metadata=replace(context.metadata, test_exit_code=0)
             )
@@ -515,8 +523,9 @@ class TestExecutorCheckpointIntegration:
             fn=set_test_result
         )
 
-        # Execute step (should create checkpoint)
-        executor = PipelineExecutor()
+        # Execute step (should create checkpoint with middleware enabled)
+        executor: PipelineExecutor[Any] = PipelineExecutor()
+        executor.add_checkpoint_middleware()
         result_ctx = executor.execute(step, ctx)
 
         import os

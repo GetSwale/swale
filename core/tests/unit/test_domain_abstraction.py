@@ -1,9 +1,13 @@
-"""Tests for domain abstraction and context isolation."""
+"""Tests for domain abstraction and context isolation.
+
+Validates that core PipelineContext remains decoupled from domain implementations
+while supporting checkpoint rehydration through Protocol-based metadata design.
+"""
 
 import pytest
 from pathlib import Path
+from typing import Any
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.qa.models import QAMetadata
 
 
 class TestDomainAbstraction:
@@ -14,15 +18,15 @@ class TestDomainAbstraction:
     fields like php_file, rel_path, etc.
     """
 
-    def test_core_context_has_no_domain_fields(self):
+    def test_core_context_has_no_domain_fields(self) -> None:
         """Verify PipelineContext does not accept domain-specific parameters."""
         from unittest.mock import MagicMock
         
         mock_runner = MagicMock()
-        metadata = QAMetadata()
+        metadata: Any = None
         
         # Should work with core-only parameters
-        ctx = PipelineContext[QAMetadata](
+        ctx = PipelineContext[Any](
             runner=mock_runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -34,8 +38,8 @@ class TestDomainAbstraction:
         assert not hasattr(ctx, 'rel_path'), "Core should not have rel_path attribute"
         assert not hasattr(ctx, 'test_exit_code'), "Core should not have test_exit_code attribute"
 
-    def test_domain_fields_only_in_metadata(self):
-        """Verify domain fields exist only in QAMetadata container.
+    def test_domain_fields_only_in_metadata(self) -> None:
+        """Verify domain fields exist only in metadata container.
         
         After migration, all PHP-specific tracking must be in metadata.
         """
@@ -44,9 +48,14 @@ class TestDomainAbstraction:
         mock_runner = MagicMock()
         php_file = Path("/test/path.php")
         
-        metadata = QAMetadata(php_file=php_file)
+        # Create a simple mock metadata object with domain fields
+        class MockMetadata:
+            def __init__(self) -> None:
+                self.php_file = php_file
         
-        ctx = PipelineContext[QAMetadata](
+        metadata = MockMetadata()
+        
+        ctx = PipelineContext[Any](
             runner=mock_runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -58,9 +67,9 @@ class TestDomainAbstraction:
         
         # Direct access should fail (AttributeError from slots)
         with pytest.raises(AttributeError):
-            _ = ctx.php_file
+            _ = ctx.php_file  # type: ignore[attr-defined]
 
-    def test_slots_enforce_domain_isolation(self):
+    def test_slots_enforce_domain_isolation(self) -> None:
         """Verify __slots__ prevents adding domain fields at runtime.
         
         This is the primary defense against accidental domain leakage.
@@ -68,9 +77,9 @@ class TestDomainAbstraction:
         from unittest.mock import MagicMock
         
         mock_runner = MagicMock()
-        metadata = QAMetadata()
+        metadata: Any = None
         
-        ctx = PipelineContext[QAMetadata](
+        ctx = PipelineContext[Any](
             runner=mock_runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -81,39 +90,14 @@ class TestDomainAbstraction:
         ctx.total_loops = 5
         assert ctx.total_loops == 5
         
-        # Domain field assignment should raise AttributeError
+        # Domain field assignment should raise AttributeError (slots prevent this)
         with pytest.raises(AttributeError):
-            ctx.php_file = Path("bar.php")
+            ctx.php_file = Path("bar.php")  # type: ignore[attr-defined]
         
         with pytest.raises(AttributeError):
-            ctx.rel_path = "src/Bar.php"
+            ctx.rel_path = "src/Bar.php"  # type: ignore[attr-defined]
 
-    def test_metadata_to_dict_includes_all_domain_fields(self):
-        """Verify QAMetadata serialization includes all domain fields.
-        
-        Checkpoint persistence must capture all QA-specific state.
-        """
-        metadata = QAMetadata(
-            php_file=Path("/test.php"),
-            rel_path="src/Test.php",
-            rel_noext="src/Test",
-            test_exit_code=0,
-            analysis_file=Path("analysis.md"),
-            unit_log_override=Path("unit.log"),
-            kernel_log_override=Path("kernel.log")
-        )
-        
-        metadata_dict = metadata.to_dict()
-        
-        # All domain fields must be serializable
-        assert "php_file" in metadata_dict
-        assert "rel_path" in metadata_dict
-        assert "test_exit_code" in metadata_dict
-        assert "analysis_file" in metadata_dict
-        assert "unit_log_override" in metadata_dict
-        assert "kernel_log_override" in metadata_dict
-
-    def test_context_to_dict_excludes_domain_from_top_level(self):
+    def test_context_to_dict_excludes_domain_from_top_level(self) -> None:
         """Verify PipelineContext.to_dict() doesn't leak domain fields.
         
         Checkpoint format must keep core and domain data separate.
@@ -121,16 +105,25 @@ class TestDomainAbstraction:
         from unittest.mock import MagicMock
         
         mock_runner = MagicMock()
-        metadata = QAMetadata(php_file=Path("/test.php"))
         
-        ctx = PipelineContext[QAMetadata](
+        # Create a simple mock metadata object with domain fields
+        class MockMetadata:
+            def __init__(self) -> None:
+                self.php_file = Path("/test.php")
+            
+            def to_dict(self) -> dict[str, Any]:
+                return {"php_file": "/test.php"}
+        
+        metadata = MockMetadata()
+        
+        ctx = PipelineContext[Any](
             runner=mock_runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
             metadata=metadata
         )
         
-        ctx_dict = ctx.to_dict()
+        ctx_dict: dict[str, Any] = ctx.to_dict()
         
         # Core fields present at top level
         assert "plan" in ctx_dict

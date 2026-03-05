@@ -74,17 +74,106 @@ class GatingManager(GatingManagerProtocol):
             # If the target is a slug, we skip until we find it
             return step_slug != self.target
         elif isinstance(self.target, int):
-            # Integer targets are handled by index gating in executor
-            # Returning True here would skip everything before the target index
-            # But the GatingManager doesn't know the current index.
-            # So we return True by default for int targets, and let the executor
-            # override it when it reaches the target index?
-            # No, if it's an int, we are ALWAYS in "locked" state until the executor
-            # calls unlock_if_match or similar.
-            return True
+            # Integer targets are handled by should_skip_index()
+            # Return False here to allow index gating to take over
+            return False
         else:
             # Target is None (no gating)
             return False
+
+    def should_skip_index(self, index: int, total_steps: int) -> bool:
+        """Check if step at given index should be skipped based on integer target.
+
+        Args:
+            index: Current step index in sequence
+            total_steps: Total number of steps (for negative index resolution)
+
+        Returns:
+            True if step should be skipped, False otherwise
+
+        Logic:
+            - If already unlocked, never skip (return False)
+            - If target is int and index < resolved_target_index, skip
+            - Handles negative indices by converting to positive with clamping
+        """
+        if self.is_unlocked:
+            return False
+
+        if not isinstance(self.target, int):
+            # Not an integer target, let slug gating handle it
+            return False
+
+        # Resolve the TARGET index (not current index) for comparison
+        resolved_target_index = self._resolve_negative_index(self.target, total_steps)
+        
+        # Skip if before target (and not at target)
+        return index < resolved_target_index
+
+    def _resolve_negative_index(self, index: int, total_steps: int) -> int:
+        """Convert negative indices to positive with clamping.
+
+        Args:
+            index: Index that may be negative (e.g., -1 means last step)
+            total_steps: Total number of steps for resolution context
+
+        Returns:
+            Resolved non-negative index, clamped to valid range [0, total_steps]
+        """
+        if index < 0:
+            resolved = total_steps + index
+            # Clamp to valid range [0, total_steps]
+            return max(0, min(resolved, total_steps))
+        return index
+
+    def unlock_if_match_with_index(
+        self, 
+        slug: str, 
+        unique_id: Optional[str],
+        current_index: int,
+        total_steps: int
+    ) -> bool:
+        """Unlock gating when reaching target index or matching slug.
+
+        Args:
+            slug: Step slug being executed
+            unique_id: Unique execution token for this step instance
+            current_index: Current step index in sequence
+            total_steps: Total number of steps (for negative index resolution)
+
+        Returns:
+            True if gating was unlocked by this call, False otherwise
+
+        Side Effects:
+            - Sets state to UNLOCKED if target matches (slug or index)
+            - Records matched token to prevent duplicate unlocks
+        """
+        if self.is_unlocked:
+            return False
+
+        # Check for slug match (existing logic)
+        slug_matches = (isinstance(self.target, str) and slug == self.target)
+
+        # Check for index match (new logic)
+        index_matches = False
+        if isinstance(self.target, int):
+            resolved_index = self._resolve_negative_index(current_index, total_steps)
+            index_matches = current_index == resolved_index
+
+        # Check for token match (if provided)
+        token_matches = False
+        if unique_id and self.target in self._matched_tokens:
+            token_matches = True
+
+        if slug_matches or index_matches or token_matches:
+            object.__setattr__(self, 'state', GatingState.UNLOCKED)
+
+            # Record the token to prevent future matches
+            if unique_id:
+                self._matched_tokens.add(unique_id)
+
+            return True
+
+        return False
 
     def unlock_if_match(self, step_slug: str, unique_token: Optional[str] = None) -> bool:
         """

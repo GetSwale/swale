@@ -2,15 +2,18 @@
 
 import pytest
 from pathlib import Path
+from typing import Dict, List
 from opencode_pipelines.core.plan.file import PlanFile
 from opencode_pipelines.core.plan.schema import StateSchema
-from opencode_pipelines.core.models import PipelineState, Status, ReviewStatus
+from opencode_pipelines.core.models import (
+    PipelineState, ReviewStatus, PlanStatus, ImplementationStatus, ValidationStatus
+)
 from opencode_pipelines.core.plan.validation import validate_plan_detailed
 
 class DocSchema:
     """Custom schema for a hypothetical Documentation Pipeline."""
     @property
-    def field_mapping(self):
+    def field_mapping(self) -> Dict[str, str]:
         return {
             "plan_status": "Doc status",
             "implementation_status": "Writing status",
@@ -21,10 +24,10 @@ class DocSchema:
         }
 
     @property
-    def required_sections(self):
+    def required_sections(self) -> List[str]:
         return ["## Documentation State", "## Outline"]
 
-def test_custom_schema_read_write(tmp_path):
+def test_custom_schema_read_write(tmp_path: Path) -> None:
     plan_path = tmp_path / "manual.doc-plan.md"
     content = """# Documentation Plan for Manual
 ## Documentation State
@@ -45,18 +48,18 @@ def test_custom_schema_read_write(tmp_path):
     pf = PlanFile(plan_path, schema=schema)
     state = pf.read_state()
 
-    assert state.plan_status == ReviewStatus.REVIEW_COMPLETE
-    assert state.implementation_status == Status.COMPLETE
-    assert state.validation_status == Status.ALL_PASSED
+    assert state.plan_status == PlanStatus.REVIEW_COMPLETE
+    assert state.implementation_status == ImplementationStatus.COMPLETE
+    assert state.validation_status == ValidationStatus.PASSING
     assert state.loop_count == 5
     assert state.last_action == "final-polish"
     assert state.requires_human_review is True
 
     # Test writing
     state = PipelineState(
-        plan_status=ReviewStatus.DRAFT,
-        implementation_status=Status.IN_PROGRESS,
-        validation_status=Status.NOT_STARTED,
+        plan_status=PlanStatus.DRAFT,
+        implementation_status=ImplementationStatus.IN_PROGRESS,
+        validation_status=ValidationStatus.NOT_STARTED,
         loop_count=6,
         last_action="editing",
         requires_human_review=False
@@ -71,7 +74,7 @@ def test_custom_schema_read_write(tmp_path):
     assert "Current step: editing" in new_content
     assert "Needs editor: `NO`" in new_content
 
-def test_custom_schema_validation(tmp_path):
+def test_custom_schema_validation(tmp_path: Path) -> None:
     plan_path = tmp_path / "manual.doc-plan.md"
     content = """# Documentation Plan for manual.doc-plan
 ## Documentation State

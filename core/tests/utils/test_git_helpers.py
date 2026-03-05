@@ -2,21 +2,19 @@
 
 """Unit tests for git utility functions: in_git_repo, enforce_tests_only_diff."""
 
-
-# Add the source directory to the path so we can import our modules
-
 import os
-import pytest
+from typing import Any
 from pathlib import Path
 import tempfile
 import shutil
 from unittest.mock import MagicMock, patch, PropertyMock
 
+import pytest
 from opencode_pipelines.core.runner import CommandRunner  # noqa: F401
 
 
 @pytest.fixture
-def tmp_dir():
+def tmp_dir() -> Any:
     """Create temporary directory for test files."""
     tmp = Path(tempfile.mkdtemp())
     yield tmp
@@ -26,7 +24,7 @@ def tmp_dir():
 class TestInGitRepo:
     """Tests for in_git_repo() function."""
 
-    def test_in_git_repo_true(self, tmp_dir):
+    def test_in_git_repo_true(self, tmp_dir: Any) -> None:
         """Test detection when inside git repository."""
         runner = MagicMock(spec=CommandRunner)
         runner.run.return_value = 0
@@ -41,7 +39,7 @@ class TestInGitRepo:
             capture_output=True,
         )
 
-    def test_in_git_repo_false(self, tmp_dir):
+    def test_in_git_repo_false(self, tmp_dir: Any) -> None:
         """Test detection when not inside git repository."""
         runner = MagicMock(spec=CommandRunner)
         runner.run.return_value = 1
@@ -56,7 +54,7 @@ class TestInGitRepo:
 class TestEnforceTestsOnlyDiff:
     """Tests for enforce_tests_only_diff() function."""
 
-    def test_enforce_tests_only_diff_no_git(self, tmp_dir):
+    def test_enforce_tests_only_diff_no_git(self, tmp_dir: Any) -> None:
         """Test that enforcement passes when git is not available."""
         from opencode_pipelines.core.utils.git import in_git_repo
 
@@ -76,7 +74,7 @@ class TestEnforceTestsOnlyDiff:
 
             assert result is True
 
-    def test_enforce_tests_only_diff_empty_diff(self, tmp_dir):
+    def test_enforce_tests_only_diff_empty_diff (self, tmp_dir: Any) -> None:
         """Test enforcement passes when diff is empty."""
         runner = MagicMock(spec=CommandRunner)
 
@@ -95,7 +93,7 @@ class TestEnforceTestsOnlyDiff:
 
                 assert result is True
 
-    def test_enforce_tests_only_diff_test_files_only(self, tmp_dir):
+    def test_enforce_tests_only_diff_test_files_only(self, tmp_dir: Any) -> None:
         """Test enforcement passes when only test files were modified."""
         runner = MagicMock(spec=CommandRunner)
 
@@ -120,7 +118,7 @@ class TestEnforceTestsOnlyDiff:
 
                 assert result is True
 
-    def test_enforce_tests_only_diff_non_test_changes(self, tmp_dir):
+    def test_enforce_tests_only_diff_non_test_changes(self, tmp_dir: Any) -> None:
         """Test enforcement fails when non-test files were modified."""
         runner = MagicMock(spec=CommandRunner)
 
@@ -145,7 +143,7 @@ class TestEnforceTestsOnlyDiff:
 
                 assert result is False
 
-    def test_enforce_tests_only_diff_mixed_changes(self, tmp_dir):
+    def test_enforce_tests_only_diff_mixed_changes(self, tmp_dir: Any) -> None:
         """Test enforcement fails when both test and non-test files were modified."""
         runner = MagicMock(spec=CommandRunner)
 
@@ -170,7 +168,7 @@ class TestEnforceTestsOnlyDiff:
 
                 assert result is False
 
-    def test_enforce_tests_only_diff_kernel_test(self, tmp_dir):
+    def test_enforce_tests_only_diff_kernel_test(self, tmp_dir: Any) -> None:
         """Test that Kernel tests are also allowed."""
         runner = MagicMock(spec=CommandRunner)
 

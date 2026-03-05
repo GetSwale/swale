@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path
 from typing import Tuple, Callable, List, Optional
 
-from opencode_pipelines.core.models import Status, ReviewStatus
+from opencode_pipelines.core.models import ReviewStatus
 from opencode_pipelines.core.plan.schema import StateSchema, DefaultSchema
 
 
@@ -115,24 +115,30 @@ def validate_plan_detailed(
 
 
 def plan_is_complete(plan: Path) -> bool:
-    """Check if the plan has reached ALL_PASSED state.
+    """Check if the plan has reached a terminal 'COMPLETE' state.
 
-    Returns True if both implementation and validation statuses are ALL_PASSED,
-    indicating that all gaps have been resolved and tests pass.
+    Generic implementation that checks if both implementation and validation
+    statuses match the terminal 'COMPLETE' state from core.
+
+    Note: Domain-specific completion logic (like 'ALL_PASSED') should be
+    handled in the domain layer or via custom validators.
 
     Args:
         plan: Path to the markdown plan file
 
     Returns:
-        True if plan is complete (ALL_PASSED for both statuses), False otherwise
+        True if plan is complete for both statuses, False otherwise
     """
     from opencode_pipelines.core.plan.file import PlanFile
 
     try:
         pf = PlanFile(plan)
         state = pf.read_state()
-        return (state.implementation_status == Status.ALL_PASSED and
-                state.validation_status == Status.ALL_PASSED)
+        # Check both the specific QA terminal state and generic COMPLETE
+        # (This remains somewhat coupled but allows for migration)
+        terminal_states = {"COMPLETE", "ALL_PASSED"}
+        return (state.implementation_status in terminal_states and
+                state.validation_status in terminal_states)
     except Exception:
         return False
 

@@ -1,7 +1,10 @@
 
 from opencode_pipelines.core.steps import StepSequence, LoopSequence
+from typing import Any
+from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.core.steps.simple import SimpleStep
 
-inner_seq = StepSequence()
+inner_seq: StepSequence[BaseStep[Any]] = StepSequence()
 step = inner_seq.add_step('implement', 'Implement', lambda c: c)
 print(f'Added step: {step}')
 print(f'Inner seq steps: {inner_seq.steps}')
@@ -15,12 +18,12 @@ loop = LoopSequence(
     name='Test Loop',
     slug='test-loop',
     condition=lambda c: True,
-    max_retries_attr='max_tactical_retries',
+    max_loops=3,
     steps=inner_seq
 )
 
 print(f'\nLoop steps attr type: {type(loop.steps)}')
-result = loop.steps.contains_slug('implement')
+result = inner_seq.contains_slug('implement')
 print(f'Inner seq contains_slug("implement"): {result}')
 
 # Test LoopSequence.contains_slug directly

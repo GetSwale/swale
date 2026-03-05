@@ -7,14 +7,14 @@ import sys
 from pathlib import Path
 import tempfile
 import shutil
+from typing import Any, Optional
 
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import pytest
-from opencode_pipelines.core.models import PipelineContext, Status, ReviewStatus
+from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.plan import PlanFile
-from opencode_pipelines.core.steps import LoopSequence
 from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.qa.pipeline import QAPipeline
 
@@ -22,14 +22,35 @@ from opencode_pipelines.qa.pipeline import QAPipeline
 class FakeRunner:
     """Minimal CommandRunner mock for testing."""
 
-    def __init__(self):
-        self.calls = []
+    def __init__(self, tmp_dir: Path) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self._tmp_dir = tmp_dir
 
-    def run(self, cmd, **kwargs):
-        self.calls.append(("run", cmd))
+    @property
+    def project_root(self) -> Path:
+        return self._tmp_dir
+
+    @property
+    def oc_run_path(self) -> Path:
+        return self._tmp_dir / "oc-run.sh"
+
+    def run(self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any) -> int:
+        self.calls.append(("run", str(cmd)))
         return 0
 
-    def run_captured(self, cmd, **kwargs):
+    def run_captured(
+        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
+    ) -> tuple[int, str]:
+        return 0, ""
+
+    def run_oc(
+        self, agent: str, prompt: str, pipeline_name: Optional[str] = None, **kwargs: Any
+    ) -> int:
+        return 0
+
+    def run_ddev(
+        self, cmd: list[str], log_file: Optional[Path] = None, **kwargs: Any
+    ) -> tuple[int, str]:
         return 0, ""
 
 
@@ -56,11 +77,11 @@ class TestPipelineLoopOverrides:
         path.write_text(content, encoding="utf-8")
         return PlanFile(path)
 
-    def test_context_accepts_loop_overrides(self, tmp_dir):
+    def test_context_accepts_loop_overrides(self, tmp_dir: Path) -> None:
         """Test that PipelineContext accepts strategic and tactical max loops."""
-        runner = FakeRunner()
+        runner = FakeRunner(tmp_dir)
 
-        ctx = PipelineContext(
+        ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
             php_file=tmp_dir / "TestClass.php",
             rel_path="web/modules/custom/test/TestClass.php",
@@ -78,11 +99,11 @@ class TestPipelineLoopOverrides:
         assert ctx.metadata.strategic_max_loops == 5
         assert ctx.metadata.tactical_max_loops == 7
 
-    def test_context_default_loop_values(self, tmp_dir):
+    def test_context_default_loop_values(self, tmp_dir: Path) -> None:
         """Test that PipelineContext uses correct defaults (when provided via kwargs)."""
-        runner = FakeRunner()
+        runner = FakeRunner(tmp_dir)
 
-        ctx = PipelineContext(
+        ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
             php_file=tmp_dir / "TestClass.php",
             rel_path="web/modules/custom/test/TestClass.php",
@@ -100,11 +121,11 @@ class TestPipelineLoopOverrides:
         assert ctx.metadata.strategic_max_loops == 2
         assert ctx.metadata.tactical_max_loops == 3
 
-    def test_loop_sequence_uses_context_values(self, tmp_dir, plan_file):
+    def test_loop_sequence_uses_context_values(self, tmp_dir: Path, plan_file) -> None:
         """Test that LoopSequence creation uses values from context."""
-        runner = FakeRunner()
+        runner = FakeRunner(tmp_dir)
 
-        ctx = PipelineContext(
+        ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
             php_file=tmp_dir / "TestClass.php",
             rel_path="web/modules/custom/test/TestClass.php",
@@ -121,19 +142,19 @@ class TestPipelineLoopOverrides:
 
         # Create pipeline and get blueprint
         pipeline = QAPipeline()
-        
+
         # _build_pipeline_blueprint returns a callable wrapper function
         # We need to verify the context values are correctly used by checking metadata
         assert ctx.metadata.strategic_max_loops == 4
         assert ctx.metadata.tactical_max_loops == 6
-        
+
         # Verify pipeline can be created with correct max_loops from context
         blueprint = pipeline._build_pipeline_blueprint(ctx)
-        
+
         # Blueprint should be callable (it's a wrapper function that executes strategic loop)
         assert callable(blueprint)
 
-    def test_orchestrate_file_signature(self):
+    def test_orchestrate_file_signature(self) -> None:
         """Test that run_pipeline accepts the new loop parameters."""
         from opencode_pipelines.qa.orchestrate_file import run_pipeline
         import inspect
@@ -144,7 +165,7 @@ class TestPipelineLoopOverrides:
         assert "strategic_max_loops" in params
         assert "tactical_max_loops" in params
 
-    def test_orchestrate_cli_passes_args(self, tmp_dir):
+    def test_orchestrate_cli_passes_args(self, tmp_dir) -> None:
         """Test that CLI args are correctly passed through orchestration chain."""
         from opencode_pipelines.core.cli import parse_pipeline_args
 
@@ -161,12 +182,12 @@ class TestPipelineLoopOverrides:
         assert args.strategic_max_loops == 3
         assert args.tactical_max_loops == 5
 
-    def test_loop_sequence_creation_with_overrides(self, tmp_dir):
+    def test_loop_sequence_creation_with_overrides(self, tmp_dir: Path) -> None:
         """Test that LoopSequence objects are created with override values."""
-        runner = FakeRunner()
+        runner = FakeRunner(tmp_dir)
 
         # Create context with custom loop limits
-        ctx = PipelineContext(
+        ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
             php_file=tmp_dir / "TestClass.php",
             rel_path="web/modules/custom/test/TestClass.php",
@@ -182,15 +203,15 @@ class TestPipelineLoopOverrides:
         )
 
         pipeline = QAPipeline()
-        
+
         # Verify context has correct override values
         assert ctx.metadata.strategic_max_loops == 1
         assert ctx.metadata.tactical_max_loops == 5
-        
+
         # _build_pipeline_blueprint returns a callable wrapper function
         blueprint = pipeline._build_pipeline_blueprint(ctx)
         assert callable(blueprint)
-        
+
         # Create tactical sequence to verify it uses context values
         tactical_seq = pipeline._tactical_sequence(ctx)
         # The tactical loop max_loops is set in _build_pipeline_blueprint
@@ -220,12 +241,12 @@ class TestLoopOverridesEndToEnd:
         path.write_text(content, encoding="utf-8")
         return PlanFile(path)
 
-    def test_override_values_flow_to_blueprint(self, tmp_dir, plan_file):
+    def test_override_values_flow_to_blueprint(self, tmp_dir: Path, plan_file) -> None:
         """Verify CLI override values flow through to final blueprint."""
-        runner = FakeRunner()
+        runner = FakeRunner(tmp_dir)
 
         # Context with overrides
-        ctx = PipelineContext(
+        ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
             php_file=tmp_dir / "TestClass.php",
             rel_path="web/modules/custom/test/TestClass.php",
@@ -241,21 +262,21 @@ class TestLoopOverridesEndToEnd:
         )
 
         pipeline = QAPipeline()
-        
+
         # Verify context has correct override values
         assert ctx.metadata.strategic_max_loops == 7
         assert ctx.metadata.tactical_max_loops == 9
-        
+
         blueprint = pipeline._build_pipeline_blueprint(ctx)
-        
+
         # _build_pipeline_blueprint returns a callable wrapper function
         assert callable(blueprint)
 
-    def test_no_max_loops_in_context(self, tmp_dir):
+    def test_no_max_loops_in_context(self, tmp_dir: Path) -> None:
         """Verify old 'max_loops' field is removed from PipelineContext."""
-        runner = FakeRunner()
+        runner = FakeRunner(tmp_dir)
 
-        ctx = PipelineContext(
+        ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
             php_file=tmp_dir / "TestClass.php",
             rel_path="web/modules/custom/test/TestClass.php",

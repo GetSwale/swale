@@ -1,25 +1,28 @@
 """Tests for LoopSequence class to ensure API consistency."""
 
 import pytest
+from typing import Any, Callable, List, Sequence
+
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps import StepSequence, LoopSequence, SimpleStep
+from opencode_pipelines.core.steps.composite import StepSequence, LoopSequence, CompositeStep
+from opencode_pipelines.core.steps.simple import SimpleStep
 
 
 class TestLoopSequenceConstructor:
     """Verify LoopSequence constructor signature and parameters."""
 
-    def test_constructor_accepts_steps_parameter(self):
+    def test_constructor_accepts_steps_parameter(self) -> None:
         """Ensure LoopSequence accepts steps parameter in __init__().
 
         Regression test for issue where 'steps' parameter was accidentally removed
         from LoopSequence.__init__() breaking pipeline.py usage.
         """
         # Create a simple StepSequence to pass as steps
-        inner_seq = StepSequence()
+        inner_seq: StepSequence[Any] = StepSequence()
         inner_seq.add("test_step", "Test Step", lambda c: c)
 
         # This should not raise TypeError about unexpected keyword argument
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="Test Loop",
             slug="test-loop",
             max_loops=3,
@@ -33,12 +36,12 @@ class TestLoopSequenceConstructor:
         assert len(loop.steps) == 1
         assert loop.steps[0].slug == "test_step"
 
-    def test_constructor_accepts_steps_list(self):
+    def test_constructor_accepts_steps_list(self) -> None:
         """Ensure LoopSequence accepts a list of steps."""
-        step1 = SimpleStep(name="Step 1", slug="step1", fn=lambda c: c)
-        step2 = SimpleStep(name="Step 2", slug="step2", fn=lambda c: c)
+        step1: SimpleStep[Any] = SimpleStep(name="Step 1", slug="step1", fn=lambda c: c)
+        step2: SimpleStep[Any] = SimpleStep(name="Step 2", slug="step2", fn=lambda c: c)
 
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="Test Loop",
             slug="test-loop-2",
             steps=[step1, step2]
@@ -48,24 +51,24 @@ class TestLoopSequenceConstructor:
         assert loop.steps[0].slug == "step1"
         assert loop.steps[1].slug == "step2"
 
-    def test_constructor_without_steps(self):
+    def test_constructor_without_steps(self) -> None:
         """Ensure LoopSequence works without steps parameter (backward compat)."""
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="Test Loop",
             slug="test-loop-3",
         )
 
         assert len(loop.steps) == 0
 
-    def test_constructor_steps_can_be_added_later(self):
+    def test_constructor_steps_can_be_added_later(self) -> None:
         """Ensure steps can be added via add() method after construction."""
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="Test Loop",
             slug="test-loop-4",
             steps=[]  # Empty list initially
         )
 
-        step = SimpleStep(name="Dynamic Step", slug="dynamic", fn=lambda c: c)
+        step: SimpleStep[Any] = SimpleStep(name="Dynamic Step", slug="dynamic", fn=lambda c: c)
         loop.add(step)
 
         assert len(loop.steps) == 1

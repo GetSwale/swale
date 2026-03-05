@@ -6,7 +6,7 @@ This script tracks and reports MyPy errors across phases of type annotation fixe
 Generates markdown reports for audit trail and progress tracking.
 
 Usage:
-    ddev exec python3 src/opencode_pipelines/core/mypy_error_tracker.py --report mypy_errors.md
+    ddev exec python3 /var/www/html/src/opencode_pipelines/core/mypy_error_tracker.py --report mypy_errors.md
 """
 
 import subprocess

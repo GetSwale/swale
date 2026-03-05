@@ -112,6 +112,40 @@ everything necessary to execute only one aspect of the desired functionality.
 - Use **Nominal Typing** (Classes/Enums) for stable domain models.
 - Avoid `Any`, `getattr()`, and `setattr()` where possible; use typed dictionaries or `dataclasses` instead.
 
+## 6.1 Executor Refactor Compliance
+
+The executor refactor implements several architectural improvements that must be followed:
+
+### Strategy Pattern Implementation
+
+- **Step-specific strategies**: Each step type (Simple, Sequence, Loop) has its own execution strategy registered in `StrategyRegistry`.
+- **No fallback dispatching**: Removed `_visit_generic()` legacy method. All steps must have a registered strategy.
+- **Generic[T] propagation**: The executor is fully generic - `PipelineExecutor[QAMetadata]`, `PipelineExecutor[TestMetadata]`, etc.
+
+### Middleware Integration (Phase 3)
+
+- **CheckpointMiddleware**: Optional middleware for state persistence after key steps.
+- **Cross-cutting concerns**: Logging, error handling, and monitoring via middleware chain hooks (`before_step()`, `after_step()`, `on_exception()`).
+- **Composability**: Multiple middlewares can be chained without modifying executor core logic.
+
+### Gating Delegation (Phase 2)
+
+- **GatingManager integration**: All slug-based and index-based skip logic delegated to `GatingManager` via context.
+- **Context injection**: Executor receives `PipelineContext[T]` with pre-configured gating manager from `create_gating_manager_from_context()`.
+- **No hardcoding**: Executor does not directly call gating methods - always through context.
+
+### Loop State Management
+
+- **Executor responsibility**: Loop iteration tracking (`{slug}_iteration`) initialized and reset by executor, not by steps.
+- **Nested loop safety**: Parent loop iterations automatically reset internal counters of child loops.
+- **Double-gating semantics**: Loops exit when condition returns `False` OR `max_loops` reached (default 1).
+
+### Type Safety Guarantees
+
+- All methods have explicit return types (`-> PipelineContext[T]`).
+- Generic propagation ensures type safety from executor to strategies to steps.
+- No `Any` types in core executor logic - only in strategy registry due to Python's type system limitations with heterogeneous collections.
+
 ## 7. Testing (TDD/BDD)
 
 - **TDD**: Write a failing test before implementing a fix or a feature.

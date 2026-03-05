@@ -5,7 +5,7 @@ Mypy Validation Script for Sub-Segment 4.5.4: MyPy Resolution
 Runs acceptance criteria validation tests to verify strict type compliance.
 
 Usage:
-    ddev exec python3 src/opencode_pipelines/core/mypy_validation.py --acceptance-criteria all
+    ddev exec python3 /var/www/html/src/opencode_pipelines/core/mypy_validation.py --acceptance-criteria all
 """
 
 import subprocess
@@ -195,24 +195,24 @@ class MypyValidator:
 
         # Calculate overall pass rate
         total_checks = sum(1 for v in results.values() if isinstance(v, dict))
-        
+
         def is_passed_check(result_dict: Any) -> bool:
             """Check if a validation result passed."""
             if not isinstance(result_dict, dict):
                 return False
-            
+
             # Check for direct boolean checks (AC-A, AC-F)
             if any(k.startswith("check_") and v is True for k, v in result_dict.items()):
-                return all(isinstance(k, str) and k.startswith("check_") and val is True 
+                return all(isinstance(k, str) and k.startswith("check_") and val is True
                           for k, val in result_dict.items())
-            
+
             # Check for error-count based checks (AC-B through AC-E, AC-G)
             if "passed" in result_dict:
                 passed_val = result_dict["passed"]
                 return bool(passed_val) if isinstance(passed_val, bool) else False
-            
+
             return False
-        
+
         passed_checks = sum(1 for v in results.values() if is_passed_check(v))
 
         results["_summary"] = {

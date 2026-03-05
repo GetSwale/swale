@@ -1,28 +1,31 @@
-"""Test suite for strict __slots__ enforcement and memory layout."""
+"""Test suite for strict __slots__ enforcement and memory layout.
+
+Validates that PipelineContext maintains domain isolation through __slots__
+while supporting checkpoint persistence via Protocol-based metadata design.
+"""
 
 import pytest
 from pathlib import Path
 from typing import Any, Dict
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.qa.models import QAMetadata
 
 
 class TestSlotCompliance:
     """Test suite for strict __slots__ enforcement and memory layout."""
 
-    def test_slots_contains_only_core_fields(self):
+    def test_slots_contains_only_core_fields(self) -> None:
         """Verify that __slots__ contains exactly 11 core fields.
         
         Acceptance criterion: No domain-specific fields (php_file, rel_path, etc.)
         should be present in PipelineContext.__slots__.
         """
-        expected_slots = {
+        expected_slots: set[str] = {
             'runner', 'plan', 'run_dir', 'start_at', 'force', 'gating',
             'total_loops', 'dynamic_fields', 'data_root', 'ignored_paths', 
             'metadata'
         }
 
-        actual_slots = set(PipelineContext.__slots__)
+        actual_slots: set[str] = set(PipelineContext.__slots__)
 
         assert actual_slots == expected_slots, (
             f"Slot mismatch. Expected {expected_slots}, got {actual_slots}"
@@ -31,16 +34,16 @@ class TestSlotCompliance:
         # Verify count matches documentation
         assert len(actual_slots) == 11, "Expected exactly 11 slots for optimal memory layout"
 
-    def test_no_dynamic_attribute_addition(self):
+    def test_no_dynamic_attribute_addition(self) -> None:
         """Verify that __slots__ prevents arbitrary attribute assignment.
         
         This is the primary purpose of __slots__ - to enforce schema compliance
         and prevent accidental state leakage.
         """
-        runner = None
-        metadata = QAMetadata()
+        runner: Any = None
+        metadata: Any = None
 
-        ctx = PipelineContext(
+        ctx = PipelineContext[Any](
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -53,12 +56,12 @@ class TestSlotCompliance:
 
         # Invalid attribute addition should raise AttributeError
         with pytest.raises(AttributeError):
-            ctx.php_file = Path("bar.php")  # Not in slots
+            ctx.php_file = Path("bar.php")  # type: ignore[attr-defined]  # Not in slots
 
         with pytest.raises(AttributeError):
-            ctx.rel_path = "src/Bar.php"  # Not in slots
+            ctx.rel_path = "src/Bar.php"  # type: ignore[attr-defined]  # Not in slots
 
-    def test_to_dict_excludes_non_serializable(self):
+    def test_to_dict_excludes_non_serializable(self) -> None:
         """Verify that to_dict() only serializes slot fields.
         
         This prevents accidental leakage of non-persistable objects
@@ -67,16 +70,16 @@ class TestSlotCompliance:
         from unittest.mock import MagicMock
 
         mock_runner = MagicMock(spec=[])  # Use empty spec to avoid to_dict
-        metadata = QAMetadata()
+        metadata: Any = None
 
-        ctx = PipelineContext(
+        ctx = PipelineContext[Any](
             runner=mock_runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
             metadata=metadata
         )
 
-        ctx_dict = ctx.to_dict()
+        ctx_dict: dict[str, Any] = ctx.to_dict()
 
         # Core fields should be present
         assert "plan" in ctx_dict
@@ -86,15 +89,15 @@ class TestSlotCompliance:
         # Metadata should be delegated
         assert "metadata" in ctx_dict
 
-    def test_replace_enforces_slot_validation(self):
+    def test_replace_enforces_slot_validation(self) -> None:
         """Verify that replace() rejects invalid field names.
         
         This provides early error detection for typos and schema violations.
         """
-        runner = None
-        metadata = QAMetadata()
+        runner: Any = None
+        metadata: Any = None
 
-        ctx = PipelineContext(
+        ctx = PipelineContext[Any](
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -102,7 +105,7 @@ class TestSlotCompliance:
         )
 
         # Valid field update should work
-        new_ctx = ctx.replace(total_loops=10)
+        new_ctx: PipelineContext[Any] = ctx.replace(total_loops=10)
         assert new_ctx.total_loops == 10
 
         # Invalid field name should raise TypeError immediately
@@ -110,9 +113,9 @@ class TestSlotCompliance:
             ctx.replace(fake_field="value")
 
         with pytest.raises(TypeError, match="unexpected keyword argument"):
-            ctx.replace(phf_file=Path("bar.php"))  # Typo in slot name
+            ctx.replace(fake_field="value")
 
-    def test_memory_footprint(self):
+    def test_memory_footprint(self) -> None:
         """Verify that __slots__ reduces memory overhead.
         
         __slots__ should eliminate __dict__ allocation (~64 bytes per instance).
@@ -120,10 +123,10 @@ class TestSlotCompliance:
         """
         import sys
 
-        runner = None
-        metadata = QAMetadata()
+        runner: Any = None
+        metadata: Any = None
 
-        ctx = PipelineContext(
+        ctx = PipelineContext[Any](
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -135,18 +138,18 @@ class TestSlotCompliance:
 
         # Estimate memory footprint: 11 slots × 8 bytes = ~88 bytes
         # Actual size may vary slightly due to object overhead
-        size = sys.getsizeof(ctx)
+        size: int = sys.getsizeof(ctx)
         assert size < 200, f"Memory footprint too large: {size} bytes (expected ~88)"
 
-    def test_replace_returns_new_instance(self):
+    def test_replace_returns_new_instance(self) -> None:
         """Verify that replace() creates new instance rather than mutating.
         
         This maintains immutability semantics and prevents accidental state changes.
         """
-        runner = None
-        metadata = QAMetadata()
+        runner: Any = None
+        metadata: Any = None
 
-        ctx1 = PipelineContext(
+        ctx1 = PipelineContext[Any](
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -157,27 +160,27 @@ class TestSlotCompliance:
         assert ctx1.total_loops == 0
 
         # Replace creates new instance
-        ctx2 = ctx1.replace(total_loops=5)
+        ctx2: PipelineContext[Any] = ctx1.replace(total_loops=5)
 
         assert ctx2 is not ctx1, "replace() should return new instance"
         assert ctx2.total_loops == 5
         assert ctx1.total_loops == 0  # Original unchanged
 
-    def test_slots_order_matches_attribute_declaration(self):
+    def test_slots_order_matches_attribute_declaration(self) -> None:
         """Verify that __slots__ order matches class attribute declarations.
         
         This ensures consistent memory layout and predictable attribute access.
         """
         # Extract declared attributes from class (excluding methods, dunder)
         # Only include actual type annotations at class level
-        declared_attrs = [
+        declared_attrs: list[str] = [
             name for name in dir(PipelineContext)
             if not name.startswith('_') and not callable(getattr(PipelineContext, name))
         ]
 
         # __slots__ should match declared attribute order (subset check)
-        slots_set = set(PipelineContext.__slots__)
-        declared_set = set(declared_attrs)
+        slots_set: set[str] = set(PipelineContext.__slots__)
+        declared_set: set[str] = set(declared_attrs)
 
         assert slots_set == declared_set, \
             f"Slots mismatch. Slots: {sorted(slots_set)}, Declared: {sorted(declared_set)}"

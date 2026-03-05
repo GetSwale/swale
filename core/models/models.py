@@ -11,31 +11,48 @@ from typing import TYPE_CHECKING, Any, Dict, Optional, Generic, TypeVar
 
 T = TypeVar("T")
 
+# Protocol imports for type checking
 if TYPE_CHECKING:
     from opencode_pipelines.core.interfaces import (
         CommandRunnerProtocol,
         GatingManagerProtocol,
     )
-    from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus, ValidationStatus
-
-
-class Status(str, Enum):
-    """Status enumeration for pipeline component states.
-
-    Used to track the completion status of implementation and validation phases.
-    """
-    NOT_STARTED = 'NOT_STARTED'
-    IN_PROGRESS = 'IN_PROGRESS'
-    COMPLETE = 'COMPLETE'
-    ALL_PASSED = 'ALL_PASSED'
-    FAILURES_REMAIN = 'FAILURES_REMAIN'
-    NOT_IMPLEMENTED_REMAIN = 'NOT_IMPLEMENTED_REMAIN'
-
+from opencode_pipelines.core.domain_types import (
+    PlanStatus, ImplementationStatus, ValidationStatus
+)
 
 class ReviewStatus(str, Enum):
     """Review status enumeration for plan approval states."""
     DRAFT = 'DRAFT'
     REVIEW_COMPLETE = 'REVIEW_COMPLETE'
+
+
+@dataclass(frozen=False)
+class PipelineMetadata:
+    """Base metadata class for all pipeline contexts.
+
+    Provides the common fields shared across all domain implementations (QA, custom pipelines, etc.).
+    Core module exports this as a platform capability - domains extend it with their own fields.
+
+    This ensures complete decoupling: core provides the base class and generic PipelineContext[T],
+    while each domain (QA, etc.) defines its own Metadata subclass without importing from other domains.
+
+    Attributes:
+        plan_status: Plan approval status (DRAFT/REVIEW_COMPLETE)
+        implementation_status: Implementation progress status
+        validation_status: Test validation progress status
+        strategic_iteration: Current strategic loop number
+        tactical_iteration: Current tactical loop number
+        strategic_max_loops: Maximum strategic iterations allowed
+        tactical_max_loops: Maximum tactical iterations allowed
+    """
+    plan_status: PlanStatus = PlanStatus.DRAFT
+    implementation_status: ImplementationStatus = ImplementationStatus.NOT_STARTED
+    validation_status: ValidationStatus = ValidationStatus.NOT_STARTED
+    strategic_iteration: int = 0
+    tactical_iteration: int = 0
+    strategic_max_loops: int = 10
+    tactical_max_loops: int = 5
 
 
 @dataclass(frozen=True)
@@ -54,9 +71,9 @@ class PipelineState:
         requires_human_review: Flag indicating manual intervention needed
         activity: Activity log or description string
     """
-    plan_status: ReviewStatus = ReviewStatus.DRAFT
-    implementation_status: Status = Status.NOT_STARTED
-    validation_status: Status = Status.NOT_STARTED
+    plan_status: PlanStatus = PlanStatus.DRAFT
+    implementation_status: ImplementationStatus = ImplementationStatus.NOT_STARTED
+    validation_status: ValidationStatus = ValidationStatus.NOT_STARTED
     loop_count: int = 0
     last_action: str = ''
     requires_human_review: bool = False
@@ -668,3 +685,14 @@ class PipelineContext(Generic[T]):
             gating=gating,
             **kwargs
         )
+
+
+__all__ = [
+    "PipelineContext",
+    "PipelineMetadata",
+    "PipelineState",
+    "ReviewStatus",
+    "PlanStatus",
+    "ImplementationStatus",
+    "ValidationStatus",
+]

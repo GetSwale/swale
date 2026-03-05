@@ -9,16 +9,16 @@ import opencode_pipelines.qa.steps.review as review
 import opencode_pipelines.qa.steps.implement as implement
 import opencode_pipelines.qa.steps.validate as validate
 
-def test_imports():
+def test_imports() -> None:
     assert opencode_pipelines
-    assert runner.CommandRunner
-    assert orch.find_php_files
-    assert orf.plan_is_complete
-    assert preflight.main
-    assert plan.main
-    assert review.main
-    assert implement.main
-    assert validate.main
+    assert runner.CommandRunner is not None
+    assert orch.find_php_files is not None
+    assert orf.plan_is_complete is not None
+    assert preflight.main is not None
+    assert plan.main is not None
+    assert review.main is not None
+    assert implement.main is not None
+    assert validate.main is not None
 
 
 if __name__ == "__main__":

@@ -68,37 +68,34 @@ class PlanFile:
         # Build state dict dynamically from schema mapping
         state_kwargs: Dict[str, Any] = {}
 
-        from opencode_pipelines.core.models import Status, ReviewStatus, PipelineState
+        from opencode_pipelines.core.models import (
+            ReviewStatus, PipelineState, PlanStatus, ImplementationStatus, ValidationStatus
+        )
 
         # Plan status
-        plan_status = ReviewStatus.DRAFT
+        plan_status = PlanStatus.DRAFT
         plan_status_str = extract(mapping.get("plan_status", "Plan status"))
         if plan_status_str:
             try:
-                plan_status = ReviewStatus(plan_status_str)
+                plan_status = PlanStatus(plan_status_str)
             except ValueError:
-                pass
+                # Support legacy/mixed names if needed, or just use as string if not Enum
+                plan_status = plan_status_str  # type: ignore[assignment]
         state_kwargs["plan_status"] = plan_status
 
         # Implementation status
-        implementation_status = Status.NOT_STARTED
         impl_status_str = extract(mapping.get("implementation_status", "Implementation status"))
-        if impl_status_str:
-            try:
-                implementation_status = Status(impl_status_str)
-            except ValueError:
-                pass
-        state_kwargs["implementation_status"] = implementation_status
+        try:
+            state_kwargs["implementation_status"] = ImplementationStatus(impl_status_str) if impl_status_str else ImplementationStatus.NOT_STARTED
+        except ValueError:
+            state_kwargs["implementation_status"] = impl_status_str or ImplementationStatus.NOT_STARTED
 
         # Validation status
-        validation_status = Status.NOT_STARTED
         val_status_str = extract(mapping.get("validation_status", "Validation status"))
-        if val_status_str:
-            try:
-                validation_status = Status(val_status_str)
-            except ValueError:
-                pass
-        state_kwargs["validation_status"] = validation_status
+        try:
+            state_kwargs["validation_status"] = ValidationStatus(val_status_str) if val_status_str else ValidationStatus.NOT_STARTED
+        except ValueError:
+            state_kwargs["validation_status"] = val_status_str or ValidationStatus.NOT_STARTED
 
         # Loop count
         loop_count = 0
@@ -140,14 +137,19 @@ class PlanFile:
 
         mapping = self.schema.field_mapping
 
+        def get_val(v: Any) -> str:
+            if hasattr(v, "value"):
+                return str(v.value)
+            return str(v)
+
         # Reverse mapping: internal attribute -> markdown label
         # We need to know which markdown labels to look for and update.
         write_mapping = {
-            mapping.get("plan_status", "Plan status"): f"`{state.plan_status.value}`",
-            mapping.get("implementation_status", "Implementation status"): f"`{state.implementation_status.value}`",
-            mapping.get("validation_status", "Validation status"): f"`{state.validation_status.value}`",
-            mapping.get("loop_count", "Loop count"): str(state.loop_count),
-            mapping.get("last_action", "Last action"): state.last_action,
+            mapping.get("plan_status", "Plan status"): f"`{get_val(state.plan_status)}`",
+            mapping.get("implementation_status", "Implementation status"): f"`{get_val(state.implementation_status)}`",
+            mapping.get("validation_status", "Validation status"): f"`{get_val(state.validation_status)}`",
+            mapping.get("loop_count", "Loop count"): get_val(state.loop_count),
+            mapping.get("last_action", "Last action"): get_val(state.last_action),
             mapping.get("requires_human_review", "Requires human review"): "`YES`" if state.requires_human_review else "`NO`"
         }
 

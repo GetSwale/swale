@@ -1,16 +1,12 @@
 import pytest
+from typing import Any
 from pathlib import Path
 from opencode_pipelines.qa.steps import report
 from opencode_pipelines.core.runner import CommandRunner
-from dataclasses import dataclass
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.qa.models import QAMetadata
 
-@dataclass
-class FakeCtx:
-    plan: Path
-    run_dir: Path
-    runner: any
-
-def test_parse_gaps():
+def test_parse_gaps() -> None:
     plan_text = """
 ### Unit Test Gaps
 - [x] test one
@@ -34,12 +30,20 @@ def test_parse_gaps():
     assert gaps[4].state == "x"
     assert gaps[4].section == "Kernel Test Gaps"
 
-def test_parse_loop_count():
+def test_parse_loop_count() -> None:
     plan_text = "Loop count: 5"
     assert report._parse_loop_count(plan_text) == 5
     assert report._parse_loop_count("no count") == 0
 
-def test_report_run(tmp_path):
+@pytest.fixture
+def fake_runner(tmp_path: Path) -> Any:
+    """Create a mock runner for testing."""
+    class FakeRunner:
+        project_root = str(tmp_path)
+    
+    return FakeRunner()
+
+def test_report_run(tmp_path: Path, fake_runner: Any) -> None:
     plan_path = tmp_path / "Test.testing-plan.md"
     content = (
         "_File: web/modules/custom/qa_pipe_test/src/Service/Adder.php_\n"
@@ -58,10 +62,18 @@ def test_report_run(tmp_path):
     run_dir = tmp_path / "run"
     run_dir.mkdir()
 
-    class FakeRunner:
-        project_root = str(tmp_path)
+    metadata = QAMetadata(
+        php_file=Path("web/modules/custom/qa_pipe_test/src/Service/Adder.php"),
+        rel_path="web/modules/custom/qa_pipe_test/src/Service/Adder.php",
+        rel_noext="Adder",
+    )
 
-    ctx = FakeCtx(plan=plan_path, run_dir=run_dir, runner=FakeRunner())
+    ctx: PipelineContext[QAMetadata] = PipelineContext.with_gating(
+        runner=fake_runner,
+        plan=plan_path,
+        run_dir=run_dir,
+        metadata=metadata,
+    )
 
     report_path = report.run(ctx, "complete")
 

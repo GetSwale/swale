@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# Import domain types for status checking
+from opencode_pipelines.core.domain_types import ValidationStatus, ImplementationStatus
+from opencode_pipelines.core.runner import CommandRunner
 #!/usr/bin/env python3
 """
 qa_validate.py
@@ -19,9 +22,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from opencode_pipelines.core.models.models import Status
-from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.qa.models import QAMetadata, QACtx
+from opencode_pipelines.qa.models import QAMetadata, QACtx, QAStatus
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.plan import (
     PlanFile, validate_plan_detailed, snapshot_plan
@@ -46,10 +47,10 @@ class ValidateStep(BaseStep[QAMetadata]):
 
     def contains_slug(self, slug: str) -> bool:
         """Check if this step contains the given slug.
-        
+
         Args:
             slug: The slug to search for
-            
+
         Returns:
             True if this step's slug matches
         """
@@ -60,7 +61,7 @@ class ValidateStep(BaseStep[QAMetadata]):
 
         Override of BaseStep.should_run with explicit type annotation to match base class signature.
         QACtx is an alias for PipelineContext[QAMetadata].
-        
+
         Returns:
             True - validate step always runs unless explicitly gated by parent loop conditions
         """
@@ -119,11 +120,11 @@ class ValidateStep(BaseStep[QAMetadata]):
         has_failed = "- [f]" in plan_content
         has_unimplemented = "- [ ]" in plan_content
 
-        new_status = Status.ALL_PASSED
+        new_status = ValidationStatus.PASSING
         if has_failed:
-            new_status = Status.FAILURES_REMAIN
+            new_status = ValidationStatus.FAILING
         elif has_unimplemented:
-            new_status = Status.NOT_IMPLEMENTED_REMAIN
+            new_status = ValidationStatus.NOT_STARTED
 
         PlanFile(ctx.plan).record_action(
             agent_slug="validator",
@@ -170,8 +171,7 @@ def main(runner: CommandRunner | None = None) -> None:
     args = parser.parse_args()
 
     from opencode_pipelines.core.runner import CommandRunner
-    from opencode_pipelines.core.plan import PlanFile
-    from opencode_pipelines.core.models.models import Status
+    from opencode_pipelines.qa.models import QAStatus
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     _env_root = os.environ.get("QA_PROJECT_ROOT")
@@ -206,12 +206,12 @@ def main(runner: CommandRunner | None = None) -> None:
             skipped += 1
             continue
 
-        if state.validation_status == Status.ALL_PASSED:
+        if state.validation_status == ValidationStatus.PASSING:
             print(f"✅  Skipping (already validated): {plan}")
             skipped += 1
             continue
 
-        if state.implementation_status != Status.COMPLETE:
+        if state.implementation_status == ImplementationStatus.COMPLETE:
             print(f"⏳  Skipping (not yet implemented): {plan}")
             skipped += 1
             continue
@@ -245,7 +245,7 @@ def main(runner: CommandRunner | None = None) -> None:
             step._execute(ctx)
             validated += 1
             state_after = pf.read_state()
-            if state_after.validation_status != Status.ALL_PASSED:
+            if state_after.validation_status != ValidationStatus.PASSING:
                 needs_attention.append(f"{plan} ({state_after.validation_status.value if state_after.validation_status else 'UNKNOWN'})")
         except PipelineStop as e:
             print(f"    ⚠️  {e}")

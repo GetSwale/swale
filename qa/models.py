@@ -1,21 +1,47 @@
 from __future__ import annotations
 
+from enum import Enum
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, Any, TypeAlias
+from typing import TYPE_CHECKING, Optional, Any, TypeAlias
+
+# Protocol imports for type checking
+if TYPE_CHECKING:
+    from opencode_pipelines.core.interfaces import (
+        CommandRunnerProtocol,
+        GatingManagerProtocol,
+    )
 
 from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus, ValidationStatus
-from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.models.models import PipelineContext, PipelineMetadata
+
+class QAStatus(str, Enum):
+    """QA-specific status values for implementation and validation."""
+    NOT_STARTED = 'NOT_STARTED'
+    IN_PROGRESS = 'IN_PROGRESS'
+    COMPLETE = 'COMPLETE'
+    ALL_PASSED = 'ALL_PASSED'
+    FAILURES_REMAIN = 'FAILURES_REMAIN'
+    NOT_IMPLEMENTED_REMAIN = 'NOT_IMPLEMENTED_REMAIN'
 
 @dataclass(frozen=False)
-class QAMetadata:
-    plan_status: PlanStatus = PlanStatus("DRAFT")
-    implementation_status: ImplementationStatus = ImplementationStatus("NOT_STARTED")
-    validation_status: ValidationStatus = ValidationStatus("NOT_STARTED")
+class QAMetadata(PipelineMetadata):
+    """QA domain metadata extending the core platform base class.
 
-    # Loop counters
-    strategic_iteration: int = 1
-    tactical_iteration: int = 1
+    This demonstrates the decoupled architecture: QA extends PipelineMetadata from core
+    without requiring other domains to import QA types. Core provides the platform;
+    QA adds domain-specific fields and overrides sensible defaults for QA workflow.
+
+    Sync Requirement:
+    -----------------
+    When adding fields here that affect checkpoint rehydration (Path conversion,
+    type casting), ensure `TestMetadata` in `conftest.py` is updated accordingly.
+    This guarantees that core platform tests cover realistic domain usage without
+    introducing domain-to-core dependencies.
+
+    Domain-specific file tracking fields (MOVED FROM PipelineContext)
+    """
+    # Override base class defaults with QA-specific values
     strategic_max_loops: int = 2
     tactical_max_loops: int = 3
 
@@ -54,9 +80,9 @@ class QAMetadata:
     def from_dict(cls, data: dict[str, Any]) -> "QAMetadata":
         """Deserialize metadata dictionary back to QAMetadata instance."""
         return cls(
-            plan_status=data.get("plan_status", PlanStatus("DRAFT")),
-            implementation_status=data.get("implementation_status", ImplementationStatus("NOT_STARTED")),
-            validation_status=data.get("validation_status", ValidationStatus("NOT_STARTED")),
+            plan_status=PlanStatus(data.get("plan_status", PlanStatus.DRAFT)),
+            implementation_status=ImplementationStatus(data.get("implementation_status", ImplementationStatus.NOT_STARTED)),
+            validation_status=ValidationStatus(data.get("validation_status", ValidationStatus.NOT_STARTED)),
             strategic_iteration=data.get("strategic_iteration", 1),
             tactical_iteration=data.get("tactical_iteration", 1),
             strategic_max_loops=data.get("strategic_max_loops", 2),
@@ -118,3 +144,9 @@ class QAMetadata:
 
 # Type alias for clarity when referencing QA-specific context
 QACtx: TypeAlias = PipelineContext[QAMetadata]
+
+
+__all__ = [
+    "QAMetadata",
+    "QAStatus",
+]

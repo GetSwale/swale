@@ -5,13 +5,13 @@ from opencode_pipelines.qa.steps import analyze
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.qa.models import QAMetadata
 
-def test_analyze_step_run(tmp_path):
+def test_analyze_step_run(tmp_path: Path) -> None:
     php_file = tmp_path / "Adder.php"
     php_file.write_text("<?php class Adder {}")
     analysis_file = tmp_path / "Adder.analysis.md"
 
     # AnalyzeStep expects the analysis_file to exist and have > 100 bytes after run
-    def fake_run_oc(agent, prompt):
+    def fake_run_oc(agent: str, prompt: str) -> None:
         analysis_file.write_text("# Analysis Findings\n" + "A" * 100)
 
     runner = MagicMock()
