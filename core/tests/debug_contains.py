@@ -1,8 +1,10 @@
 
 from opencode_pipelines.core.steps import StepSequence, LoopSequence
+from typing import Any
+from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.core.steps.simple import SimpleStep
 
-inner_seq: StepSequence[SimpleStep] = StepSequence()
+inner_seq: StepSequence[BaseStep[Any]] = StepSequence()
 step = inner_seq.add_step('implement', 'Implement', lambda c: c)
 print(f'Added step: {step}')
 print(f'Inner seq steps: {inner_seq.steps}')

@@ -68,7 +68,7 @@ def test_executor_basic_execution() -> None:
         executed.append("step2")
         return ctx
 
-    seq: StepSequence = StepSequence()
+    seq: StepSequence[Any] = StepSequence()
     seq.add_step("step1", "Step 1", step1)
     seq.add_step("step2", "Step 2", step2)
 
@@ -78,7 +78,7 @@ def test_executor_basic_execution() -> None:
         plan=Path("test-plan"),
         run_dir=Path("/tmp/test"),
         metadata=MetadataFixture())
-    executor: PipelineExecutor = PipelineExecutor(trace_enabled=True)
+    executor: PipelineExecutor[Any] = PipelineExecutor(trace_enabled=True)
     result = executor.execute(seq, ctx)
 
     assert executed == ["step1", "step2"], f"Expected ['step1', 'step2'], got {executed}"
@@ -96,7 +96,7 @@ def test_executor_skips_before_start_at() -> None:
         executed.append("step2")
         return ctx
 
-    seq: StepSequence = StepSequence()
+    seq: StepSequence[Any] = StepSequence()
     seq.add_step("Step 1", "step1", step1)
     seq.add_step("Step 2", "step2", step2)
 
@@ -108,7 +108,7 @@ def test_executor_skips_before_start_at() -> None:
         start_at="step2",
         force=False,
     )
-    executor: PipelineExecutor = PipelineExecutor(trace_enabled=True)
+    executor: PipelineExecutor[Any] = PipelineExecutor(trace_enabled=True)
     result = executor.execute(seq, ctx)
 
     assert executed == ["step2"], f"Expected ['step2'], got {executed}"
@@ -126,10 +126,10 @@ def test_executor_nested_sequence_gating() -> None:
         executed.append("inner")
         return ctx
 
-    outer_seq: StepSequence = StepSequence()
+    outer_seq: StepSequence[Any] = StepSequence()
     outer_seq.add_step("outer-before", "outer_before", lambda c: c)
 
-    inner_seq: StepSequence = StepSequence()
+    inner_seq: StepSequence[Any] = StepSequence()
     inner_seq.add_step("inner", "inner", inner_step)
 
     # Use add() method with proper signature for nested sequences
@@ -144,7 +144,7 @@ def test_executor_nested_sequence_gating() -> None:
         start_at="inner",
         force=False,
     )
-    executor: PipelineExecutor = PipelineExecutor()
+    executor: PipelineExecutor[Any] = PipelineExecutor()
     result = executor.execute(outer_seq, ctx)
 
     assert "inner" in executed, f"Expected 'inner' to be executed, got {executed}"

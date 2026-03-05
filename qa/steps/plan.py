@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from opencode_pipelines.core.runner import CommandRunner, DATA_ROOT, translate_args, PROJECT_ROOT
+# Import domain types for status checking
+from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus
 from opencode_pipelines.qa.models import QAMetadata, QACtx
 from opencode_pipelines.core.steps.base import BaseStep
 
@@ -310,3 +312,5 @@ def main(runner: CommandRunner | None = None) -> None:
 
 if __name__ == "__main__":
     main()
+
+__all__ = ['PlanStep', 'plan_is_complete', 'restore_plan_from_snapshot']

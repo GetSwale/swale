@@ -6,6 +6,7 @@ from dataclasses import FrozenInstanceError
 import os
 import pytest
 
+from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus, ValidationStatus
 from opencode_pipelines.core.models import ReviewStatus, PipelineState
 
 
@@ -29,9 +30,9 @@ class TestPipelineStateDataclass:
         """Verify default values match blueprint.py line 52-58."""
         state = PipelineState()
 
-        assert state.plan_status == ReviewStatus.DRAFT
-        assert state.implementation_status == 'NOT_STARTED'
-        assert state.validation_status == 'NOT_STARTED'
+        assert state.plan_status == PlanStatus.DRAFT
+        assert state.implementation_status == ImplementationStatus.NOT_STARTED
+        assert state.validation_status == ValidationStatus.NOT_STARTED
         assert state.loop_count == 0
         assert state.last_action == ''
         assert state.requires_human_review is False
@@ -43,26 +44,26 @@ class TestPipelineStateDataclass:
 
         # Verify that read-only properties raise AttributeError when accessed via setattr
         with pytest.raises(AttributeError):
-            setattr(state, 'plan_status', ReviewStatus.REVIEW_COMPLETE)
+            setattr(state, 'plan_status', PlanStatus.REVIEW_COMPLETE)
 
         with pytest.raises(AttributeError):
-            setattr(state, 'implementation_status', 'COMPLETE')
+            setattr(state, 'implementation_status', ImplementationStatus.COMPLETE)
 
     def test_custom_values(self) -> None:
         """Test creating PipelineState with custom values."""
         state = PipelineState(
-            plan_status=ReviewStatus.REVIEW_COMPLETE,
-            implementation_status='COMPLETE',
-            validation_status='ALL_PASSED',
+            plan_status=PlanStatus.REVIEW_COMPLETE,
+            implementation_status=ImplementationStatus.COMPLETE,
+            validation_status=ValidationStatus.PASSING,
             loop_count=5,
             last_action='Implementation completed',
             requires_human_review=False,
             activity='All tests passed'
         )
 
-        assert state.plan_status == ReviewStatus.REVIEW_COMPLETE
-        assert state.implementation_status == 'COMPLETE'
-        assert state.validation_status == 'ALL_PASSED'
+        assert state.plan_status == PlanStatus.REVIEW_COMPLETE
+        assert state.implementation_status == ImplementationStatus.COMPLETE
+        assert state.validation_status == ValidationStatus.PASSING
         assert state.loop_count == 5
         assert state.last_action == 'Implementation completed'
         assert state.activity == 'All tests passed'
@@ -70,8 +71,8 @@ class TestPipelineStateDataclass:
     def test_dataclass_repr(self) -> None:
         """Verify __repr__ output format."""
         state = PipelineState(
-            plan_status=ReviewStatus.REVIEW_COMPLETE,
-            implementation_status='COMPLETE',
+            plan_status=PlanStatus.REVIEW_COMPLETE,
+            implementation_status=ImplementationStatus.COMPLETE,
             loop_count=3
         )
 

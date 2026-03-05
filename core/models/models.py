@@ -11,6 +11,12 @@ from typing import TYPE_CHECKING, Any, Dict, Optional, Generic, TypeVar
 
 T = TypeVar("T")
 
+# Protocol imports for type checking
+if TYPE_CHECKING:
+    from opencode_pipelines.core.interfaces import (
+        CommandRunnerProtocol,
+        GatingManagerProtocol,
+    )
 from opencode_pipelines.core.domain_types import (
     PlanStatus, ImplementationStatus, ValidationStatus
 )
@@ -679,3 +685,14 @@ class PipelineContext(Generic[T]):
             gating=gating,
             **kwargs
         )
+
+
+__all__ = [
+    "PipelineContext",
+    "PipelineMetadata",
+    "PipelineState",
+    "ReviewStatus",
+    "PlanStatus",
+    "ImplementationStatus",
+    "ValidationStatus",
+]

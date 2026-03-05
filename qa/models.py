@@ -3,7 +3,14 @@ from __future__ import annotations
 from enum import Enum
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, Any, TypeAlias
+from typing import TYPE_CHECKING, Optional, Any, TypeAlias
+
+# Protocol imports for type checking
+if TYPE_CHECKING:
+    from opencode_pipelines.core.interfaces import (
+        CommandRunnerProtocol,
+        GatingManagerProtocol,
+    )
 
 from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus, ValidationStatus
 from opencode_pipelines.core.models.models import PipelineContext, PipelineMetadata
@@ -137,3 +144,9 @@ class QAMetadata(PipelineMetadata):
 
 # Type alias for clarity when referencing QA-specific context
 QACtx: TypeAlias = PipelineContext[QAMetadata]
+
+
+__all__ = [
+    "QAMetadata",
+    "QAStatus",
+]

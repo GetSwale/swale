@@ -1,51 +1,50 @@
 # Test for Pipeline Registry functionality
-import os
 from typing import Any
 
 from opencode_pipelines.core.pipeline_registry import PipelineRegistry
-from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.core.steps.base import BaseStep
 
 
-class MockStep(BasePipelineStep):  # type: ignore[type-arg]
+class MockStep(BaseStep[Any]):
     should_run_result: bool
     run_called: bool
 
     def __init__(self, slug: str, name: str, should_run_result: bool = True) -> None:
-        super().__init__(slug, name)
+        super().__init__(name, slug)
         self.should_run_result = should_run_result
         self.run_called = False
 
-    def should_run(self, context: Any) -> bool:
-        return self.should_run_result
-
-    def _execute(self, context: Any) -> Any:
+    def _execute(self, ctx: Any) -> Any:
         self.run_called = True
-        return context
+        return ctx
+
+    def contains_slug(self, slug: str) -> bool:
+        return self.slug == slug
 
 
 def test_pipeline_registry() -> None:
     """Test the PipelineRegistry functionality."""
-    registry: PipelineRegistry = PipelineRegistry()
+    registry: PipelineRegistry[Any] = PipelineRegistry[Any]()
 
     # Test registering steps
     step1 = MockStep("step1", "Step 1")
     step2 = MockStep("step2", "Step 2")
 
-    registry.register_step(step1)  # type: ignore[arg-type]
-    registry.register_step(step2)  # type: ignore[arg-type]
+    registry.register_step(step1)
+    registry.register_step(step2)
 
     # Test getting steps
-    retrieved_step1 = registry.get_step("step1")
-    retrieved_step2 = registry.get_step("step2")
+    retrieved_step1: BaseStep[Any] | None = registry.get_step("step1")
+    retrieved_step2: BaseStep[Any] | None = registry.get_step("step2")
 
     assert retrieved_step1 is step1
     assert retrieved_step2 is step2
 
     # Test getting all steps
-    all_steps = registry.get_all_steps()
+    all_steps: list[BaseStep[Any]] = registry.get_all_steps()
     assert len(all_steps) == 2
-    assert step1 in all_steps
-    assert step2 in all_steps
+    assert any(s.slug == "step1" for s in all_steps)
+    assert any(s.slug == "step2" for s in all_steps)
 
     # Test getting step slugs
     slugs = registry.get_step_slugs()
@@ -65,7 +64,7 @@ def test_pipeline_registry() -> None:
 
 def test_pipeline_registry_empty() -> None:
     """Test empty registry behavior."""
-    registry: PipelineRegistry = PipelineRegistry()
+    registry: PipelineRegistry[Any] = PipelineRegistry[Any]()
 
     assert len(registry.get_all_steps()) == 0
     assert len(registry.get_step_slugs()) == 0

@@ -9,11 +9,11 @@ from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.tests.conftest import FakeRunner
 
 @pytest.fixture
-def tmp_dir(tmp_path):
+def tmp_dir(tmp_path: Path) -> Path:
     return tmp_path
 
 @pytest.fixture
-def fake_runner():
+def fake_runner() -> FakeRunner:
     return FakeRunner()
 
 VALID_PLAN_CONTENT = """# Testing Plan — Foo
@@ -38,7 +38,7 @@ _Framework: PHPUnit_
 - Total gaps identified: 1
 """
 
-def test_run_prompt_construction(tmp_dir, fake_runner):
+def test_run_prompt_construction(tmp_dir: Path, fake_runner: FakeRunner) -> None:
     plan = tmp_dir / "Test.testing-plan.md"
     plan.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
     run_dir = tmp_dir / "run"
@@ -76,14 +76,14 @@ def test_run_prompt_construction(tmp_dir, fake_runner):
     assert "test exit code: 0" in prompt or "exit code: 0" in prompt.lower()
     assert str(run_dir) in prompt
 
-def test_run_fallback_exit_code(tmp_dir, fake_runner):
+def test_run_fallback_exit_code(tmp_dir: Path, fake_runner: FakeRunner) -> None:
     plan = tmp_dir / "Test.testing-plan.md"
     plan.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
     run_dir = tmp_dir / "run"
     run_dir.mkdir()
     (run_dir / "tests.exitcode").write_text("42")
 
-    ctx = PipelineContext(
+    ctx: PipelineContext[QAMetadata] = PipelineContext(
         runner=fake_runner,
         php_file=Path("Test.php"),
         rel_path="Test.php",
@@ -106,13 +106,13 @@ def test_run_fallback_exit_code(tmp_dir, fake_runner):
     prompt = calls[0][1][-1]
     assert "test exit code: 42" in prompt
 
-def test_run_agent_failure(tmp_dir, fake_runner):
+def test_run_agent_failure(tmp_dir: Path, fake_runner: FakeRunner) -> None:
     plan = tmp_dir / "Test.testing-plan.md"
     plan.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
     run_dir = tmp_dir / "run"
     run_dir.mkdir()
 
-    ctx = PipelineContext(
+    ctx: PipelineContext[QAMetadata] = PipelineContext(
         runner=fake_runner,
         php_file=Path("Test.php"),
         rel_path="Test.php",
@@ -132,13 +132,13 @@ def test_run_agent_failure(tmp_dir, fake_runner):
     with pytest.raises(PipelineStop, match="Validator failed with exit code 1"):
         run(ctx)
 
-def test_run_plan_corruption(tmp_dir, fake_runner):
+def test_run_plan_corruption(tmp_dir: Path, fake_runner: FakeRunner) -> None:
     plan = tmp_dir / "Test.testing-plan.md"
     plan.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
     run_dir = tmp_dir / "run"
     run_dir.mkdir()
 
-    ctx = PipelineContext(
+    ctx: PipelineContext[QAMetadata] = PipelineContext(
         runner=fake_runner,
         php_file=Path("Test.php"),
         rel_path="Test.php",

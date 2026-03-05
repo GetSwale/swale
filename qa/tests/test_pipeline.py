@@ -13,27 +13,27 @@ from opencode_pipelines.core.steps import StepSequence, LoopSequence
 from opencode_pipelines.core.tests.conftest import FakeRunner
 
 
-def test_qa_pipeline_creation():
+def test_qa_pipeline_creation() -> None:
     """Test that QAPipeline can be created successfully."""
     pipeline = QAPipeline()
     assert pipeline is not None
     assert isinstance(pipeline, QAPipeline)
 
 
-def test_qa_pipeline_registry():
+def test_qa_pipeline_registry() -> None:
     """Test that QAPipeline has proper registry functionality."""
     pipeline = QAPipeline()
     assert isinstance(pipeline.registry, PipelineRegistry)
 
 
-def test_qa_pipeline_configuration():
+def test_qa_pipeline_configuration() -> None:
     """Test that QAPipeline handles configuration properly."""
     config = PipelineConfiguration("qa", ["step1", "step2"], {}, {})
     pipeline = QAPipeline(config=config)
     assert pipeline.config == config
 
 
-def test_qa_pipeline_step_sequence():
+def test_qa_pipeline_step_sequence() -> None:
     """Test that QAPipeline has proper step sequence."""
     pipeline = QAPipeline()
     sequence = pipeline.get_step_sequence()
@@ -41,7 +41,7 @@ def test_qa_pipeline_step_sequence():
     assert len(sequence) > 0
 
 
-def test_qa_pipeline_nested_loop_methods_exist():
+def test_qa_pipeline_nested_loop_methods_exist() -> None:
     """Test that all nested loop methods exist in QAPipeline."""
     pipeline = QAPipeline()
 
@@ -52,7 +52,7 @@ def test_qa_pipeline_nested_loop_methods_exist():
     assert hasattr(pipeline, 'run_pipeline')
 
 
-def test_qa_pipeline_loop_structure_methods():
+def test_qa_pipeline_loop_structure_methods() -> None:
     """Test that nested loop structure methods can be called."""
     pipeline = QAPipeline()
 

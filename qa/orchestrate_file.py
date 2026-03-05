@@ -281,3 +281,8 @@ def main(runner: CommandRunner | None = None) -> None:
 
 if __name__ == "__main__":
     main()
+
+__all__ = [
+    'HumanReviewRequired', 'PipelineContext', 'QAGatingManager', 'check_preexisting_diff', 
+    'main', 'plan_is_complete', 'replace', 'review', 'run_pipeline',
+]

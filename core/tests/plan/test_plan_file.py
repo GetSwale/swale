@@ -2,11 +2,14 @@
 
 """Unit tests for PlanFile class - markdown plan reading and writing."""
 
+from __future__ import annotations
+
 import os
 import pytest
 from pathlib import Path
 import tempfile
 import shutil
+from typing import Any, Generator
 
 # Add the source directory to the path so we can import our modules
 
@@ -17,7 +20,7 @@ from opencode_pipelines.core.models import (
 
 
 @pytest.fixture
-def tmp_dir():
+def tmp_dir() -> Generator[Path, Any, None]:
     """Create temporary directory for test files."""
     tmp = Path(tempfile.mkdtemp())
     yield tmp
@@ -43,7 +46,7 @@ VALID_PLAN_CONTENT = """# Testing Plan
 class TestPlanFileReadState:
     """Tests for PlanFile.read_state() method."""
 
-    def test_read_valid_state(self, tmp_dir) -> None:
+    def test_read_valid_state(self, tmp_dir: Path) -> None:
         """Test reading state from valid plan file."""
         plan_path = tmp_dir / "test.testing-plan.md"
         plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
@@ -58,7 +61,7 @@ class TestPlanFileReadState:
         assert state.last_action == 'planner'
         assert state.requires_human_review is False
 
-    def test_read_state_robustness(self, tmp_dir) -> None:
+    def test_read_state_robustness(self, tmp_dir: Path) -> None:
         """Test that read_state handles common markdown formatting issues."""
         content = """# Testing Plan
 ## Pipeline State
@@ -91,7 +94,7 @@ class TestPlanFileReadState:
 class TestPlanFileWriteState:
     """Tests for PlanFile.write_state() method."""
 
-    def test_write_and_read_state(self, tmp_dir) -> None:
+    def test_write_and_read_state(self, tmp_dir: Path) -> None:
         """Test writing state and reading it back."""
         plan_path = tmp_dir / "test.testing-plan.md"
         plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
@@ -114,7 +117,7 @@ class TestPlanFileWriteState:
         assert new_state.loop_count == 5
         assert new_state.requires_human_review is True
 
-    def test_write_updates_physical_content(self, tmp_dir) -> None:
+    def test_write_updates_physical_content(self, tmp_dir: Path) -> None:
         """Test that write_state updates the actual file content."""
         plan_path = tmp_dir / "test.testing-plan.md"
         plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
@@ -123,7 +126,7 @@ class TestPlanFileWriteState:
         state = pf.read_state()
 
         from dataclasses import replace
-        state = replace(state, plan_status=ReviewStatus.REVIEW_COMPLETE)
+        state = replace(state, plan_status=PlanStatus.REVIEW_COMPLETE)
         pf.write_state(state)
 
         content = plan_path.read_text(encoding="utf-8")
@@ -133,7 +136,7 @@ class TestPlanFileWriteState:
 class TestPlanFileActivityLog:
     """Tests for PlanFile activity log operations."""
 
-    def test_append_activity(self, tmp_dir) -> None:
+    def test_append_activity(self, tmp_dir: Path) -> None:
         """Test appending activity entries to the log."""
         plan_path = tmp_dir / "test.testing-plan.md"
         plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
@@ -145,7 +148,7 @@ class TestPlanFileActivityLog:
         assert "Test message" in content
         assert "## Activity Log" in content
 
-    def test_append_activity_position(self, tmp_dir) -> None:
+    def test_append_activity_position(self, tmp_dir: Path) -> None:
         """Test that new activity entries appear at the top of the section."""
         plan_path = tmp_dir / "test.testing-plan.md"
         plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
@@ -162,7 +165,7 @@ class TestPlanFileActivityLog:
 
         assert msg2_idx < msg1_idx, "Newest entry should appear above oldest"
 
-    def test_read_activity(self, tmp_dir) -> None:
+    def test_read_activity(self, tmp_dir: Path) -> None:
         """Test reading activity log content."""
         plan_path = tmp_dir / "test.testing-plan.md"
         plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
@@ -182,7 +185,7 @@ class TestPlanFileActivityLog:
 class TestPlanFileValidation:
     """Tests for PlanFile.validate() method."""
 
-    def test_validate_valid_plan(self, tmp_dir) -> None:
+    def test_validate_valid_plan(self, tmp_dir: Path) -> None:
         """Test validation of a valid plan file."""
         plan_path = tmp_dir / "test.testing-plan.md"
         plan_path.write_text(VALID_PLAN_CONTENT, encoding="utf-8")
@@ -190,7 +193,7 @@ class TestPlanFileValidation:
         pf = PlanFile(plan_path)
         assert pf.validate() is True
 
-    def test_validate_too_short(self, tmp_dir) -> None:
+    def test_validate_too_short(self, tmp_dir: Path) -> None:
         """Test validation rejects files that are too short."""
         plan_path = tmp_dir / "test.testing-plan.md"
         plan_path.write_text("Short", encoding="utf-8")
@@ -198,7 +201,7 @@ class TestPlanFileValidation:
         pf = PlanFile(plan_path)
         assert pf.validate() is False
 
-    def test_validate_missing_header(self, tmp_dir) -> None:
+    def test_validate_missing_header(self, tmp_dir: Path) -> None:
         """Test validation rejects files missing required header."""
         plan_path = tmp_dir / "test.testing-plan.md"
         plan_path.write_text("Line\n" * 15, encoding="utf-8")

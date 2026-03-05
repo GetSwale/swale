@@ -34,6 +34,7 @@ from opencode_pipelines.core.checkpoint import (
     apply_loop_counters_to_context,
     filter_non_serializable
 )
+from opencode_pipelines.core.domain_types import PlanStatus, ImplementationStatus, ValidationStatus
 
 
 # ============================================================================
@@ -52,9 +53,9 @@ def sample_checkpoint(tmp_path: Path) -> StateCheckpoint:
         total_loops=5,
         dynamic_fields={"strategic_iteration": 2, "tactical_iteration": 3},
         test_exit_code=0,
-        plan_status="IN_PROGRESS",
-        implementation_status="NOT_STARTED",
-        validation_status="NOT_STARTED",
+        plan_status=PlanStatus.DRAFT,
+        implementation_status=ImplementationStatus.NOT_STARTED,
+        validation_status=ValidationStatus.NOT_STARTED,
     )
 
 
@@ -413,9 +414,9 @@ class TestCheckpointLifecycle:
             total_loops=10,
             dynamic_fields={"loop_a": 3, "loop_b": 7},
             test_exit_code=42,
-            plan_status="COMPLETE",
-            implementation_status="DONE",
-            validation_status="PASSED",
+            plan_status=PlanStatus.REVIEW_COMPLETE,
+            implementation_status=ImplementationStatus.COMPLETE,
+            validation_status=ValidationStatus.PASSING,
             start_at="step_5",
             force=True,
         )

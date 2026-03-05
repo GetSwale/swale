@@ -2,6 +2,7 @@
 
 import pytest
 from pathlib import Path
+from typing import Dict, List
 from opencode_pipelines.core.plan.file import PlanFile
 from opencode_pipelines.core.plan.schema import StateSchema
 from opencode_pipelines.core.models import (
@@ -12,7 +13,7 @@ from opencode_pipelines.core.plan.validation import validate_plan_detailed
 class DocSchema:
     """Custom schema for a hypothetical Documentation Pipeline."""
     @property
-    def field_mapping(self):
+    def field_mapping(self) -> Dict[str, str]:
         return {
             "plan_status": "Doc status",
             "implementation_status": "Writing status",
@@ -23,10 +24,10 @@ class DocSchema:
         }
 
     @property
-    def required_sections(self):
+    def required_sections(self) -> List[str]:
         return ["## Documentation State", "## Outline"]
 
-def test_custom_schema_read_write(tmp_path) -> None:
+def test_custom_schema_read_write(tmp_path: Path) -> None:
     plan_path = tmp_path / "manual.doc-plan.md"
     content = """# Documentation Plan for Manual
 ## Documentation State
@@ -73,7 +74,7 @@ def test_custom_schema_read_write(tmp_path) -> None:
     assert "Current step: editing" in new_content
     assert "Needs editor: `NO`" in new_content
 
-def test_custom_schema_validation(tmp_path) -> None:
+def test_custom_schema_validation(tmp_path: Path) -> None:
     plan_path = tmp_path / "manual.doc-plan.md"
     content = """# Documentation Plan for manual.doc-plan
 ## Documentation State

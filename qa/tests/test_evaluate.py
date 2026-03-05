@@ -21,7 +21,7 @@ from opencode_pipelines.qa.steps.evaluate import (
 class TestParseJsonResult:
     """Test parsing PHPUnit JSON results."""
 
-    def test_parse_failure(self):
+    def test_parse_failure(self) -> None:
         """Test parsing a failed test from JSON."""
         json_data = {
             "counts": {
@@ -62,7 +62,7 @@ class TestParseJsonResult:
         assert result.line == 42
         assert result.message == "Failed asserting that 3 is equal to 4."
 
-    def test_parse_multiple_failures(self):
+    def test_parse_multiple_failures(self) -> None:
         """Test parsing multiple failed tests."""
         json_data = {
             "counts": {
@@ -93,7 +93,7 @@ class TestParseJsonResult:
         assert len(results) == 2
         assert all(r.category == "Unit" for r in results)
 
-    def test_parse_success(self):
+    def test_parse_success(self) -> None:
         """Test parsing successful tests (no failures)."""
         json_data = {
             "counts": {
@@ -113,7 +113,7 @@ class TestParseJsonResult:
         assert errors == 0
         assert len(results) == 0
 
-    def test_parse_new_format_with_line_number(self):
+    def test_parse_new_format_with_line_number(self) -> None:
         """Test parsing new JSON format with line_number field."""
         json_data = {
             "counts": {
@@ -141,7 +141,7 @@ class TestParseJsonResult:
         assert result.line == 42
         assert result.message == "Failed asserting that 3 is equal to 4."
 
-    def test_parse_mixed_field_names(self):
+    def test_parse_mixed_field_names(self) -> None:
         """Test parsing JSON with mixed field names (backward compatibility)."""
         json_data = {
             "counts": {"tests": 2, "failed": 1, "assertions": 3},
@@ -171,7 +171,7 @@ class TestParseJsonResult:
         assert results[1].line == 56
         assert results[1].message == "Another error"
 
-    def test_parse_errors_array(self):
+    def test_parse_errors_array(self) -> None:
         """Test parsing errors array from new format."""
         json_data = {
             "counts": {"tests": 2, "errored": 1, "failed": 0, "assertions": 3},
@@ -192,7 +192,7 @@ class TestParseJsonResult:
         assert len(results) == 1
         assert results[0].state == "ERROR"
 
-    def test_parse_skipped_tests(self):
+    def test_parse_skipped_tests(self) -> None:
         """Test parsing skipped tests."""
         json_data = {
             "counts": {"tests": 3, "skipped": 2, "failed": 0, "assertions": 1},
@@ -213,7 +213,7 @@ class TestParseJsonResult:
         assert results[0].state == "SKIPPED"
         assert results[0].line == 30
 
-    def test_parse_legacy_summary_format(self):
+    def test_parse_legacy_summary_format(self) -> None:
         """Test parsing legacy summary format for backward compatibility."""
         json_data = {
             "summary": {
@@ -243,7 +243,7 @@ class TestParseJsonResult:
 class TestParseUnitLog:
     """Test parsing unit test logs."""
 
-    def test_valid_log(self, tmp_path: Path):
+    def test_valid_log(self, tmp_path: Path) -> None:
         """Test parsing valid unit log JSON."""
         json_data = {
             "counts": {
@@ -274,7 +274,7 @@ class TestParseUnitLog:
         assert errors == 1
         assert len(results) == 1
 
-    def test_nonexistent_file(self):
+    def test_nonexistent_file(self) -> None:
         """Test handling nonexistent file."""
         tests, assertions, errors, results = parse_unit_log(Path("/nonexistent/log.json"))
         assert tests == 0
@@ -282,7 +282,7 @@ class TestParseUnitLog:
         assert errors == 0
         assert len(results) == 0
 
-    def test_invalid_json(self, tmp_path: Path):
+    def test_invalid_json(self, tmp_path: Path) -> None:
         """Test handling invalid JSON."""
         log_path = tmp_path / "invalid.json"
         log_path.write_text("not valid json", encoding="utf-8")
@@ -297,7 +297,7 @@ class TestParseUnitLog:
 class TestParseKernelLog:
     """Test parsing kernel test logs."""
 
-    def test_valid_log(self, tmp_path: Path):
+    def test_valid_log(self, tmp_path: Path) -> None:
         """Test parsing valid kernel log JSON."""
         json_data = {
             "counts": {
@@ -328,7 +328,7 @@ class TestParseKernelLog:
         assert errors == 1
         assert len(results) == 1
 
-    def test_nonexistent_file(self):
+    def test_nonexistent_file(self) -> None:
         """Test handling nonexistent file."""
         tests, assertions, errors, results = parse_kernel_log(Path("/nonexistent/log.json"))
         assert tests == 0
@@ -340,19 +340,19 @@ class TestParseKernelLog:
 class TestExtractModuleFromTestName:
     """Test extracting module name from test names."""
 
-    def test_valid_module(self):
+    def test_valid_module(self) -> None:
         """Test extracting valid module name."""
         test_name = r"Drupal\Tests\qa_pipe_test\Unit\Service\AdderTest"
         module = extract_module_from_test_name(test_name)
         assert module == "qa_pipe_test"
 
-    def test_no_module(self):
+    def test_no_module(self) -> None:
         """Test when no module is found."""
         test_name = "Some\\Random\\Test"
         module = extract_module_from_test_name(test_name)
         assert module is None
 
-    def test_kernel_test(self):
+    def test_kernel_test(self) -> None:
         """Test extracting module from kernel test."""
         test_name = r"Drupal\Tests\qa_pipe_test\Kernel\Service\AdderTest"
         module = extract_module_from_test_name(test_name)
@@ -362,19 +362,19 @@ class TestExtractModuleFromTestName:
 class TestExtractFilenameFromTestName:
     """Test extracting filename from test names."""
 
-    def test_valid_filename(self):
+    def test_valid_filename(self) -> None:
         """Test extracting valid filename."""
         test_name = r"Drupal\Tests\qa_pipe_test\Unit\Service\AdderTest"
         filename = extract_filename_from_test_name(test_name)
         assert filename == r"Service\AdderTest"
 
-    def test_no_filename(self):
+    def test_no_filename(self) -> None:
         """Test when no filename is found."""
         test_name = r"UnknownTest"
         filename = extract_filename_from_test_name(test_name)
         assert filename is None
 
-    def test_kernel_filename(self):
+    def test_kernel_filename(self) -> None:
         """Test extracting filename from kernel test."""
         test_name = r"Drupal\Tests\qa_pipe_test\Kernel\Service\AdderTest"
         filename = extract_filename_from_test_name(test_name)
@@ -384,9 +384,11 @@ class TestExtractFilenameFromTestName:
 class TestSerializeResults:
     """Test serializing results to JSON."""
 
-    def test_basic_serialization(self):
+    def test_basic_serialization(self) -> None:
         """Test basic serialization with no results."""
-        results = []
+        from opencode_pipelines.qa.steps.evaluate import ResultRecord
+        
+        results: list[ResultRecord] = []
         exit_code = 0
         json_output = serialize_results(results, exit_code)
 
@@ -395,9 +397,9 @@ class TestSerializeResults:
         assert json_output["results"] == []
         assert "timestamp" in json_output
 
-    def test_with_results(self):
+    def test_with_results(self) -> None:
         """Test serialization with results."""
-        results = [
+        result_records: list[ResultRecord] = [
             ResultRecord(
                 name="Test1",
                 state="PASSED",
@@ -412,13 +414,13 @@ class TestSerializeResults:
             )
         ]
         exit_code = 0
-        json_output = serialize_results(results, exit_code)
+        json_output = serialize_results(result_records, exit_code)
 
         assert json_output["exit_code"] == 0
         assert len(json_output["results"]) == 1
         assert "test_type" in json_output
 
-    def test_class_name_extraction(self):
+    def test_class_name_extraction(self) -> None:
         """Test class name extraction from results."""
         results = [
             ResultRecord(
@@ -442,21 +444,21 @@ class TestSerializeResults:
 class TestModuleRootExtraction:
     """Test extracting module root from PHP file path."""
 
-    def test_absolute_path(self):
+    def test_absolute_path(self) -> None:
         """Test absolute path extraction."""
         project_root = Path("/var/www/html")
         php_file = project_root / "web/modules/custom" / "test_module" / "src" / "Service.php"
         root = _module_root_from_php(php_file, project_root)
         assert root == "web/modules/custom/test_module"
 
-    def test_relative_path(self):
+    def test_relative_path(self) -> None:
         """Test relative path extraction."""
         project_root = Path("/var/www/html")
         php_file = Path("web/modules/custom/test_module/src/Service.php")
         root = _module_root_from_php(php_file, project_root)
         assert root == "web/modules/custom/test_module"
 
-    def test_no_match(self):
+    def test_no_match(self) -> None:
         """Test when path doesn't match pattern."""
         project_root = Path("/var/www/html")
         php_file = project_root / "src" / "Service.php"
@@ -467,7 +469,7 @@ class TestModuleRootExtraction:
 class TestIntegration:
     """Integration tests for the evaluator."""
 
-    def test_full_json_parsing(self, tmp_path: Path):
+    def test_full_json_parsing(self, tmp_path: Path) -> None:
         """Test full JSON parsing with various scenarios."""
         json_data = {
             "counts": {
@@ -509,7 +511,7 @@ class TestIntegration:
         assert result.state == "ERROR"
         assert result.module == "qa_pipe_test"
 
-    def test_json_validation(self):
+    def test_json_validation(self) -> None:
         """Test JSON output validation."""
         results = [
             ResultRecord(

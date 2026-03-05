@@ -63,14 +63,14 @@ class PipelineOrchestrator(Generic[T]):
         assert self.runner is not None, "Runner must be provided to orchestrator"
         
         # Create default metadata if not provided - caller should override for testing
-        ctx = PipelineContext[T](
+        ctx: PipelineContext[T] = PipelineContext[T](
             runner=self.runner,
             php_file=php_file,
             rel_path=rel_path,
             rel_noext=rel_noext,
             plan=plan,
             run_dir=run_dir,
-            metadata=metadata,  # type: ignore[arg-type]
+            metadata=metadata,
             **kwargs
         )
 

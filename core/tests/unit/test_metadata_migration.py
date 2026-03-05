@@ -96,7 +96,7 @@ class TestMetadataMigration:
 
         # Metadata should contain domain fields
         assert "metadata" in ctx_dict
-        assert ctx_dict["metadata"]["php_file"] == "/test.php"  # type: ignore[index]
+        assert ctx_dict["metadata"]["php_file"] == "/test.php"
 
     def test_rehydrate_delegates_to_metadata(self) -> None:
         """Verify that _rehydrate_from_checkpoint delegates domain rehydration."""
@@ -122,7 +122,7 @@ class TestMetadataMigration:
 
         # This should call metadata.rehydrate_from_dict if it exists
         # For now, we verify the method doesn't crash
-        ctx._rehydrate_from_checkpoint(checkpoint_data)  # type: ignore[attr-defined]
+        ctx._rehydrate_from_checkpoint(checkpoint_data)
 
         assert ctx.total_loops == 5
 

@@ -19,7 +19,7 @@ class TestRehydrationLogic:
         runner = MagicMock(spec=CommandRunnerProtocol)
         metadata = QAMetadata()
         
-        ctx = PipelineContext(
+        ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -61,7 +61,7 @@ class TestRehydrationLogic:
         
         metadata = FailingMetadata()
         
-        ctx = PipelineContext(
+        ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -89,7 +89,7 @@ class TestRehydrationLogic:
         runner = MagicMock(spec=CommandRunnerProtocol)
         metadata = QAMetadata()
         
-        ctx = PipelineContext(
+        ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),

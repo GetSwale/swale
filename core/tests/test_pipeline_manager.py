@@ -21,7 +21,7 @@ def test_pipeline_manager() -> None:
             self.config = kwargs.get('config')
 
     # Register pipeline
-    config = PipelineConfiguration("test", ["step1"], {}, {})  # type: ignore[arg-type]
+    config = PipelineConfiguration("test", ["step1"], {}, {})
     manager.register_pipeline("test_pipeline", MockPipeline, config)
 
     # Test getting pipeline

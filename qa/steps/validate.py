@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# Import domain types for status checking
+from opencode_pipelines.core.domain_types import ValidationStatus, ImplementationStatus
+from opencode_pipelines.core.runner import CommandRunner
 #!/usr/bin/env python3
 """
 qa_validate.py
@@ -117,11 +120,11 @@ class ValidateStep(BaseStep[QAMetadata]):
         has_failed = "- [f]" in plan_content
         has_unimplemented = "- [ ]" in plan_content
 
-        new_status = QAStatus.ALL_PASSED
+        new_status = ValidationStatus.PASSING
         if has_failed:
-            new_status = QAStatus.FAILURES_REMAIN
+            new_status = ValidationStatus.FAILING
         elif has_unimplemented:
-            new_status = QAStatus.NOT_IMPLEMENTED_REMAIN
+            new_status = ValidationStatus.NOT_STARTED
 
         PlanFile(ctx.plan).record_action(
             agent_slug="validator",
@@ -203,12 +206,12 @@ def main(runner: CommandRunner | None = None) -> None:
             skipped += 1
             continue
 
-        if state.validation_status == QAStatus.ALL_PASSED:
+        if state.validation_status == ValidationStatus.PASSING:
             print(f"✅  Skipping (already validated): {plan}")
             skipped += 1
             continue
 
-        if state.implementation_status == QAStatus.COMPLETE:
+        if state.implementation_status == ImplementationStatus.COMPLETE:
             print(f"⏳  Skipping (not yet implemented): {plan}")
             skipped += 1
             continue
@@ -242,7 +245,7 @@ def main(runner: CommandRunner | None = None) -> None:
             step._execute(ctx)
             validated += 1
             state_after = pf.read_state()
-            if state_after.validation_status != QAStatus.ALL_PASSED:
+            if state_after.validation_status != ValidationStatus.PASSING:
                 needs_attention.append(f"{plan} ({state_after.validation_status.value if state_after.validation_status else 'UNKNOWN'})")
         except PipelineStop as e:
             print(f"    ⚠️  {e}")

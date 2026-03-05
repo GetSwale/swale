@@ -282,26 +282,26 @@ class TestLegacyAPIEdgeCases:
         """
         # Create 4 levels of nesting
         level4: SimpleStep[Any] = SimpleStep(name="L4", slug="level_4_step", fn=lambda c: c)
-        
-        level3_seq: StepSequence[object] = StepSequence()
-        level3_seq.add(level4)
-        
-        level2_loop: LoopSequence[Any] = LoopSequence(
+
+        seq: StepSequence[object] = StepSequence()
+        seq.add(level4)
+
+        loop: LoopSequence[Any] = LoopSequence(
             name="Level 2",
             slug="level_2_loop",
             max_loops=1,
             condition=None,
             steps=[]
         )
-        level2_loop.add(level3_seq)
-        
-        level1_seq: StepSequence[object] = StepSequence()
-        level1_seq.add(level2_loop)
+        loop.add(seq)
+
+        outer: StepSequence[object] = StepSequence()
+        outer.add(loop)
         
         # Test contains_slug works through all levels
-        assert level1_seq.contains_slug("level_4_step") is True
-        assert level1_seq.contains_slug("level_2_loop") is True
-        assert level1_seq.contains_slug("nonexistent") is False
+        assert outer.contains_slug("level_4_step") is True
+        assert outer.contains_slug("level_2_loop") is True
+        assert outer.contains_slug("nonexistent") is False
     
     def test_legacy_add_with_callable(self, basic_sequence: StepSequence[object]) -> None:
         """Test legacy add() with callable function.
@@ -324,19 +324,19 @@ class TestLegacyAPIEdgeCases:
         
         The old API should support nesting StepSequence objects.
         """
-        inner = StepSequence()
+        inner: StepSequence[object] = StepSequence()
         inner.add(SimpleStep(name="Inner", slug="inner", fn=lambda c: c))
         
         basic_sequence.add("nested_slug", "Nested Name", fn=inner)
         
         assert len(basic_sequence.steps) == 1
     
-    def test_legacy_api_max_loops_default(self):
+    def test_legacy_api_max_loops_default(self) -> None:
         """Test that LoopSequence defaults to max_loops=1.
         
         When no max_loops is provided, should default to 1 for safety.
         """
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="Default Max",
             slug="default_max_loop",
             condition=None,
@@ -345,12 +345,12 @@ class TestLegacyAPIEdgeCases:
         
         assert loop.max_loops == 1
     
-    def test_legacy_api_max_loops_none_handling(self):
+    def test_legacy_api_max_loops_none_handling(self) -> None:
         """Test that max_loops=None is converted to default value.
         
         None values for max_loops should be treated as the minimum (1).
         """
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="None Max",
             slug="none_max_loop",
             max_loops=None,  # Explicitly None
@@ -368,7 +368,7 @@ class TestLegacyAPIEdgeCases:
 class TestFallbackPaths:
     """Test fallback execution paths when executor is unavailable."""
     
-    def test__execute_executor_import_failure(self):
+    def test__execute_executor_import_failure(self) -> None:
         """Test that _execute handles ImportError gracefully.
         
         When PipelineExecutor import fails, should fall back to legacy step execution.
@@ -391,9 +391,9 @@ class TestFallbackPaths:
             dynamic_fields={},
         )
         
-        step = SimpleStep(name="Fallback Step", slug="fallback_step", fn=lambda c: c)
+        step: SimpleStep[QAMetadata] = SimpleStep(name="Fallback Step", slug="fallback_step", fn=lambda c: c)
         
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="Import Fallback Test",
             slug="import_fallback_loop",
             max_loops=1,
@@ -417,18 +417,18 @@ class TestFallbackPaths:
                 if executor_module:
                     sys.modules['opencode_pipelines.core.executor'] = executor_module
     
-    def test_step_sequence_legacy_api_edge_cases(self):
+    def test_step_sequence_legacy_api_edge_cases(self) -> None:
         """Test StepSequence fallback path with various edge cases.
         
         When executor import fails, step sequences should still execute steps directly.
         """
-        executed_slugs = []
+        executed_slugs: list[str] = []
         
         def tracking_fn(ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
             executed_slugs.append("tracked_step")
             return ctx
         
-        sequence = StepSequence()
+        sequence: StepSequence[Any] = StepSequence()
         sequence.add(SimpleStep(name="Tracked", slug="tracked_step", fn=tracking_fn))
         
         from opencode_pipelines.core.gating import create_gating_manager_from_context
@@ -439,7 +439,7 @@ class TestFallbackPaths:
             rel_noext="test",
         )
         
-        ctx = PipelineContext[QAMetadata](
+        ctx: PipelineContext[QAMetadata] = PipelineContext[QAMetadata](
             runner=Mock(),
             plan=Path("/tmp/plan.md"),
             run_dir=Path("/tmp/run"),
@@ -462,7 +462,7 @@ class TestFallbackPaths:
             if executor_module:
                 sys.modules['opencode_pipelines.core.executor'] = executor_module
     
-    def test_executor_exception_fallback(self):
+    def test_executor_exception_fallback(self) -> None:
         """Test that other exceptions during executor execution trigger fallback.
         
         Any exception from PipelineExecutor should fall back to direct step execution.
@@ -479,7 +479,7 @@ class TestFallbackPaths:
 class TestLoopIterationContext:
     """Test the LoopIterationContext helper class."""
     
-    def test_loop_iteration_context_increment(self):
+    def test_loop_iteration_context_increment(self) -> None:
         """Test that increment() returns new context with incremented count.
         
         LoopIterationContext should be immutable - increment creates new instance.
@@ -493,7 +493,7 @@ class TestLoopIterationContext:
         assert new_ctx.max_retries == 3  # Unchanged
         assert ctx.iteration_count == 1  # Original unchanged
     
-    def test_loop_iteration_context_initial_values(self):
+    def test_loop_iteration_context_initial_values(self) -> None:
         """Test default values in LoopIterationContext.
         
         New contexts should start with iteration_count=0 and is_retry=False.
@@ -503,7 +503,7 @@ class TestLoopIterationContext:
         assert ctx.iteration_count == 0
         assert ctx.is_retry is False
     
-    def test_loop_iteration_context_max_retries_preserved(self):
+    def test_loop_iteration_context_max_retries_preserved(self) -> None:
         """Test that max_retries persists across increments.
         
         The maximum retry count should remain constant throughout iterations.
@@ -523,40 +523,40 @@ class TestLoopIterationContext:
 class TestCompositeStepBaseBehavior:
     """Test base CompositeStep class behavior and inheritance."""
     
-    def test_step_sequence_slug_initialization(self):
+    def test_step_sequence_slug_initialization(self) -> None:
         """Test that StepSequence initializes slug correctly.
         
         Concrete composite classes should set default slug value.
         """
-        sequence = StepSequence()
+        sequence: StepSequence[Any] = StepSequence()
         
         assert sequence.slug == "sequence"
     
-    def test_step_sequence_steps_list_initialization(self):
+    def test_step_sequence_steps_list_initialization(self) -> None:
         """Test that steps list is initialized as empty.
         
         New composite steps should start with empty steps collection.
         """
-        sequence = StepSequence()
+        sequence: StepSequence[Any] = StepSequence()
         
         assert isinstance(sequence.steps, list)
         assert len(sequence.steps) == 0
     
-    def test_step_sequence_contains_slug_empty(self):
+    def test_step_sequence_contains_slug_empty(self) -> None:
         """Test contains_slug on step sequence with no children.
         
         Empty sequences should return False for any slug search.
         """
-        sequence = StepSequence()
+        sequence: StepSequence[Any] = StepSequence()
         
         assert sequence.contains_slug("any_slug") is False
     
-    def test_loop_sequence_contains_own_slug(self):
+    def test_loop_sequence_contains_own_slug(self) -> None:
         """Test that LoopSequence.contains_slug() checks its own slug first.
         
         The loop's own slug should be found before checking children.
         """
-        loop = LoopSequence(
+        loop: LoopSequence[Any] = LoopSequence(
             name="Own Slug Test",
             slug="my_custom_loop",
             max_loops=1,
@@ -566,13 +566,13 @@ class TestCompositeStepBaseBehavior:
         
         assert loop.contains_slug("my_custom_loop") is True
     
-    def test_step_sequence_contains_child_slugs(self):
+    def test_step_sequence_contains_child_slugs(self) -> None:
         """Test that StepSequence contains_slug searches child slugs.
         
         Sequences should recursively find slugs in their children.
         """
-        sequence = StepSequence()
-        step = SimpleStep(name="Child", slug="child_slug", fn=lambda c: c)
+        sequence: StepSequence[Any] = StepSequence()
+        step: SimpleStep[object] = SimpleStep(name="Child", slug="child_slug", fn=lambda c: c)
         sequence.add(step)
         
         assert sequence.contains_slug("child_slug") is True
@@ -583,20 +583,20 @@ class TestCompositeStepBaseBehavior:
 # ============================================================================
 
 @pytest.mark.slow  # Multiple loop iterations
-def test_performance_high_iteration_loop(sample_context: PipelineContext[QAMetadata]):
+def test_performance_high_iteration_loop(sample_context: PipelineContext[QAMetadata]) -> None:
     """Test performance of loops with many iterations.
     
     Loops with high max_loops should complete without issues.
     """
     iteration_count = [0]
-    
-    step = SimpleStep(
+
+    step: SimpleStep[QAMetadata] = SimpleStep(
         name="High Iter",
         slug="high_iter_step",
         fn=lambda c: (iteration_count.__setitem__(0, iteration_count[0] + 1) or c)
     )
-    
-    loop = LoopSequence(
+
+    loop: LoopSequence[Any] = LoopSequence(
         name="Performance Test",
         slug="perf_loop",
         max_loops=100,

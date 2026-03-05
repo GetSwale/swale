@@ -6,6 +6,7 @@ protocols using isinstance() checks, ensuring structural typing works correctly.
 
 import pytest
 from pathlib import Path
+from typing import Any
 from unittest.mock import Mock
 
 from opencode_pipelines.core.interfaces import (
@@ -130,7 +131,7 @@ class TestExplicitDependencyInjection:
         runner = Mock()  # type: Mock
         
         # Explicit None gating is OK when no start_at
-        ctx: PipelineContext = PipelineContext(
+        ctx: PipelineContext[Any] = PipelineContext(
             runner=runner,
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
@@ -152,7 +153,7 @@ class TestExplicitDependencyInjection:
         gating = create_gating_manager_from_context("implement")  # type: GatingManager
         
         # Both provided explicitly - this is the correct pattern
-        ctx: PipelineContext = PipelineContext(
+        ctx: PipelineContext[Any] = PipelineContext(
             runner=runner,
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
@@ -174,7 +175,7 @@ class TestExplicitDependencyInjection:
         runner = Mock()  # type: Mock
         
         # Use factory method for automatic gating
-        ctx: PipelineContext = PipelineContext.with_gating(
+        ctx: PipelineContext[Any] = PipelineContext.with_gating(
             runner=runner,
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
@@ -197,10 +198,10 @@ class TestTypeAnnotations:
         from opencode_pipelines.core.models import PipelineContext
         
         # __slots__ should be defined on the class
-        assert hasattr(PipelineContext, '__slots__')  # type: ignore[attr-defined]
+        assert hasattr(PipelineContext, '__slots__')
         
         # Slots should include key attributes
-        slots = PipelineContext.__slots__  # type: ignore[attr-defined]
+        slots = PipelineContext.__slots__
         assert 'runner' in slots
         assert 'gating' in slots
         assert 'php_file' in slots or 'metadata' in slots
@@ -215,10 +216,10 @@ class TestTypeAnnotations:
         from opencode_pipelines.core.gating import GatingManager
         
         # Dataclasses don't create __dict__ by default (memory efficient)
-        assert not hasattr(GatingManager, '__dict__') or '__dict__' in dir(GatingManager)  # type: ignore[attr-defined]
+        assert not hasattr(GatingManager, '__dict__') or '__dict__' in dir(GatingManager)
         
         # Verify key attributes exist on instances
-        manager = GatingManager(target="test")  # type: GatingManager
+        manager = GatingManager(target="test")
         assert hasattr(manager, 'target')
         assert manager.target == "test"
 
@@ -241,9 +242,9 @@ class TestTypeAnnotations:
         from opencode_pipelines.core.tests.conftest import FakeRunner
         
         # __slots__ should be defined on the class
-        assert hasattr(FakeRunner, '__slots__')  # type: ignore[attr-defined]
+        assert hasattr(FakeRunner, '__slots__')
         
         # Slots should include key attributes
-        slots = FakeRunner.__slots__  # type: ignore[attr-defined]
+        slots = FakeRunner.__slots__
         assert 'calls' in slots
         assert 'project_root' in slots

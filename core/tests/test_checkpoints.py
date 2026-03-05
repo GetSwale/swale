@@ -3,12 +3,13 @@
 This module validates that checkpoints correctly save/restore pipeline execution state, including loop counters, computed values (test_exit_code), and status flags."""
 
 import pytest
-from pathlib import Path
 import tempfile
 import shutil
-from typing import Generator, Optional
+from pathlib import Path
+from typing import Any, Generator, Optional
 from dataclasses import replace
 from opencode_pipelines.core.checkpoint import StateCheckpoint
+from opencode_pipelines.core.domain_types import ImplementationStatus
 
 # Resolve PROJECT_ROOT for tests
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -304,7 +305,7 @@ Expected behavior: All state from before interruption is restored."""
                 "tactical_iteration": 2     # Inner fix-test-validate cycles within that strategic iter
             },
             test_exit_code=0,  # Tests passed before interruption
-            implementation_status="IN_PROGRESS"
+            implementation_status=ImplementationStatus.IN_PROGRESS
         )
 
         cp.save(Path(str(tmp_dir)))
@@ -523,7 +524,7 @@ class TestExecutorCheckpointIntegration:
         )
 
         # Execute step (should create checkpoint with middleware enabled)
-        executor: PipelineExecutor = PipelineExecutor()
+        executor: PipelineExecutor[Any] = PipelineExecutor()
         executor.add_checkpoint_middleware()
         result_ctx = executor.execute(step, ctx)
 

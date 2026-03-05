@@ -9,7 +9,7 @@ import opencode_pipelines.qa.steps.review as review
 import opencode_pipelines.qa.steps.implement as implement
 import opencode_pipelines.qa.steps.validate as validate
 
-def test_imports():
+def test_imports() -> None:
     assert opencode_pipelines
     assert runner.CommandRunner is not None
     assert orch.find_php_files is not None
