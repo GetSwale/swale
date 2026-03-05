@@ -143,7 +143,7 @@ class PlanStep(BaseStep[QAMetadata]):
                 if rel_noext is None:
                     raise ValueError("rel_noext cannot be None")
                 if not restore_plan_from_snapshot(ctx.plan, rel_noext):
-                    print("ℹ️  Starting fresh plan.")
+                    print("i️  Starting fresh plan.")
 
         strat_iter = ctx.metadata.strategic_iteration
         if strat_iter > 1:

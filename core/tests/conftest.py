@@ -1,5 +1,4 @@
-"""Test fixtures with explicit dependency injection patterns.
-"""
+"""Test fixtures with explicit dependency injection patterns."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -142,7 +141,7 @@ class MockCommandRunner:
         return result
 
     def run_oc(
-        self, agent: str, prompt: str, pipeline_name: str |  None = None, **kwargs: Any
+        self, agent: str, prompt: str, pipeline_name: str | None = None, **kwargs: Any
     ) -> int:
         """Simulate OpenCode agent execution."""
         self.calls.append(("run_oc", agent, prompt))

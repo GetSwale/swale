@@ -546,7 +546,7 @@ class PipelineContext(Generic[T]):
             )
 
             print(
-                f"  ℹ️ Rehydrating from checkpoint: {checkpoint_file.metadata.created_at}"
+                f"  i️ Rehydrating from checkpoint: {checkpoint_file.metadata.created_at}"
             )
             if loop_status:
                 print(f"      Loop counters: [{loop_status}]")

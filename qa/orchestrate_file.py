@@ -11,7 +11,7 @@ Runs the QA pipeline for a single PHP class file:
   3. Implement  — implement missing tests (tests-only edits enforced)
   4. Run tests  — run PHPUnit via ddev and capture logs
   5. Validate   — update the plan based on test output
-  6. Loop       — repeat 3–5 until passes or max loops reached
+  6. Loop       — repeat 3-5 until passes or max loops reached
 
 Plans are stored under:
   .opencode/pipelines/qa/data/test-plans/<project-relative-path>.testing-plan.md
@@ -24,7 +24,7 @@ Usage:
 Options:
   --strategic-max-loops N     Max strategic loops (default: 2)
   --tactical-max-loops N      Max tactical retries per strategic loop (default: 3)
-  --start-at N                Skip to step N (0–5)
+  --start-at N                Skip to step N (0-5)
 """
 
 from dataclasses import replace
@@ -226,7 +226,7 @@ def run_pipeline(
             loop_status = ", ".join(
                 f"{k}={v}" for k, v in checkpoint.dynamic_fields.items()
             )
-            print("  ℹ️  Found existing checkpoint")
+            print("  i️  Found existing checkpoint")
             print(f"      Total loops: {checkpoint.total_loops}")
             if loop_status:
                 print(f"      Loop counters: [{loop_status}]")

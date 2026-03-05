@@ -285,8 +285,6 @@ class PlanFile:
         if "last_action" in mapping:
             updates["last_action"] = f"{agent_slug}-orchestrator — {ts}"
 
-        from dataclasses import replace
-
         state = replace(state, **updates)
 
         self.write_state(state)

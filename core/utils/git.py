@@ -93,14 +93,14 @@ def enforce_tests_only_diff(ctx: PipelineContext[object]) -> bool:
         True if only test files modified (or no changes), False if non-test edits detected
     """
     if not in_git_repo(ctx.runner):
-        print("ℹ️  Not a git repo (or git missing) — skipping diff gate.")
+        print("i️  Not a git repo (or git missing) — skipping diff gate.")
         return True
 
     module_root = _module_root_from_rel(ctx.metadata.rel_path or "")
     changed = _git_changed_files(module_root, ctx.runner)
 
     if not changed:
-        print(f"ℹ️  No unpermitted file changes detected in module root: {module_root}")
+        print(f"i️  No unpermitted file changes detected in module root: {module_root}")
         return True
 
     bad = []

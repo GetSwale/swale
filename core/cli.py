@@ -51,7 +51,7 @@ def parse_pipeline_args() -> PipelineArgs:
         "--start-at",
         type=auto_int_or_str,
         default=None,
-        help="Skip to step N (0–5) or step slug (e.g., 'implement')",
+        help="Skip to step N (0-5) or step slug (e.g., 'implement')",
     )
     parser.add_argument(
         "--force", action="store_true", help="Force execution even if plan is complete"

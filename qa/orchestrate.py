@@ -12,7 +12,7 @@ Options:
   --max-loops N               Total loops for summary display (default: 4)
   --strategic-max-loops N     Max strategic loops (default: 2)
   --tactical-max-loops N      Max tactical retries per strategic loop (default: 3)
-  --start-at N                Skip to step N (0–5)
+  --start-at N                Skip to step N (0-5)
   --force                     Force execution even if plan is complete
 """
 
