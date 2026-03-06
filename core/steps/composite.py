@@ -299,11 +299,13 @@ class StepSequence(CompositeStep[T], Generic[T]):
         self.steps.append(step)
         return self
 
-    def add_sequence(self, sequence: StepSequence[T]) -> StepSequence[T]:
-        """Add a nested StepSequence to this sequence.
+    def add_sequence(
+        self, sequence: StepSequence[T] | LoopSequence[T]
+    ) -> StepSequence[T]:
+        """Add a nested StepSequence or LoopSequence to this sequence.
 
         Args:
-            sequence: The StepSequence to nest
+            sequence: The StepSequence or LoopSequence to nest
 
         Returns:
             self for method chaining
