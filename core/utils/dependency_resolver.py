@@ -2,43 +2,41 @@
 
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import total_ordering
 from pathlib import Path
 
 
+# Class-level constant (created once at class definition time)
+_PRIORITY_ORDER: dict[str, int] = {"high": 0, "medium": 1, "low": 2}
+
+
+@total_ordering
 class Priority(Enum):
-    """Priority levels for file processing."""
+    """Priority levels for file processing.
+    
+    HIGH (0) < MEDIUM (1) < LOW (2) in terms of order value,
+    meaning HIGH priority is processed first.
+    """
 
     HIGH = "high"
     MEDIUM = "medium"
     LOW = "low"
 
     def __lt__(self, other: object) -> bool:
-        """Compare priority for sorting."""
+        """Compare priority for sorting.
+        
+        Lower order value means higher priority (processed first).
+        HIGH < MEDIUM < LOW in comparison terms, so HIGH is processed first.
+        """
         if not isinstance(other, Priority):
             return NotImplemented
-        order = {"high": 0, "medium": 1, "low": 2}
-        return order[self.value] < order[other.value]
+        return _PRIORITY_ORDER[self.value] < _PRIORITY_ORDER[other.value]
 
-    def __le__(self, other: object) -> bool:
-        """Compare priority for sorting."""
+    def __eq__(self, other: object) -> bool:
+        """Check equality between two Priority instances."""
         if not isinstance(other, Priority):
             return NotImplemented
-        order = {"high": 0, "medium": 1, "low": 2}
-        return order[self.value] <= order[other.value]
-
-    def __gt__(self, other: object) -> bool:
-        """Compare priority for sorting."""
-        if not isinstance(other, Priority):
-            return NotImplemented
-        order = {"high": 0, "medium": 1, "low": 2}
-        return order[self.value] > order[other.value]
-
-    def __ge__(self, other: object) -> bool:
-        """Compare priority for sorting."""
-        if not isinstance(other, Priority):
-            return NotImplemented
-        order = {"high": 0, "medium": 1, "low": 2}
-        return order[self.value] >= order[other.value]
+        return self.value == other.value
 
 
 @dataclass(frozen=True)
@@ -140,8 +138,7 @@ class RetryQueue:
             List of file paths sorted by priority and retry count.
         """
         # Sort such that higher priority (lower order value) comes first
-        order = {"high": 0, "medium": 1, "low": 2}
-        self._queue.sort(key=lambda e: (order[e.priority.value], e.retry_count))
+        self._queue.sort(key=lambda e: (_PRIORITY_ORDER[e.priority.value], e.retry_count))
 
         batch: list[Path] = []
         remaining: list[FileEntry] = []
