@@ -8,16 +8,24 @@ from opencode_pipelines.core.domain_types import (
     ValidationStatus,
 )
 from opencode_pipelines.core.models.models import (
+    DependencyResolverResult,
+    FileEntry,
+    FixResult,
     PipelineContext,
     PipelineState,
+    Priority,
     ReviewStatus,
 )
 
 __all__ = [
+    "DependencyResolverResult",
+    "FileEntry",
+    "FixResult",
     "ImplementationStatus",
     "PipelineContext",
     "PipelineState",
     "PlanStatus",
+    "Priority",
     "ReviewStatus",
     "ValidationStatus",
 ]

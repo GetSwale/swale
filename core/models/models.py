@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from functools import total_ordering
 from pathlib import Path
 from typing import TYPE_CHECKING, Generic, TypeVar
 
@@ -23,12 +24,129 @@ from opencode_pipelines.core.domain_types import (
     ValidationStatus,
 )
 
+# Priority ordering constant (module-level for reuse across comparisons)
+_PRIORITY_ORDER: dict[str, int] = {"high": 0, "medium": 1, "low": 2}
+
+
+@total_ordering
+class Priority(Enum):
+    """File processing priority levels.
+
+    HIGH priority files are processed first (lowest comparison value),
+    followed by MEDIUM, then LOW. This ordering ensures critical files
+    are handled before dependencies discovered during fix attempts.
+    """
+
+    HIGH = "high"  # Initial files discovered in baseline
+    MEDIUM = "medium"  # Dependencies discovered during fix attempts
+    LOW = "low"  # Dependent modules (files that import modified code)
+
+    def __lt__(self, other: object) -> bool:
+        """Compare priority for sorting.
+
+        Args:
+            other: Another Priority instance to compare against.
+
+        Returns:
+            True if self has higher priority (lower numeric value) than other.
+        """
+        if not isinstance(other, Priority):
+            return NotImplemented
+        return _PRIORITY_ORDER[self.value] < _PRIORITY_ORDER[other.value]
+
+    def __eq__(self, other: object) -> bool:
+        """Check equality between two Priority instances.
+
+        Args:
+            other: Another object to compare against.
+
+        Returns:
+            True if both are Priority instances with the same value.
+        """
+        if not isinstance(other, Priority):
+            return NotImplemented
+        return self.value == other.value
+
 
 class ReviewStatus(str, Enum):
     """Review status enumeration for plan approval states."""
 
     DRAFT = "DRAFT"
     REVIEW_COMPLETE = "REVIEW_COMPLETE"
+
+
+@dataclass(frozen=False)
+class FileEntry:
+    """Single file entry in retry queue.
+
+    Implements immutability pattern via with_retry_count() method that returns
+    a new instance rather than modifying the original, enabling safe concurrent
+    updates to retry state.
+
+    Attributes:
+        path: Path to the file being tracked
+        priority: Processing priority level (HIGH/MEDIUM/LOW)
+        retry_count: Number of times this file has been retried (default 0)
+    """
+
+    path: Path
+    priority: Priority
+    retry_count: int = 0
+
+    def with_retry_count(self, count: int) -> FileEntry:
+        """Return new entry with updated retry count.
+
+        Implements immutability pattern by returning a new instance rather than
+        modifying the original. This enables safe concurrent updates to retry state.
+
+        Args:
+            count: New retry count value.
+
+        Returns:
+            New FileEntry instance with updated retry_count.
+        """
+        return FileEntry(path=self.path, priority=self.priority, retry_count=count)
+
+
+@dataclass(frozen=False)
+class FixResult:
+    """Result of applying fixes to a file.
+
+    Captures the outcome of fix attempts and enables discovery of nested dependencies
+    that require separate processing through the retry queue system.
+
+    Attributes:
+        success: Whether the fix was applied successfully
+        requires_nested_fix: True if fixing this file discovered other files needing fixes
+        dependency_file: Path to a newly discovered dependency requiring separate handling
+        rollback_needed: True if changes should be rolled back due to errors
+        error_count: Number of errors encountered during fix attempt
+    """
+
+    success: bool
+    requires_nested_fix: bool = False
+    dependency_file: Path | None = None
+    rollback_needed: bool = False
+    error_count: int = 0
+
+
+@dataclass(frozen=False)
+class DependencyResolverResult:
+    """Result of processing a file with dependency discovery.
+
+    Complete result object containing all information about files processed and
+    dependencies discovered during a single resolution operation. All fields are
+    required - this represents a complete atomic operation result.
+
+    Attributes:
+        files_processed: List of paths for files that were successfully processed
+        dependencies_discovered: List of paths for newly discovered dependencies
+        errors_resolved: Total count of errors fixed during processing
+    """
+
+    files_processed: list[Path]
+    dependencies_discovered: list[Path]
+    errors_resolved: int
 
 
 @dataclass(frozen=False)
@@ -327,9 +445,9 @@ class PipelineContext(Generic[T]):
 
         # Delegate domain-specific rehydration to metadata if it supports the hook
         # This enables domain-agnostic core while allowing flexible domain implementations
-        if self.metadata is not None and hasattr(self.metadata, "rehydrate_from_dict"):  # type: ignore[attr-defined]
+        if self.metadata is not None and hasattr(self.metadata, "rehydrate_from_dict"):
             try:
-                self.metadata.rehydrate_from_dict(ctx_dict)  # type: ignore[attr-defined]
+                self.metadata.rehydrate_from_dict(ctx_dict)
             except Exception as _e:
                 # Log but don't fail - rehydration should be best-effort
                 print(f"  ⚠️ Metadata rehydration failed: {_e}")
@@ -719,11 +837,15 @@ class PipelineContext(Generic[T]):
 
 
 __all__ = [
+    "DependencyResolverResult",
+    "FileEntry",
+    "FixResult",
     "ImplementationStatus",
     "PipelineContext",
     "PipelineMetadata",
     "PipelineState",
     "PlanStatus",
+    "Priority",
     "ReviewStatus",
     "ValidationStatus",
 ]

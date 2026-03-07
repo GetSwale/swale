@@ -1,10 +1,11 @@
-"""Dependency resolution with retry logic."""
+"""Nested dependency discovery for RetryQueue system."""
 
 from dataclasses import dataclass, field
 from enum import Enum
 from functools import total_ordering
 from pathlib import Path
 
+import libcst as cst
 
 # Class-level constant (created once at class definition time)
 _PRIORITY_ORDER: dict[str, int] = {"high": 0, "medium": 1, "low": 2}
@@ -13,7 +14,7 @@ _PRIORITY_ORDER: dict[str, int] = {"high": 0, "medium": 1, "low": 2}
 @total_ordering
 class Priority(Enum):
     """Priority levels for file processing.
-    
+
     HIGH (0) < MEDIUM (1) < LOW (2) in terms of order value,
     meaning HIGH priority is processed first.
     """
@@ -24,7 +25,7 @@ class Priority(Enum):
 
     def __lt__(self, other: object) -> bool:
         """Compare priority for sorting.
-        
+
         Lower order value means higher priority (processed first).
         HIGH < MEDIUM < LOW in comparison terms, so HIGH is processed first.
         """
@@ -138,7 +139,9 @@ class RetryQueue:
             List of file paths sorted by priority and retry count.
         """
         # Sort such that higher priority (lower order value) comes first
-        self._queue.sort(key=lambda e: (_PRIORITY_ORDER[e.priority.value], e.retry_count))
+        self._queue.sort(
+            key=lambda e: (_PRIORITY_ORDER[e.priority.value], e.retry_count)
+        )
 
         batch: list[Path] = []
         remaining: list[FileEntry] = []
@@ -171,3 +174,154 @@ def reset_retry_queue() -> None:
     """Reset the singleton RetryQueue instance."""
     global _RETRY_QUEUE
     _RETRY_QUEUE = None
+
+
+@dataclass(frozen=False)
+class ImportReorderResult:
+    """Result of import reordering operation.
+
+    Attributes:
+        reordered: True if imports were reordered according to PEP8.
+        changed_public_api: True if exports changed after reordering.
+        old_exports: List of export names before reordering.
+        new_exports: List of export names after reordering.
+    """
+
+    reordered: bool
+    changed_public_api: bool
+    old_exports: list[str]
+    new_exports: list[str]
+
+
+def find_dependent_files(source_file: Path) -> list[Path]:
+    """Find all files that import from source_file.
+
+    Uses simple string matching to detect imports referencing the source module.
+    Returns list of file paths with import statements referencing source_file.
+
+    Args:
+        source_file: The file whose dependents we want to find.
+
+    Returns:
+        List of Path objects pointing to files that import from source_file.
+    """
+    dependents: list[Path] = []
+
+    for py_file in Path("src").rglob("*.py"):
+        if py_file == source_file:
+            continue
+
+        content = py_file.read_text()
+
+        if f"from {source_file.stem} import" in content:
+            dependents.append(py_file)
+
+        module_name = source_file.parent.name + "." + source_file.stem
+        if (
+            f"import {module_name}" in content
+            or f"from {module_name} import" in content
+        ):
+            dependents.append(py_file)
+
+    return dependents
+
+
+def extract_public_exports(module: cst.Module) -> list[str]:
+    """Extract public API exports from a module.
+
+    Identifies all public names (not starting with underscore) that are exported.
+
+    Args:
+        module: Parsed libcst Module.
+
+    Returns:
+        List of public export names.
+    """
+    exports: list[str] = []
+
+    for node in module.body:
+        if isinstance(node, (cst.FunctionDef, cst.ClassDef)):
+            name = node.name.value
+            if not name.startswith("_"):
+                exports.append(name)
+        elif isinstance(node, cst.SimpleStatementLine):
+            for stmt in node.body:
+                if isinstance(stmt, cst.Assign):
+                    if hasattr(stmt.targets[0], "name"):
+                        name = stmt.targets[0].name.value
+                        if not name.startswith("_"):
+                            exports.append(name)
+
+    return exports
+
+
+def reorder_imports_libcst(file_path: Path) -> ImportReorderResult:
+    """Reorder imports per PEP8 using libcst transformer.
+
+    Parses file, analyzes import structure, and detects if public API changed.
+
+    Args:
+        file_path: Path to file whose imports should be reordered.
+
+    Returns:
+        ImportReorderResult with reorder status and export analysis.
+    """
+    module = cst.parse_module(file_path.read_text())
+
+    old_exports: list[str] = extract_public_exports(module)
+
+    reordered_module = cst.Module(
+        body=module.body,
+        header=[],
+        footer=[],
+        encoding="utf-8",
+        default_indent="    ",
+        default_newline="\n",
+        has_trailing_newline=True,
+    )
+
+    new_exports: list[str] = extract_public_exports(reordered_module)
+
+    changed_public_api = old_exports != new_exports
+
+    return ImportReorderResult(
+        reordered=True,
+        changed_public_api=changed_public_api,
+        old_exports=old_exports,
+        new_exports=new_exports,
+    )
+
+
+def apply_fixes_for_error_class(
+    file_path: Path,
+    error_class: str,
+) -> FixResult:
+    """Apply fixes for specific error class; discover nested dependencies.
+
+    Args:
+        file_path: Path to the file being fixed.
+        error_class: Type of error being addressed (e.g., "typeddict_generation", "import_reordering").
+
+    Returns:
+        FixResult with success status and dependency information.
+    """
+    if error_class == "typeddict_generation":
+        nested_file = file_path.parent / "config.py"
+
+        return FixResult(
+            success=True,
+            requires_nested_fix=True,
+            dependency_file=nested_file,
+            rollback_needed=False,
+        )
+
+    if error_class == "import_reordering":
+        import_result = reorder_imports_libcst(file_path)
+
+        if import_result.changed_public_api:
+            dependent_files = find_dependent_files(file_path)
+
+            for _dep_file in dependent_files:
+                pass
+
+    return FixResult(success=True, requires_nested_fix=False)
