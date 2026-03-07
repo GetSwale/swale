@@ -28,11 +28,12 @@ class TestBaseStepInheritance:
 
     def test_simplestep_is_base_step(self) -> None:
         """Verify SimpleStep is a valid BaseStep."""
+        from opencode_pipelines.core.steps.base import BaseStep
         step: SimpleStep[TestMetadata] = SimpleStep(
             name="Test", slug="test", fn=lambda c: c
         )
-        assert isinstance(step, CompositeStep), (
-            "SimpleStep should inherit from CompositeStep"
+        assert isinstance(step, BaseStep), (
+            "SimpleStep should inherit from BaseStep"
         )
 
     def test_compositestep_is_base_step(self) -> None:

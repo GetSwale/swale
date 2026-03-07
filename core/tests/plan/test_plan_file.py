@@ -72,7 +72,7 @@ class TestPlanFileReadState:
 ## Pipeline State
   - Plan status: `REVIEW_COMPLETE`  <!-- Leading whitespace -->
 - Implementation status: COMPLETE   <!-- Missing backticks -->
- - Validation status: **ALL_PASSED** <!-- Asterisks instead of backticks -->
+ - Validation status: **PASSING** <!-- Asterisks instead of backticks -->
 - Loop count: 2 (strategic loop)     <!-- Trailing junk -->
 - Last action: review-agent — 2026-02-25
 - Requires human review: YES***      <!-- Extra trailing markers -->

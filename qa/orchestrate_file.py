@@ -185,18 +185,18 @@ def run_pipeline(
     metadata = QAMetadata(
         strategic_max_loops=strategic_max_loops,
         tactical_max_loops=tactical_max_loops,
+        php_file=php_file,
+        rel_path=rel_path,
+        rel_noext=rel_noext,
+        analysis_file=analysis_file,
     )
 
     gating = QAGatingManager(target=start_at, metadata=metadata) if start_at else None
 
     ctx = PipelineContext(
         runner=runner,
-        php_file=php_file,
-        rel_path=rel_path,
-        rel_noext=rel_noext,
         plan=plan,
         metadata=metadata,
-        analysis_file=analysis_file,
         run_dir=run_dir,
         gating=gating,
         start_at=start_at,

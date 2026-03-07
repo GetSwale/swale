@@ -96,15 +96,16 @@ def test_run_fallback_exit_code(tmp_dir: Path, fake_runner: FakeRunner) -> None:
 
     ctx: PipelineContext[QAMetadata] = PipelineContext(
         runner=fake_runner,
-        php_file=Path("Test.php"),
-        rel_path="Test.php",
-        rel_noext="Test",
         plan=plan,
         run_dir=run_dir,
-        metadata=QAMetadata(),
+        metadata=QAMetadata(
+            php_file=Path("Test.php"),
+            rel_path="Test.php",
+            rel_noext="Test",
+            test_exit_code=None,  # Trigger fallback
+        ),
         start_at=None,
         force=False,
-        test_exit_code=None,  # Trigger fallback
         data_root=tmp_dir,
     )
 
@@ -131,15 +132,16 @@ def test_run_agent_failure(tmp_dir: Path, fake_runner: FakeRunner) -> None:
 
     ctx: PipelineContext[QAMetadata] = PipelineContext(
         runner=fake_runner,
-        php_file=Path("Test.php"),
-        rel_path="Test.php",
-        rel_noext="Test",
         plan=plan,
         run_dir=run_dir,
-        metadata=QAMetadata(),
+        metadata=QAMetadata(
+            php_file=Path("Test.php"),
+            rel_path="Test.php",
+            rel_noext="Test",
+            test_exit_code=0,
+        ),
         start_at=None,
         force=False,
-        test_exit_code=0,
         data_root=tmp_dir,
     )
 
@@ -158,15 +160,16 @@ def test_run_plan_corruption(tmp_dir: Path, fake_runner: FakeRunner) -> None:
 
     ctx: PipelineContext[QAMetadata] = PipelineContext(
         runner=fake_runner,
-        php_file=Path("Test.php"),
-        rel_path="Test.php",
-        rel_noext="Test",
         plan=plan,
         run_dir=run_dir,
-        metadata=QAMetadata(),
+        metadata=QAMetadata(
+            php_file=Path("Test.php"),
+            rel_path="Test.php",
+            rel_noext="Test",
+            test_exit_code=0,
+        ),
         start_at=None,
         force=False,
-        test_exit_code=0,
         data_root=tmp_dir,
     )
 

@@ -37,7 +37,7 @@ def test_custom_schema_read_write(tmp_path: Path) -> None:
 ## Documentation State
 - Doc status: `REVIEW_COMPLETE`
 - Writing status: `COMPLETE`
-- Review status: `ALL_PASSED`
+- Review status: `PASSING`
 - Revision count: 5
 - Current step: `final-polish`
 - Needs editor: `YES`

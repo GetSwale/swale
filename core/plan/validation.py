@@ -147,7 +147,7 @@ def plan_is_complete(plan: Path) -> bool:
         state = pf.read_state()
         # Check both the specific QA terminal state and generic COMPLETE
         # (This remains somewhat coupled but allows for migration)
-        terminal_states = {"COMPLETE", "ALL_PASSED"}
+        terminal_states = {"COMPLETE", "ALL_PASSED", "PASSING"}
         return (
             state.implementation_status in terminal_states
             and state.validation_status in terminal_states

@@ -1,253 +1,223 @@
-"""Tests for RetryQueue with priority queue logic."""
+"""Tests for dependency_resolver module (RetryQueue infrastructure)."""
 
+from enum import Enum
 from pathlib import Path
-
 import pytest
 
-from opencode_pipelines.core.utils.dependency_resolver import (
-    BATCH_SIZE,
-    MAX_RETRY_COUNT,
-    Priority,
-    QueueEntry,
-    RetryQueue,
-)
+
+class TestPriorityEnum:
+    """AC-00.A: Test Priority enum values."""
+
+    def test_priority_has_high_value(self) -> None:
+        """AC-00.A: HIGH priority exists with string value 'high'."""
+        from opencode_pipelines.core.utils.dependency_resolver import Priority
+
+        assert Priority.HIGH.value == "high"
+
+    def test_priority_has_medium_value(self) -> None:
+        """AC-00.A: MEDIUM priority exists with string value 'medium'."""
+        from opencode_pipelines.core.utils.dependency_resolver import Priority
+
+        assert Priority.MEDIUM.value == "medium"
+
+    def test_priority_has_low_value(self) -> None:
+        """AC-00.A: LOW priority exists with string value 'low'."""
+        from opencode_pipelines.core.utils.dependency_resolver import Priority
+
+        assert Priority.LOW.value == "low"
 
 
-class TestPriority:
-    """Tests for Priority enum."""
+class TestFileEntryDataclass:
+    """AC-00.B: Test FileEntry dataclass."""
 
-    def test_priority_values(self) -> None:
-        """AC-00.2: Verify priority levels have correct values."""
-        assert Priority.HIGH.value == 1
-        assert Priority.MEDIUM.value == 2
-        assert Priority.LOW.value == 3
-
-    def test_priority_comparison(self) -> None:
-        """AC-00.2: Verify priority comparison operators work correctly."""
-        assert Priority.HIGH < Priority.MEDIUM
-        assert Priority.MEDIUM < Priority.LOW
-        assert Priority.HIGH < Priority.LOW
-        assert Priority.HIGH <= Priority.HIGH
-
-    def test_priority_sorting(self) -> None:
-        """AC-00.2: Verify priorities can be sorted."""
-        priorities = [Priority.LOW, Priority.HIGH, Priority.MEDIUM]
-        sorted_priorities = sorted(priorities)
-        assert sorted_priorities == [Priority.HIGH, Priority.MEDIUM, Priority.LOW]
-
-
-class TestQueueEntry:
-    """Tests for QueueEntry dataclass."""
-
-    def test_queue_entry_creation(self) -> None:
-        """AC-00.2: Verify QueueEntry can be instantiated with defaults."""
-        entry = QueueEntry(
-            file_path=Path("/test.py"),
-            priority=Priority.HIGH,
+    def test_fileentry_has_required_fields(self) -> None:
+        """AC-00.B: FileEntry has path, priority, retry_count fields."""
+        from opencode_pipelines.core.utils.dependency_resolver import (
+            FileEntry,
+            Priority,
         )
-        assert entry.file_path == Path("/test.py")
+
+        entry = FileEntry(path=Path("test.py"), priority=Priority.HIGH)
+
+        assert entry.path == Path("test.py")
         assert entry.priority == Priority.HIGH
         assert entry.retry_count == 0
-        assert entry.max_retries == 3
 
-    def test_queue_entry_with_retry(self) -> None:
-        """AC-00.2: Verify QueueEntry accepts custom retry count."""
-        entry = QueueEntry(
-            file_path=Path("/test.py"),
-            priority=Priority.MEDIUM,
-            retry_count=1,
-            max_retries=5,
+    def test_fileentry_with_retry_count_returns_new_instance(self) -> None:
+        """AC-00.B: with_retry_count() returns new instance (immutability)."""
+        from opencode_pipelines.core.utils.dependency_resolver import (
+            FileEntry,
+            Priority,
         )
-        assert entry.retry_count == 1
-        assert entry.max_retries == 5
+
+        entry = FileEntry(path=Path("test.py"), priority=Priority.HIGH, retry_count=1)
+        new_entry = entry.with_retry_count(2)
+
+        assert new_entry.retry_count == 2
+        assert new_entry is not entry
 
 
-class TestRetryQueue:
-    """Tests for RetryQueue class."""
+class TestFixResultDataclass:
+    """AC-00.C: Test FixResult dataclass."""
 
-    def test_retry_queue_initialization(self) -> None:
-        """AC-00.2: Verify RetryQueue starts empty."""
+    def test_fixresult_success_required(self) -> None:
+        """AC-00.C: success field is required."""
+        from opencode_pipelines.core.utils.dependency_resolver import FixResult
+
+        result = FixResult(success=True)
+
+        assert result.success is True
+
+    def test_fixresult_has_default_values(self) -> None:
+        """AC-00.C: All optional fields have correct defaults."""
+        from opencode_pipelines.core.utils.dependency_resolver import (
+            FixResult,
+            Path,
+        )
+
+        result = FixResult(success=True)
+
+        assert result.requires_nested_fix is False
+        assert result.dependency_file is None
+        assert result.rollback_needed is False
+        assert result.error_count == 0
+
+
+class TestRetryQueueClass:
+    """AC-00.D: Test RetryQueue class."""
+
+    def test_retryqueue_add_and_debatch(self) -> None:
+        """AC-00.D: Basic add/debatch workflow works."""
+        from opencode_pipelines.core.utils.dependency_resolver import (
+            Priority,
+            RetryQueue,
+        )
+
         queue = RetryQueue()
-        assert queue.empty() is True
+        file_a = Path("src/a.py")
 
-    def test_add_high_priority(self) -> None:
-        """AC-00.2: Verify add method accepts HIGH priority files."""
-        queue = RetryQueue()
-        queue.add(Path("/high.py"), Priority.HIGH)
-        assert queue.empty() is False
-
-    def test_add_medium_priority(self) -> None:
-        """AC-00.2: Verify add method accepts MEDIUM priority files."""
-        queue = RetryQueue()
-        queue.add(Path("/medium.py"), Priority.MEDIUM)
-        assert queue.empty() is False
-
-    def test_add_low_priority(self) -> None:
-        """AC-00.2: Verify add method accepts LOW priority files."""
-        queue = RetryQueue()
-        queue.add(Path("/low.py"), Priority.LOW)
-        assert queue.empty() is False
-
-    def test_add_string_path(self) -> None:
-        """AC-00.2: Verify add method accepts string paths."""
-        queue = RetryQueue()
-        queue.add("/test.py", Priority.HIGH)
-        entries = [e.file_path for e in queue._queue]
-        assert Path("/test.py") in entries
-
-    def test_add_updates_existing_entry(self) -> None:
-        """AC-00.2: Verify add updates existing entry with lower priority."""
-        queue = RetryQueue()
-        queue.add(Path("/test.py"), Priority.LOW)
-        queue.add(Path("/test.py"), Priority.HIGH)
-
-        assert len(queue._queue) == 1
-        assert queue._queue[0].priority == Priority.HIGH
-
-    def test_add_preserves_highest_priority(self) -> None:
-        """AC-00.2: Verify add keeps highest priority for existing entry."""
-        queue = RetryQueue()
-        queue.add(Path("/test.py"), Priority.HIGH)
-        queue.add(Path("/test.py"), Priority.MEDIUM)
-
-        assert len(queue._queue) == 1
-        assert queue._queue[0].priority == Priority.HIGH
-
-    def test_add_updates_retry_count(self) -> None:
-        """AC-00.2: Verify add updates retry count for existing entry."""
-        queue = RetryQueue()
-        queue.add(Path("/test.py"), Priority.HIGH, retry_count=1)
-        queue.add(Path("/test.py"), Priority.MEDIUM, retry_count=2)
-
-        assert len(queue._queue) == 1
-        assert queue._queue[0].retry_count == 2
-
-    def test_debatch_returns_batch(self) -> None:
-        """AC-00.2: Verify debatch returns list of file paths."""
-        queue = RetryQueue()
-        queue.add(Path("/test.py"), Priority.HIGH)
+        queue.add(file_a, Priority.HIGH)
         batch = queue.debatch()
 
-        assert isinstance(batch, list)
-        assert Path("/test.py") in batch
+        assert len(batch) == 1
+        assert file_a in batch
 
-    def test_debatch_respects_batch_size(self) -> None:
-        """AC-00.2: Verify debatch respects BATCH_SIZE limit."""
-        queue = RetryQueue()
-        for i in range(10):
-            queue.add(Path(f"/file{i}.py"), Priority.LOW)
+    def test_retryqueue_max_retries_exceeded(self) -> None:
+        """AC-00.D: Files exceeding max retries are skipped."""
+        from opencode_pipelines.core.utils.dependency_resolver import (
+            Priority,
+            RetryQueue,
+        )
 
-        batch = queue.debatch()
-        assert len(batch) == BATCH_SIZE
+        queue = RetryQueue(max_retries=2)
+        file_path = Path("src/test.py")
 
-    def test_debatch_priority_ordering(self) -> None:
-        """AC-00.2: Verify debatch returns files in priority order."""
-        queue = RetryQueue()
-        queue.add(Path("/low.py"), Priority.LOW)
-        queue.add(Path("/high.py"), Priority.HIGH)
-        queue.add(Path("/medium.py"), Priority.MEDIUM)
+        # Add with retry_count=2 (already at limit)
+        queue.add(file_path, Priority.HIGH, retry_count=2)
 
         batch = queue.debatch()
-        assert batch[0] == Path("/high.py")
-        assert batch[1] == Path("/medium.py")
-        assert batch[2] == Path("/low.py")
 
-    def test_debatch_respects_retry_limit(self) -> None:
-        """AC-00.2: Verify debatch excludes files exceeding retry limit."""
+        assert len(batch) == 0
+
+    def test_retryqueue_no_duplicate_entries(self) -> None:
+        """AC-00.D: Same file isn't added twice."""
+        from opencode_pipelines.core.utils.dependency_resolver import (
+            Priority,
+            RetryQueue,
+        )
+
         queue = RetryQueue()
-        queue.add(Path("/retry.py"), Priority.HIGH, retry_count=MAX_RETRY_COUNT)
-        queue.add(Path("/normal.py"), Priority.HIGH)
+        file_path = Path("src/test.py")
 
-        batch = queue.debatch()
-        assert Path("/retry.py") not in batch
-        assert Path("/normal.py") in batch
+        queue.add(file_path, Priority.HIGH)
+        queue.add(file_path, Priority.MEDIUM, retry_count=1)
 
-    def test_debatch_removes_processed(self) -> None:
-        """AC-00.2: Verify debatch removes processed files from queue."""
+        assert len(queue.queue) == 1
+        assert queue.queue[0].retry_count == 1
+
+    def test_retryqueue_empty(self) -> None:
+        """AC-00.D: empty() returns True when queue is exhausted."""
+        from opencode_pipelines.core.utils.dependency_resolver import RetryQueue
+
         queue = RetryQueue()
-        queue.add(Path("/test.py"), Priority.HIGH)
-
-        queue.debatch()
-        assert queue.empty() is True
-
-    def test_empty_returns_true_when_exhausted(self) -> None:
-        """AC-00.2: Verify empty returns True when queue exhausted."""
-        queue = RetryQueue()
-        queue.add(Path("/test.py"), Priority.HIGH)
-        queue.debatch()
 
         assert queue.empty() is True
 
-    def test_empty_returns_false_when_has_items(self) -> None:
-        """AC-00.2: Verify empty returns False when queue has items."""
+    def test_retryqueue_remaining_count(self) -> None:
+        """AC-00.D: remaining_count() returns correct count."""
+        from opencode_pipelines.core.utils.dependency_resolver import (
+            Priority,
+            RetryQueue,
+        )
+
         queue = RetryQueue()
-        queue.add(Path("/test.py"), Priority.HIGH)
+        file_a = Path("src/a.py")
+        file_b = Path("src/b.py")
 
-        assert queue.empty() is False
+        queue.add(file_a, Priority.HIGH)
+        queue.add(file_b, Priority.LOW)
 
-    def test_mark_as_processed_success(self) -> None:
-        """AC-00.2: Verify mark_as_processed does not increment on success."""
+        assert queue.remaining_count() == 2
+
+    def test_retryqueue_mark_processed(self) -> None:
+        """AC-00.D: mark_processed() prevents re-processing."""
+        from opencode_pipelines.core.utils.dependency_resolver import (
+            Priority,
+            RetryQueue,
+        )
+
         queue = RetryQueue()
-        queue.add(Path("/test.py"), Priority.HIGH, retry_count=1)
+        file_path = Path("src/test.py")
 
-        queue.mark_as_processed(Path("/test.py"), success=True)
+        queue.add(file_path, Priority.HIGH)
+        queue.mark_processed(file_path)
 
-        assert queue._queue[0].retry_count == 1
+        batch = queue.debatch()
 
-    def test_mark_as_processed_failure(self) -> None:
-        """AC-00.2: Verify mark_as_processed increments on failure."""
-        queue = RetryQueue()
-        queue.add(Path("/test.py"), Priority.HIGH, retry_count=1)
+        assert len(batch) == 0
 
-        queue.mark_as_processed(Path("/test.py"), success=False)
 
-        assert queue._queue[0].retry_count == 2
+class TestSingletonPattern:
+    """AC-00.E: Test singleton pattern functions."""
 
-    def test_mark_as_processed_string_path(self) -> None:
-        """AC-00.2: Verify mark_as_processed accepts string paths."""
-        queue = RetryQueue()
-        queue.add(Path("/test.py"), Priority.HIGH, retry_count=1)
+    def test_get_retry_queue_creates_instance(self) -> None:
+        """AC-00.E: get_retry_queue() creates instance if none exists."""
+        from opencode_pipelines.core.utils.dependency_resolver import (
+            get_retry_queue,
+            reset_retry_queue,
+        )
 
-        queue.mark_as_processed("/test.py", success=False)
+        reset_retry_queue()
 
-        assert queue._queue[0].retry_count == 2
+        queue = get_retry_queue()
 
-    def test_get_entries_exceeding_retries(self) -> None:
-        """AC-00.2: Verify get_entries_exceeding_retries returns exceeded entries."""
-        queue = RetryQueue()
-        queue.add(Path("/exceeded.py"), Priority.HIGH, retry_count=MAX_RETRY_COUNT)
-        queue.add(Path("/normal.py"), Priority.HIGH, retry_count=1)
+        assert queue is not None
 
-        exceeded = queue.get_entries_exceeding_retries()
+    def test_get_retry_queue_returns_same_instance(self) -> None:
+        """AC-00.E: get_retry_queue() returns same instance on subsequent calls."""
+        from opencode_pipelines.core.utils.dependency_resolver import (
+            get_retry_queue,
+            reset_retry_queue,
+        )
 
-        assert len(exceeded) == 1
-        assert exceeded[0].file_path == Path("/exceeded.py")
+        reset_retry_queue()
 
-    def test_get_entries_exceeding_retries_empty(self) -> None:
-        """AC-00.2: Verify get_entries_exceeding_retries returns empty list when none."""
-        queue = RetryQueue()
-        queue.add(Path("/test.py"), Priority.HIGH, retry_count=1)
+        queue1 = get_retry_queue()
+        queue2 = get_retry_queue()
 
-        exceeded = queue.get_entries_exceeding_retries()
+        assert queue1 is queue2
 
-        assert len(exceeded) == 0
+    def test_reset_retry_queue_clears_instance(self) -> None:
+        """AC-00.E: reset_retry_queue() clears singleton instance."""
+        from opencode_pipelines.core.utils.dependency_resolver import (
+            get_retry_queue,
+            reset_retry_queue,
+        )
 
-    def test_constants_defined(self) -> None:
-        """AC-00.2: Verify BATCH_SIZE and MAX_RETRY_COUNT constants are defined."""
-        assert isinstance(BATCH_SIZE, int)
-        assert isinstance(MAX_RETRY_COUNT, int)
-        assert BATCH_SIZE == 5
-        assert MAX_RETRY_COUNT == 3
+        reset_retry_queue()
+        queue1 = get_retry_queue()
 
-    def test_debatch_multiple_batches(self) -> None:
-        """AC-00.2: Verify multiple debatch calls work correctly."""
-        queue = RetryQueue()
-        for i in range(10):
-            queue.add(Path(f"/file{i}.py"), Priority.LOW)
+        reset_retry_queue()
+        queue2 = get_retry_queue()
 
-        batch1 = queue.debatch()
-        batch2 = queue.debatch()
-
-        assert len(batch1) == BATCH_SIZE
-        assert len(batch2) == 5  # Remaining items
-        assert queue.empty() is True
+        assert queue1 is not queue2

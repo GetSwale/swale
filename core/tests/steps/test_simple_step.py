@@ -53,17 +53,22 @@ class MockPipelineContext(PipelineContext["MockPipelineContext"]):
         This enables the test pattern of reconstructing contexts with additional
         fields like loop iteration counters via type(ctx)(**{**ctx.__dict__, ...}).
         """
-        from opencode_pipelines.core.tests.conftest import MockCommandRunner
+        from opencode_pipelines.core.tests.conftest import (
+            MetadataFixture,
+            MockCommandRunner,
+        )
 
         runner = MockCommandRunner()
 
         super().__init__(
             runner=runner,
-            php_file=Path("test.php"),
-            rel_path="test.php",
-            rel_noext="test",
             plan=Path("plan.md"),
             run_dir=Path("/tmp/run"),
+            metadata=MetadataFixture(
+                php_file=Path("test.php"),
+                rel_path="test.php",
+                rel_noext="test",
+            ),
             start_at=None,
             force=False,
             gating=None,

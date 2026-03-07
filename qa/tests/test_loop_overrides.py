@@ -84,12 +84,12 @@ class TestPipelineLoopOverrides:
 
         ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
-            php_file=tmp_dir / "TestClass.php",
-            rel_path="web/modules/custom/test/TestClass.php",
-            rel_noext="TestClass",
             plan=tmp_dir / "TestClass.testing-plan.md",
             run_dir=tmp_dir / "run",
             metadata=QAMetadata(
+                php_file=tmp_dir / "TestClass.php",
+                rel_path="web/modules/custom/test/TestClass.php",
+                rel_noext="TestClass",
                 strategic_max_loops=5,
                 tactical_max_loops=7,
             ),
@@ -106,14 +106,14 @@ class TestPipelineLoopOverrides:
 
         ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
-            php_file=tmp_dir / "TestClass.php",
-            rel_path="web/modules/custom/test/TestClass.php",
-            rel_noext="TestClass",
             plan=tmp_dir / "TestClass.testing-plan.md",
             run_dir=tmp_dir / "run",
             start_at=None,
             force=False,
             metadata=QAMetadata(
+                php_file=tmp_dir / "TestClass.php",
+                rel_path="web/modules/custom/test/TestClass.php",
+                rel_noext="TestClass",
                 strategic_max_loops=2,
                 tactical_max_loops=3,
             ),
@@ -128,12 +128,12 @@ class TestPipelineLoopOverrides:
 
         ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
-            php_file=tmp_dir / "TestClass.php",
-            rel_path="web/modules/custom/test/TestClass.php",
-            rel_noext="TestClass",
             plan=plan_file.path,
             run_dir=tmp_dir / "run",
             metadata=QAMetadata(
+                php_file=tmp_dir / "TestClass.php",
+                rel_path="web/modules/custom/test/TestClass.php",
+                rel_noext="TestClass",
                 strategic_max_loops=4,
                 tactical_max_loops=6,
             ),
@@ -193,12 +193,12 @@ class TestPipelineLoopOverrides:
         # Create context with custom loop limits
         ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
-            php_file=tmp_dir / "TestClass.php",
-            rel_path="web/modules/custom/test/TestClass.php",
-            rel_noext="TestClass",
             plan=tmp_dir / "TestClass.testing-plan.md",
             run_dir=tmp_dir / "run",
             metadata=QAMetadata(
+                php_file=tmp_dir / "TestClass.php",
+                rel_path="web/modules/custom/test/TestClass.php",
+                rel_noext="TestClass",
                 strategic_max_loops=1,  # Override default of 2
                 tactical_max_loops=5,  # Override default of 3
             ),
@@ -252,12 +252,12 @@ class TestLoopOverridesEndToEnd:
         # Context with overrides
         ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
-            php_file=tmp_dir / "TestClass.php",
-            rel_path="web/modules/custom/test/TestClass.php",
-            rel_noext="TestClass",
             plan=plan_file.path,
             run_dir=tmp_dir / "run",
             metadata=QAMetadata(
+                php_file=tmp_dir / "TestClass.php",
+                rel_path="web/modules/custom/test/TestClass.php",
+                rel_noext="TestClass",
                 strategic_max_loops=7,
                 tactical_max_loops=9,
             ),
@@ -282,12 +282,12 @@ class TestLoopOverridesEndToEnd:
 
         ctx: PipelineContext[QAMetadata] = PipelineContext(
             runner=runner,
-            php_file=tmp_dir / "TestClass.php",
-            rel_path="web/modules/custom/test/TestClass.php",
-            rel_noext="TestClass",
             plan=tmp_dir / "TestClass.testing-plan.md",
             run_dir=tmp_dir / "run",
             metadata=QAMetadata(
+                php_file=tmp_dir / "TestClass.php",
+                rel_path="web/modules/custom/test/TestClass.php",
+                rel_noext="TestClass",
                 strategic_max_loops=2,
                 tactical_max_loops=3,
             ),

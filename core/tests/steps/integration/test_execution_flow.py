@@ -38,14 +38,18 @@ class ExecutionContext(PipelineContext[MetadataFixture]):
         force = kwargs.pop("force", False)
         gating = kwargs.pop("gating", None)
 
-        # Initialize base class first
-        super().__init__(
-            runner=runner,
+        metadata = kwargs.pop("metadata", None) or MetadataFixture(
             php_file=php_file,
             rel_path=rel_path,
             rel_noext=rel_noext,
+        )
+
+        # Initialize base class first
+        super().__init__(
+            runner=runner,
             plan=plan,
             run_dir=run_dir,
+            metadata=metadata,
             start_at=start_at,
             force=force,
             gating=gating,
@@ -93,10 +97,12 @@ class TestFullHierarchyExecution:
         outer_seq.add_step("outer-2", "o2", make_step("outer-2"))
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             runner=MockCommandRunner(),
-            php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,

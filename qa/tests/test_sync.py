@@ -34,7 +34,10 @@ Total gaps identified: 1
     pipeline = QAPipeline()
     metadata = QAMetadata()
     ctx: PipelineContext[QAMetadata] = PipelineContext(
-        runner=MagicMock(), plan=plan_path, run_dir=tmp_path / "run", metadata=metadata
+        runner=MagicMock(),
+        plan=plan_path,
+        run_dir=tmp_path / "run",
+        metadata=metadata,
     )
 
     # Verify initial state in context
@@ -81,7 +84,10 @@ Total gaps identified: 1
     pipeline = QAPipeline()
     metadata = QAMetadata(tactical_iteration=1, tactical_max_loops=3)
     ctx: PipelineContext[QAMetadata] = PipelineContext(
-        runner=MagicMock(), plan=plan_path, run_dir=tmp_path / "run", metadata=metadata
+        runner=MagicMock(),
+        plan=plan_path,
+        run_dir=tmp_path / "run",
+        metadata=metadata,
     )
 
     # Modify plan file
@@ -123,7 +129,10 @@ Total gaps identified: 1
     pipeline = QAPipeline()
     metadata = QAMetadata(strategic_iteration=1, strategic_max_loops=3)
     ctx: PipelineContext[QAMetadata] = PipelineContext(
-        runner=MagicMock(), plan=plan_path, run_dir=tmp_path / "run", metadata=metadata
+        runner=MagicMock(),
+        plan=plan_path,
+        run_dir=tmp_path / "run",
+        metadata=metadata,
     )
 
     # Modify plan file

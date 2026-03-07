@@ -460,13 +460,16 @@ class TestRehydrationIntegration:
 
         from opencode_pipelines.core.models.models import PipelineContext
         from opencode_pipelines.core.runner import CommandRunner
+        from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
         ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(
             runner=runner,
-            php_file=Path("/workspace/test.php"),
-            rel_path="test.php",
-            rel_noext="test",
+            metadata=MetadataFixture(
+                php_file=Path("/workspace/test.php"),
+                rel_path="test.php",
+                rel_noext="test",
+            ),
             plan=tmp_dir / "plan.md",
             run_dir=tmp_dir / "nonexistent_run_dir",  # No checkpoints here
             start_at="validate",

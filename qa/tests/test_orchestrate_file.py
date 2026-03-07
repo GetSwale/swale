@@ -187,12 +187,12 @@ def test_step_review_stops_on_human_review(
 
     ctx = m.PipelineContext(
         runner=fake_runner,
-        php_file=Path("Foo.php"),
-        rel_path="Foo.php",
-        rel_noext="Foo",
         plan=plan,
         run_dir=run_dir,
         metadata=QAMetadata(
+            php_file=Path("Foo.php"),
+            rel_path="Foo.php",
+            rel_noext="Foo",
             strategic_max_loops=3,
             tactical_max_loops=3,
         ),
@@ -224,12 +224,12 @@ def test_step_review_allows_human_review_if_start_at_review(
 
     ctx = m.PipelineContext(
         runner=fake_runner,
-        php_file=Path("Foo.php"),
-        rel_path="Foo.php",
-        rel_noext="Foo",
         plan=plan,
         run_dir=run_dir,
         metadata=QAMetadata(
+            php_file=Path("Foo.php"),
+            rel_path="Foo.php",
+            rel_noext="Foo",
             strategic_max_loops=3,
             tactical_max_loops=3,
         ),
@@ -703,12 +703,12 @@ def diff_test_setup(mock_project_roots: Any, fake_runner: FakeRunner) -> Any:
 
     return p_models.PipelineContext(
         runner=fake_runner,
-        php_file=mock_project_roots / _rel(),
-        rel_path=_rel(),
-        rel_noext="Foo",
         plan=plan,
         run_dir=mock_project_roots / "run",
         metadata=QAMetadata(
+            php_file=mock_project_roots / _rel(),
+            rel_path=_rel(),
+            rel_noext="Foo",
             strategic_max_loops=1,
             tactical_max_loops=1,
         ),

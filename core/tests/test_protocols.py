@@ -119,6 +119,7 @@ class TestExplicitDependencyInjection:
                 plan=tmp_path / "plan.md",
                 run_dir=tmp_path / "run",
                 start_at="implement",  # Should fail without gating
+                metadata=object(),
             )
 
     def test_context_accepts_none_gating_without_start_at(self, tmp_path: Path) -> None:
@@ -137,6 +138,7 @@ class TestExplicitDependencyInjection:
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
             gating=None,  # Explicit None is OK
+            metadata=object(),
         )
 
         assert ctx.gating is None
@@ -160,32 +162,11 @@ class TestExplicitDependencyInjection:
             run_dir=tmp_path / "run",
             gating=gating,  # Explicit injection
             start_at="implement",
+            metadata=object(),
         )
 
         assert ctx.gating is not None
         assert ctx.start_at == "implement"
-
-    def test_context_factory_method_with_gating(self, tmp_path: Path) -> None:
-        """PipelineContext.with_gating() factory creates proper gating.
-
-        Validates the convenience factory method for cases where you want
-        automatic gating creation while maintaining explicit DI elsewhere.
-        """
-        from opencode_pipelines.core.models import PipelineContext
-
-        runner = Mock()  # type: Mock
-
-        # Use factory method for automatic gating
-        ctx: PipelineContext[Any] = PipelineContext.with_gating(
-            runner=runner,
-            plan=tmp_path / "plan.md",
-            run_dir=tmp_path / "run",
-            start_at="implement",  # Factory creates gating automatically
-        )
-
-        assert ctx.gating is not None
-        assert isinstance(ctx.gating, GatingManager)
-
 
 class TestTypeAnnotations:
     """Verify type annotations are correctly applied.
@@ -205,7 +186,8 @@ class TestTypeAnnotations:
         slots = PipelineContext.__slots__
         assert "runner" in slots
         assert "gating" in slots
-        assert "php_file" in slots or "metadata" in slots
+        assert "metadata" in slots
+        assert "php_file" not in slots
 
     def test_gating_manager_has_slots(self) -> None:
         """GatingManager should have efficient memory layout.

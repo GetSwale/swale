@@ -91,20 +91,28 @@ class TestGatingManagerIntegration:
     """Test GatingManager integration with PipelineContext."""
 
     def test_context_auto_initializes_gating(self, tmp_path: Path) -> None:
-        """Verify PipelineContext creates GatingManager via with_gating factory."""
+        """Verify PipelineContext creates GatingManager via factory."""
         from opencode_pipelines.core.models import PipelineContext
+        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         runner = Mock()  # type: Mock
 
-        ctx: PipelineContext[object] = PipelineContext.with_gating(
-            runner=runner,
+        metadata = MetadataFixture(
             php_file=tmp_path / "Foo.php",
             rel_path="Foo.php",
             rel_noext="Foo",
+        )
+        gating = create_gating_manager_from_context("implement")
+
+        ctx: PipelineContext[MetadataFixture] = PipelineContext(
+            runner=runner,
+            metadata=metadata,
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
             start_at="implement",
             force=False,
+            gating=gating,
             data_root=tmp_path,
         )
 
@@ -116,30 +124,40 @@ class TestGatingManagerIntegration:
         """Verify gating state persists when context is replaced."""
 
         from opencode_pipelines.core.models import PipelineContext
+        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         runner = Mock()  # type: Mock
 
-        ctx: PipelineContext[object] = PipelineContext.with_gating(
-            runner=runner,
+        metadata = MetadataFixture(
             php_file=tmp_path / "Foo.php",
             rel_path="Foo.php",
             rel_noext="Foo",
+        )
+        gating = create_gating_manager_from_context("implement")
+
+        ctx: PipelineContext[MetadataFixture] = PipelineContext(
+            runner=runner,
+            metadata=metadata,
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
             start_at="implement",
             force=False,
+            gating=gating,
             data_root=tmp_path,
         )
 
         # Unlock gating
-        ctx.gating.unlock_if_match("implement")  # type: ignore[union-attr]
-        assert ctx.gating.is_unlocked is True  # type: ignore[union-attr]
+        assert ctx.gating is not None
+        ctx.gating.unlock_if_match("implement")
+        assert ctx.gating.is_unlocked is True
 
         # Replace context (simulating step execution)
         new_ctx = ctx.replace(total_loops=ctx.total_loops + 1)
 
         # Gating should persist through replacement
-        assert new_ctx.gating.is_unlocked is True  # type: ignore[union-attr]
+        assert new_ctx.gating is not None
+        assert new_ctx.gating.is_unlocked is True
 
 
 class TestCreateGatingManagerFromContext:

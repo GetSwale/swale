@@ -8,43 +8,63 @@ from pathlib import Path
 class Priority(Enum):
     """Priority levels for file processing."""
 
-    HIGH = 1
-    MEDIUM = 2
-    LOW = 3
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
 
     def __lt__(self, other: object) -> bool:
-        """Compare priority for sorting (lower value = higher priority)."""
+        """Compare priority for sorting."""
         if not isinstance(other, Priority):
             return NotImplemented
-        return self.value < other.value
+        order = {"high": 0, "medium": 1, "low": 2}
+        return order[self.value] < order[other.value]
 
     def __le__(self, other: object) -> bool:
         """Compare priority for sorting."""
         if not isinstance(other, Priority):
             return NotImplemented
-        return self.value <= other.value
+        order = {"high": 0, "medium": 1, "low": 2}
+        return order[self.value] <= order[other.value]
 
     def __gt__(self, other: object) -> bool:
         """Compare priority for sorting."""
         if not isinstance(other, Priority):
             return NotImplemented
-        return self.value > other.value
+        order = {"high": 0, "medium": 1, "low": 2}
+        return order[self.value] > order[other.value]
 
     def __ge__(self, other: object) -> bool:
         """Compare priority for sorting."""
         if not isinstance(other, Priority):
             return NotImplemented
-        return self.value >= other.value
+        order = {"high": 0, "medium": 1, "low": 2}
+        return order[self.value] >= order[other.value]
 
 
-@dataclass(frozen=False)
-class QueueEntry:
+@dataclass(frozen=True)
+class FileEntry:
     """Single entry in the retry queue."""
 
-    file_path: Path
+    path: Path
     priority: Priority
     retry_count: int = 0
-    max_retries: int = 3
+
+    def with_retry_count(self, count: int) -> "FileEntry":
+        """Return new instance with updated retry count."""
+        from dataclasses import replace
+
+        return replace(self, retry_count=count)
+
+
+@dataclass(frozen=True)
+class FixResult:
+    """Result of a fix attempt."""
+
+    success: bool
+    requires_nested_fix: bool = False
+    dependency_file: Path | None = None
+    rollback_needed: bool = False
+    error_count: int = 0
 
 
 BATCH_SIZE: int = 5
@@ -55,11 +75,17 @@ MAX_RETRY_COUNT: int = 3
 class RetryQueue:
     """Manages file processing with dependency-aware retry logic."""
 
-    _queue: list[QueueEntry] = field(default_factory=list, init=False)
+    max_retries: int = 3
+    _queue: list[FileEntry] = field(default_factory=list, init=False)
 
     def __post_init__(self) -> None:
         """Initialize empty queue."""
         self._queue = []
+
+    @property
+    def queue(self) -> list[FileEntry]:
+        """Expose queue for tests."""
+        return self._queue
 
     def add(
         self, file_path: Path | str, priority: Priority, retry_count: int = 0
@@ -74,19 +100,38 @@ class RetryQueue:
         if isinstance(file_path, str):
             file_path = Path(file_path)
 
-        for entry in self._queue:
-            if entry.file_path == file_path:
-                entry.priority = min(entry.priority, priority)
-                entry.retry_count = retry_count
+        for i, entry in enumerate(self._queue):
+            if entry.path == file_path:
+                new_priority = min(entry.priority, priority)
+                self._queue[i] = FileEntry(
+                    path=file_path,
+                    priority=new_priority,
+                    retry_count=retry_count,
+                )
                 return
 
         self._queue.append(
-            QueueEntry(
-                file_path=file_path,
+            FileEntry(
+                path=file_path,
                 priority=priority,
                 retry_count=retry_count,
             )
         )
+
+    def remaining_count(self) -> int:
+        """Return number of entries in the queue."""
+        return len(self._queue)
+
+    def mark_processed(self, file_path: Path | str) -> None:
+        """Mark a file as processed (remove from queue)."""
+        if isinstance(file_path, str):
+            file_path = Path(file_path)
+
+        self._queue = [e for e in self._queue if e.path != file_path]
+
+    def empty(self) -> bool:
+        """Check if queue is exhausted."""
+        return len(self._queue) == 0
 
     def debatch(self) -> list[Path]:
         """Return next batch up to BATCH_SIZE for parallel processing.
@@ -94,15 +139,17 @@ class RetryQueue:
         Returns:
             List of file paths sorted by priority and retry count.
         """
-        self._queue.sort(key=lambda e: (e.priority.value, e.retry_count))
+        # Sort such that higher priority (lower order value) comes first
+        order = {"high": 0, "medium": 1, "low": 2}
+        self._queue.sort(key=lambda e: (order[e.priority.value], e.retry_count))
 
         batch: list[Path] = []
-        remaining: list[QueueEntry] = []
+        remaining: list[FileEntry] = []
 
         for entry in self._queue:
-            if entry.retry_count < MAX_RETRY_COUNT:
+            if entry.retry_count < self.max_retries:
                 if len(batch) < BATCH_SIZE:
-                    batch.append(entry.file_path)
+                    batch.append(entry.path)
                 else:
                     remaining.append(entry)
             else:
@@ -111,34 +158,19 @@ class RetryQueue:
         self._queue = remaining
         return batch
 
-    def empty(self) -> bool:
-        """Check if queue is exhausted.
 
-        Returns:
-            True if no entries remain in the queue.
-        """
-        return len(self._queue) == 0
+_RETRY_QUEUE: RetryQueue | None = None
 
-    def mark_as_processed(self, file_path: Path | str, success: bool) -> None:
-        """Mark a file as processed and increment retry count if failed.
 
-        Args:
-            file_path: Path to the processed file.
-            success: True if processing succeeded, False otherwise.
-        """
-        if isinstance(file_path, str):
-            file_path = Path(file_path)
+def get_retry_queue() -> RetryQueue:
+    """Get the singleton RetryQueue instance."""
+    global _RETRY_QUEUE
+    if _RETRY_QUEUE is None:
+        _RETRY_QUEUE = RetryQueue()
+    return _RETRY_QUEUE
 
-        for entry in self._queue:
-            if entry.file_path == file_path:
-                if not success:
-                    entry.retry_count += 1
-                break
 
-    def get_entries_exceeding_retries(self) -> list[QueueEntry]:
-        """Get all entries that have exceeded retry limit.
-
-        Returns:
-            List of QueueEntries with retry_count >= MAX_RETRY_COUNT.
-        """
-        return [e for e in self._queue if e.retry_count >= MAX_RETRY_COUNT]
+def reset_retry_queue() -> None:
+    """Reset the singleton RetryQueue instance."""
+    global _RETRY_QUEUE
+    _RETRY_QUEUE = None

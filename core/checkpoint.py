@@ -163,6 +163,9 @@ class StateCheckpoint:
             rel_noext=str(ctx_data.get("rel_noext", "")),
             plan=str(ctx_data.get("plan", "")),
             run_dir=str(ctx_data.get("run_dir", "")),
+            total_loops=int(ctx_data.get("total_loops", 0)),
+            dynamic_fields=cast("dict[str, object]", ctx_data.get("dynamic_fields", {})),
+            test_exit_code=ctx_data.get("test_exit_code") if ctx_data.get("test_exit_code") is None else int(cast(object, ctx_data["test_exit_code"])),
             plan_status=PlanStatus(ctx_data.get("plan_status", PlanStatus.DRAFT)),
             implementation_status=ImplementationStatus(
                 ctx_data.get("implementation_status", ImplementationStatus.NOT_STARTED)
