@@ -910,7 +910,7 @@ class TestGenericStepHandling:
     ) -> None:
         """Test handling of steps without _execute method.
 
-        Steps missing _execute should raise RuntimeError with helpful message.
+        Steps missing _execute should raise ValueError with helpful message.
         """
 
         # Create a mock step object that looks like a step but lacks _execute
@@ -926,8 +926,8 @@ class TestGenericStepHandling:
             trace_enabled=True
         )
 
-        # The error is wrapped in RuntimeError by the execute method
-        with pytest.raises(RuntimeError, match="No execution strategy registered"):
+        # The error is raised directly without wrapping (no double-wrapping)
+        with pytest.raises(ValueError, match="No execution strategy registered"):
             executor_no_trace.execute(mock_step, pipeline_context_with_gating)
 
 

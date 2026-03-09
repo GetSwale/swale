@@ -189,8 +189,20 @@ class MiddlewareChain(Generic[T]):
         for mw in self._middlewares:
             try:
                 mw.on_exception(step, ctx, exception)
-            except Exception:
-                pass  # Don't let middleware errors mask original exception
+            except (AttributeError, TypeError) as middleware_error:
+                import traceback
+
+                print(
+                    f"⚠️  Middleware '{type(mw).__name__}' on_exception failed: {middleware_error}"
+                )
+                print(traceback.format_exc())
+            except Exception as middleware_error:
+                import traceback
+
+                print(
+                    f"⚠️  Middleware '{type(mw).__name__}' raised unexpected error: {middleware_error}"
+                )
+                print(traceback.format_exc())
 
 
 class CheckpointMiddleware(ExecutionMiddleware[T]):
@@ -277,6 +289,8 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
 
             # Create checkpoint (lines 721-735)
             run_dir_raw = getattr(ctx, "run_dir", "")
+            # Convert dict[str, int] to dict[str, object] for type compatibility
+            dynamic_fields: dict[str, object] = dict(loop_counters)
             checkpoint = StateCheckpoint(
                 php_file=str(getattr(ctx, "php_file", "")),
                 rel_path=getattr(ctx, "rel_path", ""),
@@ -284,7 +298,7 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
                 plan=str(getattr(ctx, "plan", "")),
                 run_dir=str(run_dir_raw) if run_dir_raw else "",
                 total_loops=getattr(ctx, "total_loops", 0),
-                dynamic_fields=loop_counters,
+                dynamic_fields=dynamic_fields,
                 test_exit_code=test_exit_code,
                 plan_status=plan_status,
                 implementation_status=implementation_status,

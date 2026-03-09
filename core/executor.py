@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Generic, TypeVar
 
@@ -171,26 +170,37 @@ class PipelineExecutor(Generic[T]):
             result = self._visit(blueprint, ctx)
             self._middleware_chain.after_all(result)
             return result
-        except Exception as e:
-            if isinstance(
-                e,
-                (
-                    PipelineStop,
-                    MaxLoopsExceeded,
-                    HumanReviewRequired,
-                    NonTestEditsDetected,
-                ),
-            ):
-                with contextlib.suppress(Exception):
-                    self._middleware_chain.on_exception(blueprint, ctx, e)
-                raise
-
-            slug = blueprint.slug if hasattr(blueprint, "slug") else "unknown"
-
-            with contextlib.suppress(Exception):
+        except (
+            PipelineStop,
+            MaxLoopsExceeded,
+            HumanReviewRequired,
+            NonTestEditsDetected,
+        ) as e:
+            try:
                 self._middleware_chain.on_exception(blueprint, ctx, e)
+            except (AttributeError, TypeError) as middleware_error:
+                import traceback
 
-            raise RuntimeError(f"Step '{slug}' failed: {e}") from e
+                print(f"⚠️  Middleware on_exception failed: {middleware_error}")
+                print(traceback.format_exc())
+            raise
+
+        except Exception as e:
+            slug = getattr(blueprint, "slug", "unknown")
+
+            import traceback
+
+            print(f"❌ Step '{slug}' failed with {type(e).__name__}: {e}")
+            print(traceback.format_exc())
+
+            try:
+                self._middleware_chain.on_exception(blueprint, ctx, e)
+            except (AttributeError, TypeError) as middleware_error:
+                import traceback
+
+                print(f"⚠️  Middleware on_exception failed: {middleware_error}")
+
+            raise
 
     def _visit(self, step: BaseStep[T], ctx: PipelineContext[T]) -> PipelineContext[T]:
         """Dispatch execution to registered strategy.
@@ -208,10 +218,13 @@ class PipelineExecutor(Generic[T]):
                 return result
             raise ValueError(f"Visited object {type(step)} has no 'slug' attribute")
 
-        if hasattr(step, "should_run") and not isinstance(step, LoopSequence):
-            if not step.should_run(ctx):
-                self._record_skip(step.slug)
-                return ctx
+        if (
+            hasattr(step, "should_run")
+            and not isinstance(step, LoopSequence)
+            and not step.should_run(ctx)
+        ):
+            self._record_skip(step.slug)
+            return ctx
 
         try:
             self._middleware_chain.before_step(step, ctx)
@@ -228,8 +241,20 @@ class PipelineExecutor(Generic[T]):
             return result
 
         except Exception as e:
-            with contextlib.suppress(Exception):
+
+            import traceback
+
+            print(f"❌ Step '{step.slug}' failed with {type(e).__name__}: {e}")
+            print(traceback.format_exc())
+
+            try:
                 self._middleware_chain.on_exception(step, ctx, e)
+            except (AttributeError, TypeError) as middleware_error:
+                import traceback
+
+                print(f"⚠️  Middleware on_exception failed for '{step.slug}': {middleware_error}")
+                print(traceback.format_exc())
+
             raise
 
     def _contains_slug(self, step: BaseStep[T], slug: str) -> bool:
@@ -248,8 +273,11 @@ class PipelineExecutor(Generic[T]):
         if hasattr(step, "contains_slug"):
             try:
                 return step.contains_slug(slug)
-            except (AttributeError, TypeError):
-                pass
+            except (AttributeError, TypeError) as e:
+                import traceback
+
+                print(f"⚠️  contains_slug failed for {type(step).__name__}: {e}")
+                print(traceback.format_exc())
 
         if hasattr(step, "child_slugs"):
             child_slugs = getattr(step, "child_slugs", [])

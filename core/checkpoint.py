@@ -157,15 +157,18 @@ class StateCheckpoint:
         else:
             metadata_data = {}
 
+        total_loops_raw = ctx_data.get("total_loops")
+        test_exit_code_raw = ctx_data.get("test_exit_code")
+
         return cls(
             php_file=str(ctx_data.get("php_file", "")),
             rel_path=str(ctx_data.get("rel_path", "")),
             rel_noext=str(ctx_data.get("rel_noext", "")),
             plan=str(ctx_data.get("plan", "")),
             run_dir=str(ctx_data.get("run_dir", "")),
-            total_loops=int(ctx_data.get("total_loops", 0)),
+            total_loops=int(total_loops_raw) if isinstance(total_loops_raw, int) else 0,
             dynamic_fields=cast("dict[str, object]", ctx_data.get("dynamic_fields", {})),
-            test_exit_code=ctx_data.get("test_exit_code") if ctx_data.get("test_exit_code") is None else int(cast(object, ctx_data["test_exit_code"])),
+            test_exit_code=int(test_exit_code_raw) if isinstance(test_exit_code_raw, int) else None,
             plan_status=PlanStatus(ctx_data.get("plan_status", PlanStatus.DRAFT)),
             implementation_status=ImplementationStatus(
                 ctx_data.get("implementation_status", ImplementationStatus.NOT_STARTED)
