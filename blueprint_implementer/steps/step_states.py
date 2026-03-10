@@ -1,16 +1,25 @@
 """Domain-specific types for blueprint subtask state management."""
 
-from dataclasses import dataclass
+from contextlib import suppress
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
+from typing import Generic, Sequence, TypeVar
 
 from opencode_pipelines.core.checkpoint import (
     AuditEntry,
     StepState,
     StepStateManager,
+    StepStatus,
 )
-from opencode_pipelines.core.interfaces import RetryStrategyProtocol
+from opencode_pipelines.core.interfaces import (
+    GenericStepStateManagerProtocol,
+    RetryStrategyProtocol,
+)
 from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
+
+# Generic type variable for BlueprintStepState subclassing
+T = TypeVar("T", bound="BlueprintStepState")
 
 
 class SubtaskCompletionStatus(Enum):
@@ -63,17 +72,24 @@ class BlueprintStepState(StepState):
             }
     """
 
-    status: SubtaskCompletionStatus | None = None  # type: ignore[assignment]
     retry_strategy: RetryStrategyProtocol | None = None
 
     def __post_init__(self) -> None:
-        """Initialize retry strategy and default status if not provided."""
-        if self.status is None:
-            object.__setattr__(self, "status", SubtaskCompletionStatus.PENDING)
+        """Initialize retry strategy and convert status to domain-specific enum."""
         if self.retry_strategy is None:
             object.__setattr__(self, "retry_strategy", DefaultRetryStrategy())
 
-    def transition_to(self, new_status: str | SubtaskCompletionStatus) -> None:
+        # Convert core StepStatus to SubtaskCompletionStatus for consistency
+        current_status = self.status
+        if isinstance(current_status, StepStatus):
+            with suppress(ValueError):
+                object.__setattr__(
+                    self,
+                    "status",
+                    SubtaskCompletionStatus(current_status.value),
+                )
+
+    def transition_to(self, new_status: object) -> None:
         """Transition to a new status with domain-specific audit logging.
 
         Args:
@@ -91,8 +107,12 @@ class BlueprintStepState(StepState):
         """
         if isinstance(new_status, SubtaskCompletionStatus):
             new_status_value = new_status.value
-        else:
+        elif isinstance(new_status, str):
             new_status_value = new_status
+        else:
+            raise TypeError(
+                f"Expected str or SubtaskCompletionStatus, got {type(new_status)}"
+            )
 
         old_status = self.status
 
@@ -199,7 +219,9 @@ class BlueprintStepState(StepState):
         }
 
 
-class BlueprintStepStateManager(StepStateManager):
+class BlueprintStepStateManager(
+    StepStateManager[BlueprintStepState], GenericStepStateManagerProtocol[BlueprintStepState]
+):
     """Manager for tracking multiple blueprint subtask states.
 
     Extends core StepStateManager base class with:
@@ -237,19 +259,28 @@ class BlueprintStepStateManager(StepStateManager):
         super().__init__(retry_strategy=retry_strategy)
         self.target_dir = target_dir
 
-    def get_or_create(  # type: ignore[override]
-        self, step_id: str, retry_strategy: RetryStrategyProtocol | None = None
-    ) -> BlueprintStepState:
+    def get_all(self) -> Sequence[BlueprintStepState]:
+        """Get all tracked subtask states.
+
+        Returns:
+            Read-only sequence of BlueprintStepState instances in prefix order
+
+        Example:
+            manager = BlueprintStepStateManager(target_dir=Path("/workspace/project"))
+            manager.get_or_create("_00")
+            manager.get_or_create("_01")
+
+            states = manager.get_all()  # [BlueprintStepState("_00"), ...]
+        """
+        return list(self._states.values())
+
+    def get_or_create(self, step_id: str) -> BlueprintStepState:
         """Get existing subtask state or create new one.
 
         Args:
             step_id: Subtask prefix (e.g., "_00", "_01"). Matches blueprint filename pattern.
                 Example: "03-loop-strategy-retry-queue.subtask_00.retry_queue_core_data_structures.md"
                          → step_id = "_00"
-
-            retry_strategy: Optional strategy for this specific state. If not provided,
-                uses the manager's retry_strategy. This allows per-state customization
-                while maintaining inheritance from manager by default.
 
         Returns:
             BlueprintStepState instance (existing or newly created with default values)
@@ -258,30 +289,17 @@ class BlueprintStepStateManager(StepStateManager):
             manager = BlueprintStepStateManager(target_dir=Path("/workspace/project"))
             state = manager.get_or_create("_00")
             # Creates new state for subtask _00, inherits manager's retry_strategy
-            
-            from opencode_pipelines.core.utils.retry_strategies import FixedBackoffStrategy
-            state2 = manager.get_or_create("_01", retry_strategy=FixedBackoffStrategy())
-            # State _01 uses FixedBackoffStrategy instead of manager's strategy
         """
         if step_id not in self._states:
-            effective_strategy = (
-                retry_strategy
-                if retry_strategy is not None
-                else self.retry_strategy
-            )
-            
-            object.__setattr__(
-                self,
-                "_states",
-                {
-                    **self._states,
-                    step_id: BlueprintStepState(
-                        step_id=step_id, retry_strategy=effective_strategy
-                    ),
-                },
-            )
+            new_states = {
+                **self._states,
+                step_id: BlueprintStepState(
+                    step_id=step_id, retry_strategy=self.retry_strategy
+                ),
+            }
+            object.__setattr__(self, "_states", new_states)
 
-        return self._states[step_id]  # type: ignore[return-value]
+        return self._states[step_id]
 
     def should_resume(self, completed_statuses: set[str] | None = None) -> list[str]:
         """Determine which subtask prefixes need to be re-executed.
@@ -318,13 +336,52 @@ class BlueprintStepStateManager(StepStateManager):
                     }
                     Result: [] (hard stop, pipeline should exit with error code 1)
         """
+        if completed_statuses is None:
+            completed_statuses = {"complete"}
+
         # Check for max_retries_exceeded first (hard stop)
         for state in self._states.values():
-            if state.status == "max_retries_exceeded":
+            status = state.status
+            if isinstance(status, SubtaskCompletionStatus):
+                if status == SubtaskCompletionStatus.MAX_RETRIES_EXCEEDED:
+                    return []
+            elif isinstance(status, str) and status == "max_retries_exceeded":
                 return []
 
-        # Use parent implementation (already handles resume logic correctly)
-        return super().should_resume(completed_statuses=completed_statuses)
+        # Collect steps that need re-execution (custom logic for domain-specific enum)
+        to_resume: list[str] = []
+
+        for step_id, state in self._states.items():
+            status = state.status
+
+            # Skip completed statuses
+            if isinstance(status, SubtaskCompletionStatus):
+                if status.value in completed_statuses:
+                    continue
+            elif isinstance(status, str) and status in completed_statuses:
+                continue
+
+            # Include PENDING or FAILED steps where should_retry() is True
+            if (
+                isinstance(status, SubtaskCompletionStatus)
+                and (
+                    status == SubtaskCompletionStatus.PENDING
+                    or (
+                        status == SubtaskCompletionStatus.FAILED
+                        and state.should_retry()
+                    )
+                    or status == SubtaskCompletionStatus.IN_PROGRESS
+                )
+            ) or (
+                isinstance(status, str)
+                and (
+                    status in ("pending", "in_progress")
+                    or (status == "failed" and state.should_retry())
+                )
+            ):
+                to_resume.append(step_id)
+
+        return to_resume
 
     def initialize_subtask(
         self,
@@ -343,7 +400,7 @@ class BlueprintStepStateManager(StepStateManager):
             - Updates internal state with PENDING status
             - Creates status.md and status.json files via MarkdownParserUtility.save_bidirectional()
             - Creates history.md and history.json files via MarkdownParserUtility.save_bidirectional()
-            
+
         Integration Pattern:
             Uses MarkdownParserUtility for bidirectional sync between JSON data structures
             and human-readable markdown format. Files are created in target_dir with
@@ -390,21 +447,6 @@ class BlueprintStepStateManager(StepStateManager):
         MarkdownParserUtility.save_bidirectional(
             md_path=history_md_path, json_data=history_dict
         )
-
-    def get_all(self) -> list[BlueprintStepState]:  # type: ignore[override]
-        """Get all tracked subtask states.
-
-        Returns:
-            List of BlueprintStepState instances in prefix order
-
-        Example:
-            manager = BlueprintStepStateManager(target_dir=Path("/workspace/project"))
-            manager.get_or_create("_00")
-            manager.get_or_create("_01")
-
-            states = manager.get_all()  # [BlueprintStepState("_00"), ...]
-        """
-        return list(self._states.values())  # type: ignore[arg-type]
 
 
 __all__ = ["BlueprintStepState", "BlueprintStepStateManager", "SubtaskCompletionStatus"]

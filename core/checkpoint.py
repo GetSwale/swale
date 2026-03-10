@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from enum import Enum
 import json
 from pathlib import Path
-from typing import Any, Optional, cast
+from typing import Any, Generic, Optional, Sequence, TypeVar, cast
 
 from opencode_pipelines.core.domain_types import (
     ImplementationStatus,
@@ -18,6 +18,8 @@ from opencode_pipelines.core.interfaces import (
     StepStateProtocol,
 )
 from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
+
+
 
 
 @dataclass(frozen=False)
@@ -311,8 +313,13 @@ class StepState:
         )
 
 
+
+# Generic type variable for domain-specific StepStateManager implementations
+T = TypeVar("T", bound=StepState)
+
 @dataclass(frozen=False)
-class StepStateManager(StepStateManagerProtocol):
+class StepStateManager(StepStateManagerProtocol, Generic[T]):
+    """Generic base class for managing multiple step states with type-safe returns. T defaults to StepState but can be overridden by domain subclasses."""
     """Base implementation of StepStateManagerProtocol for managing multiple step states.
 
     This provides orchestration logic for tracking sequential steps, including:
@@ -326,7 +333,7 @@ class StepStateManager(StepStateManagerProtocol):
         retry_strategy: Strategy for calculating backoff delays (default: DefaultRetryStrategy)
     """
 
-    _states: dict[str, "StepState"] = field(default_factory=dict)
+    _states: dict[str, T] = field(default_factory=dict)
     _order: list[str] = field(default_factory=list)
     retry_strategy: RetryStrategyProtocol | None = None
 
@@ -334,7 +341,7 @@ class StepStateManager(StepStateManagerProtocol):
         if self.retry_strategy is None:
             object.__setattr__(self, "retry_strategy", DefaultRetryStrategy())
 
-    def get_or_create(self, step_id: str) -> "StepStateProtocol":
+    def get_or_create(self, step_id: str) -> T:
         """Get existing step state or create new one.
 
         Args:
@@ -344,17 +351,17 @@ class StepStateManager(StepStateManagerProtocol):
             StepState instance (existing or newly created with default values)
         """
         if step_id not in self._states:
-            state = StepState(step_id=step_id)
-            self._states[step_id] = state
+            state: T = StepState(step_id=step_id)  # type: ignore[assignment]
+            object.__setattr__(self, "_states", {**self._states, step_id: state})
             self._order.append(step_id)
 
         return self._states[step_id]
 
-    def get_all(self) -> list["StepStateProtocol"]:
+    def get_all(self) -> Sequence[T]:
         """Get all tracked step states.
 
         Returns:
-            List of all StepState instances in tracking order (insertion order preserved)
+            Read-only sequence of all StepState instances in tracking order (insertion order preserved)
         """
         return [self._states[step_id] for step_id in self._order]
 
@@ -436,7 +443,7 @@ class StepStateManager(StepStateManagerProtocol):
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> "StepStateManager":
+    def from_dict(cls, data: dict[str, object]) -> "StepStateManager[StepState]":
         """Create StepStateManager from dictionary (JSON deserialization).
 
         Args:
@@ -447,7 +454,8 @@ class StepStateManager(StepStateManagerProtocol):
         Returns:
             StepStateManager instance with all step states restored and order preserved
         """
-        manager = cls()
+        manager: StepStateManager[StepState] = StepStateManager()
+        # Base class used for deserialization since T is domain-specific
 
         # Restore step states from dictionary
         step_states_data = cast(

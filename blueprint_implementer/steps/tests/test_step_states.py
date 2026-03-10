@@ -64,7 +64,6 @@ def test_record_gate_passed_appends_audit() -> None:
     """AC-09.00.E: Verify record_gate_passed appends gate_passed audit entry."""
     from opencode_pipelines.blueprint_implementer.steps.step_states import (
         BlueprintStepState,
-        SubtaskCompletionStatus,
     )
 
     state = BlueprintStepState(step_id="_01")
@@ -99,7 +98,6 @@ def test_all_methods_have_return_types() -> None:
 
     from opencode_pipelines.blueprint_implementer.steps.step_states import (
         BlueprintStepState,
-        SubtaskCompletionStatus,
     )
 
     # Check __post_init__ has -> None
@@ -159,7 +157,6 @@ def test_gate_failure_records_retry_count_in_audit() -> None:
     """Verify gate failure audit entry includes retry count."""
     from opencode_pipelines.blueprint_implementer.steps.step_states import (
         BlueprintStepState,
-        SubtaskCompletionStatus,
     )
 
     state = BlueprintStepState(step_id="_00")
@@ -174,7 +171,6 @@ def test_to_dict_serializes_status_as_string() -> None:
     """Verify to_dict serializes status enum value as string."""
     from opencode_pipelines.blueprint_implementer.steps.step_states import (
         BlueprintStepState,
-        SubtaskCompletionStatus,
     )
 
     state = BlueprintStepState(step_id="_00")
@@ -308,11 +304,11 @@ def test_state_has_required_attributes() -> None:
 
 def test_manager_extends_step_state_manager() -> None:
     """AC-09.01.A: Verify BlueprintStepStateManager extends StepStateManager with target_dir."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-        SubtaskCompletionStatus,
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     assert hasattr(manager, "target_dir")
@@ -321,12 +317,13 @@ def test_manager_extends_step_state_manager() -> None:
 
 def test_get_or_create_creates_new_state() -> None:
     """AC-09.01.B: Verify get_or_create creates new BlueprintStepState."""
+    from pathlib import Path
+
     from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager,
         BlueprintStepState,
+        BlueprintStepStateManager,
         SubtaskCompletionStatus,
     )
-    from pathlib import Path
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     state = manager.get_or_create("_00")
@@ -338,11 +335,11 @@ def test_get_or_create_creates_new_state() -> None:
 
 def test_get_or_create_returns_existing_state() -> None:
     """AC-09.01.B: Verify get_or_create returns existing state without recreation."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-        SubtaskCompletionStatus,
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     state1 = manager.get_or_create("_01")
@@ -353,11 +350,11 @@ def test_get_or_create_returns_existing_state() -> None:
 
 def test_should_resume_scenario_a_fresh_start() -> None:
     """AC-09.01.C, I: Fresh start returns empty list."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-        SubtaskCompletionStatus,
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     result = manager.should_resume()
@@ -366,11 +363,11 @@ def test_should_resume_scenario_a_fresh_start() -> None:
 
 def test_should_resume_scenario_b_partial_completion() -> None:
     """AC-09.01.C, I: Partial completion returns only failed prefixes."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-        SubtaskCompletionStatus,
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     state_00 = manager.get_or_create("_00")
@@ -386,11 +383,11 @@ def test_should_resume_scenario_b_partial_completion() -> None:
 
 def test_should_resume_scenario_c_max_retries_exceeded() -> None:
     """AC-09.01.C, I: Max retries exceeded triggers hard stop."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-        SubtaskCompletionStatus,
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     state_00 = manager.get_or_create("_00")
@@ -404,11 +401,12 @@ def test_should_resume_scenario_c_max_retries_exceeded() -> None:
 
 def test_initialize_subtask_sets_pending_status() -> None:
     """AC-09.01.D: Verify initialize_subtask sets state to PENDING."""
+    from pathlib import Path
+
     from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
+        BlueprintStepStateManager,
         SubtaskCompletionStatus,
     )
-    from pathlib import Path
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     blueprint_path = Path("/tmp/blueprint.md")
@@ -420,11 +418,11 @@ def test_initialize_subtask_sets_pending_status() -> None:
 
 def test_get_all_returns_all_states() -> None:
     """AC-09.01.E: Verify get_all returns all tracked states."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-        SubtaskCompletionStatus,
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     manager.get_or_create("_02")
@@ -437,11 +435,12 @@ def test_get_all_returns_all_states() -> None:
 
 def test_manager_protocol_conformance() -> None:
     """Verify BlueprintStepStateManager conforms to StepStateManagerProtocol."""
+    from pathlib import Path
+
     from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
+        BlueprintStepStateManager,
     )
     from opencode_pipelines.core.interfaces import StepStateManagerProtocol
-    from pathlib import Path
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     assert isinstance(manager, StepStateManagerProtocol)
@@ -449,16 +448,17 @@ def test_manager_protocol_conformance() -> None:
 
 def test_initialize_subtask_with_existing_state() -> None:
     """Verify initialize_subtask preserves existing state and transitions to PENDING."""
+    from pathlib import Path
+
     from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
+        BlueprintStepStateManager,
         SubtaskCompletionStatus,
     )
-    from pathlib import Path
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     state_03 = manager.get_or_create("_03")
     object.__setattr__(state_03, "status", "complete")
-    
+
     blueprint_path = Path("/tmp/blueprint.md")
     manager.initialize_subtask("_03", blueprint_path)
 
@@ -468,15 +468,16 @@ def test_initialize_subtask_with_existing_state() -> None:
 
 def test_get_all_returns_correct_type() -> None:
     """Verify get_all returns list of BlueprintStepState instances."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-        BlueprintStepState,
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepState,
+        BlueprintStepStateManager,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     manager.get_or_create("_04")
-    
+
     states = manager.get_all()
     assert len(states) == 1
     assert isinstance(states[0], BlueprintStepState)
@@ -484,77 +485,81 @@ def test_get_all_returns_correct_type() -> None:
 
 def test_should_resume_with_custom_completed_statuses() -> None:
     """Verify should_resume respects custom completed_statuses parameter."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     state_05 = manager.get_or_create("_05")
     object.__setattr__(state_05, "status", "complete")
-    
+
     result = manager.should_resume(completed_statuses={"complete", "in_progress"})
     assert "_05" not in result
 
 
 def test_should_resume_includes_pending() -> None:
     """Verify should_resume includes pending states."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     state = manager.get_or_create("_06")
     # Pending states have retry_count=0 which is < max_retries=3
     assert state.retry_count == 0
-    
+
     result = manager.should_resume()
     # Base class checks for string status "pending" or "failed"
     # Our implementation stores enums, so we need to set it as a string
     object.__setattr__(state, "status", "pending")
-    
+
     result = manager.should_resume()
     assert "_06" in result
 
 
 def test_should_resume_includes_in_progress() -> None:
     """Verify should_resume includes in-progress states."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     state = manager.get_or_create("_07")
     # In-progress states have retry_count=0 which is < max_retries=3
     assert state.retry_count == 0
-    
+
     result = manager.should_resume()
     # Base class checks for string status "pending" or "failed"
     object.__setattr__(state, "status", "in_progress")
-    
+
     result = manager.should_resume()
     assert "_07" in result
 
 
 def test_initialize_subtask_creates_state_if_not_exists() -> None:
     """Verify initialize_subtask creates state if it doesn't exist."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-        SubtaskCompletionStatus,
-        BlueprintStepState,
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepState,
+        BlueprintStepStateManager,
+        SubtaskCompletionStatus,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     blueprint_path = Path("/tmp/blueprint.md")
-    
+
     # State doesn't exist yet
     assert "_08" not in manager._states
-    
+
     manager.initialize_subtask("_08", blueprint_path)
-    
+
     state = manager.get_or_create("_08")
     assert isinstance(state, BlueprintStepState)
     assert state.status == SubtaskCompletionStatus.PENDING
@@ -562,16 +567,17 @@ def test_initialize_subtask_creates_state_if_not_exists() -> None:
 
 def test_get_all_maintains_insertion_order() -> None:
     """Verify get_all returns states in insertion order."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     manager.get_or_create("_09")
     manager.get_or_create("_10")
     manager.get_or_create("_11")
-    
+
     states = manager.get_all()
     assert len(states) == 3
     # Order should match insertion order
@@ -581,30 +587,33 @@ def test_get_all_maintains_insertion_order() -> None:
 
 def test_get_or_create_with_retry_strategy() -> None:
     """Verify get_or_create creates state with default retry strategy."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-        SubtaskCompletionStatus,
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
     from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
 
     manager = BlueprintStepStateManager(target_dir=Path("/tmp"))
     state = manager.get_or_create("_12")
-    
+
     assert isinstance(state.retry_strategy, DefaultRetryStrategy)
 
 
 def test_manager_with_custom_retry_strategy() -> None:
     """Verify manager accepts custom retry strategy in __init__."""
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager, 
-    )
     from pathlib import Path
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
     from opencode_pipelines.core.utils.retry_strategies import FixedBackoffStrategy
 
     custom_strategy = FixedBackoffStrategy()
-    manager = BlueprintStepStateManager(target_dir=Path("/tmp"), retry_strategy=custom_strategy)
-    
+    manager = BlueprintStepStateManager(
+        target_dir=Path("/tmp"), retry_strategy=custom_strategy
+    )
+
     # Manager accepts the strategy in __init__ (passed to super().__init__)
     assert hasattr(manager, "target_dir")
     assert manager.target_dir == Path("/tmp")

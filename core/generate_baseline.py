@@ -152,24 +152,29 @@ class BaselineGenerator:
 
         is_in_ddev = os.environ.get("IS_DDEV_PROJECT") == "true"
 
-        ruff_path = "/home/weiner/.local/bin/ruff"
-        if not Path(ruff_path).exists():
+        cmd: list[str] = []
+        if is_in_ddev:
+            cmd = ["python3", "-m", "ruff", "check"]
+        else:
             try:
                 import shutil
 
                 ruff_path = shutil.which("ruff") or "ruff"
             except Exception:
                 ruff_path = "ruff"
-
-        if is_in_ddev:
-            cmd = [ruff_path, "check"]
-        else:
             cmd = ["ddev", "exec", ruff_path, "check"]
+
+        if not cmd:
+            return result
 
         cmd.extend(["--output-format=text"])
         cmd.append(str(self.pipelines_dir))
 
-        exit_code, output = self._run_command(cmd)
+        try:
+            exit_code, output = self._run_command(cmd)
+        except FileNotFoundError:
+            print("Warning: ruff not found in PATH. Skipping ruff check.")
+            return result
         result.exit_code = exit_code
 
         violations: list[dict] = []

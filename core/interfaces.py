@@ -2,7 +2,13 @@
 
 from enum import Enum
 from pathlib import Path
-from typing import Any, Protocol, TypedDict, runtime_checkable
+from typing import Any, Generic, Protocol, Sequence, TypeVar, TypedDict, runtime_checkable
+
+# Generic type variable for domain-specific step state subclasses in protocols
+from typing import TypeVar, ParamSpec
+
+# Covariant type variable for domain-specific step state subclasses
+t_co = TypeVar("t_co", bound="StepStateProtocol", covariant=True)
 
 
 class CommandArgs(TypedDict, total=False):
@@ -190,13 +196,34 @@ class StepStateManagerProtocol(Protocol):
 
     Methods:
         get_or_create(step_id): Get existing step state or create new one
-        get_all(): Get all tracked step states
+        get_all(): Get all tracked step states (read-only sequence)
         should_resume(completed_statuses): Determine which steps need re-execution
     """
 
     def get_or_create(self, step_id: str) -> StepStateProtocol: ...
 
-    def get_all(self) -> list[StepStateProtocol]: ...
+    def get_all(self) -> Sequence[StepStateProtocol]: ...
+
+    def should_resume(
+        self, completed_statuses: set[str] | None = None
+    ) -> list[str]: ...
+
+
+@runtime_checkable
+class GenericStepStateManagerProtocol(Protocol[t_co]):
+    """Generic protocol for managing multiple step states with type-safe return types.
+
+    This is a domain-specific extension that allows subclasses to specify their exact
+    StepState subclass, enabling proper covariant return types without type ignore comments.
+    
+    Usage in domain implementations:
+        class BlueprintStepStateManager(GenericStepStateManagerProtocol[BlueprintStepState]):
+            def get_all(self) -> Sequence[BlueprintStepState]: ...
+    """
+
+    def get_or_create(self, step_id: str) -> t_co: ...
+
+    def get_all(self) -> Sequence[t_co]: ...
 
     def should_resume(
         self, completed_statuses: set[str] | None = None

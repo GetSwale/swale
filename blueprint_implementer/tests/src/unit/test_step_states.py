@@ -1,13 +1,12 @@
 """GREEN Phase Tests for BlueprintStepStateManager - All tests should PASS after implementation."""
 
-import pytest
 from pathlib import Path
 import tempfile
 
 
 class TestBlueprintStepStateManagerRetryStrategyInheritance:
     """Tests for retry_strategy inheritance from manager to states.
-    
+
     This validates the fix for ST-09 gap #1 where states were not inheriting
     the manager's retry_strategy.
     """
@@ -36,19 +35,19 @@ class TestBlueprintStepStateManagerRetryStrategyInheritance:
         )
         from opencode_pipelines.core.utils.retry_strategies import (
             FixedBackoffStrategy,
-            DefaultRetryStrategy,
         )
 
         with tempfile.TemporaryDirectory() as tmpdir:
             manager = BlueprintStepStateManager(
-                target_dir=Path(tmpdir), retry_strategy=FixedBackoffStrategy(fixed_delay=10)
+                target_dir=Path(tmpdir),
+                retry_strategy=FixedBackoffStrategy(fixed_delay=10),
             )
             state = manager.get_or_create("_00")
 
             assert isinstance(state.retry_strategy, FixedBackoffStrategy), (
                 f"Expected FixedBackoffStrategy, got {type(state.retry_strategy).__name__}"
             )
-            
+
             # Verify it's the same instance or at least same type with correct params
             assert state.retry_strategy.fixed_delay == 10
 
@@ -64,16 +63,17 @@ class TestBlueprintStepStateManagerRetryStrategyInheritance:
 
         with tempfile.TemporaryDirectory() as tmpdir:
             manager = BlueprintStepStateManager(
-                target_dir=Path(tmpdir), retry_strategy=FixedBackoffStrategy(fixed_delay=10)
+                target_dir=Path(tmpdir),
+                retry_strategy=FixedBackoffStrategy(fixed_delay=10),
             )
-            
+
             # Get state _01 with custom NoRetryStrategy override
             state = manager.get_or_create("_01", retry_strategy=NoRetryStrategy())
 
             assert isinstance(state.retry_strategy, NoRetryStrategy), (
                 f"Expected NoRetryStrategy for _01, got {type(state.retry_strategy).__name__}"
             )
-            
+
             # Verify _00 still has manager's strategy
             state_00 = manager.get_or_create("_00")
             assert isinstance(state_00.retry_strategy, FixedBackoffStrategy), (
@@ -89,18 +89,19 @@ class TestBlueprintStepStateManagerRetryStrategyInheritance:
 
         with tempfile.TemporaryDirectory() as tmpdir:
             manager = BlueprintStepStateManager(
-                target_dir=Path(tmpdir), retry_strategy=FixedBackoffStrategy(fixed_delay=15)
+                target_dir=Path(tmpdir),
+                retry_strategy=FixedBackoffStrategy(fixed_delay=15),
             )
-            
+
             # First call creates state with manager's strategy
             state1 = manager.get_or_create("_00")
             assert isinstance(state1.retry_strategy, FixedBackoffStrategy)
             assert state1.retry_strategy.fixed_delay == 15
-            
+
             # Second call returns same instance (doesn't reassign)
             state2 = manager.get_or_create("_00")
             assert state1 is state2, "Should return same instance"
-            
+
             # Strategy should still be FixedBackoffStrategy
             assert isinstance(state2.retry_strategy, FixedBackoffStrategy)
 
@@ -116,19 +117,20 @@ class TestBlueprintStepStateManagerRetryStrategyInheritance:
 
         with tempfile.TemporaryDirectory() as tmpdir:
             manager = BlueprintStepStateManager(
-                target_dir=Path(tmpdir), retry_strategy=FixedBackoffStrategy(fixed_delay=10)
+                target_dir=Path(tmpdir),
+                retry_strategy=FixedBackoffStrategy(fixed_delay=10),
             )
-            
+
             # Create state with manager's strategy
             state1 = manager.get_or_create("_00")
             assert isinstance(state1.retry_strategy, FixedBackoffStrategy)
-            
+
             # Call get_or_create again with different strategy - should NOT change existing state
             state2 = manager.get_or_create("_00", retry_strategy=NoRetryStrategy())
-            
+
             # Should be same instance
             assert state1 is state2
-            
+
             # Strategy should still be FixedBackoffStrategy, not NoRetryStrategy
             assert isinstance(state2.retry_strategy, FixedBackoffStrategy), (
                 "Existing state's retry_strategy should not be overridden"
@@ -137,7 +139,7 @@ class TestBlueprintStepStateManagerRetryStrategyInheritance:
 
 class TestBlueprintStepStateManagerInitializeSubtask:
     """Tests for initialize_subtask() implementation.
-    
+
     This validates the fix for ST-09 gap #2 where initialize_subtask() had a TODO
     and didn't actually create status/history files.
     """
@@ -151,10 +153,10 @@ class TestBlueprintStepStateManagerInitializeSubtask:
         with tempfile.TemporaryDirectory() as tmpdir:
             target_dir = Path(tmpdir)
             manager = BlueprintStepStateManager(target_dir=target_dir)
-            
+
             blueprint_path = target_dir / "blueprint.md"
             blueprint_path.write_text("# Test Blueprint")
-            
+
             manager.initialize_subtask(prefix="_00", blueprint_path=blueprint_path)
 
             status_md_path = target_dir / "_00-status.md"
@@ -172,10 +174,10 @@ class TestBlueprintStepStateManagerInitializeSubtask:
         with tempfile.TemporaryDirectory() as tmpdir:
             target_dir = Path(tmpdir)
             manager = BlueprintStepStateManager(target_dir=target_dir)
-            
+
             blueprint_path = target_dir / "blueprint.md"
             blueprint_path.write_text("# Test Blueprint")
-            
+
             manager.initialize_subtask(prefix="_01", blueprint_path=blueprint_path)
 
             history_md_path = target_dir / "_01-history.md"
@@ -194,10 +196,10 @@ class TestBlueprintStepStateManagerInitializeSubtask:
         with tempfile.TemporaryDirectory() as tmpdir:
             target_dir = Path(tmpdir)
             manager = BlueprintStepStateManager(target_dir=target_dir)
-            
+
             blueprint_path = target_dir / "blueprint.md"
             blueprint_path.write_text("# Test Blueprint")
-            
+
             manager.initialize_subtask(prefix="_02", blueprint_path=blueprint_path)
 
             state = manager.get_or_create("_02")
@@ -208,6 +210,7 @@ class TestBlueprintStepStateManagerInitializeSubtask:
     def test_initialize_subtask_writes_correct_status_data(self) -> None:
         """GREEN: Verify initialize_subtask writes correct data to status files."""
         import json
+
         from opencode_pipelines.blueprint_implementer.steps.step_states import (
             BlueprintStepStateManager,
         )
@@ -215,15 +218,15 @@ class TestBlueprintStepStateManagerInitializeSubtask:
         with tempfile.TemporaryDirectory() as tmpdir:
             target_dir = Path(tmpdir)
             manager = BlueprintStepStateManager(target_dir=target_dir)
-            
+
             blueprint_path = target_dir / "blueprint.md"
             blueprint_path.write_text("# Test Blueprint")
-            
+
             manager.initialize_subtask(prefix="_03", blueprint_path=blueprint_path)
 
             # Load and verify JSON file content
             status_json_path = target_dir / "_03-status.json"
-            with open(status_json_path, "r") as f:
+            with open(status_json_path) as f:
                 data = json.load(f)
 
             assert data["prefix"] == "_03", "Prefix should match"
@@ -237,6 +240,7 @@ class TestBlueprintStepStateManagerInitializeSubtask:
     def test_initialize_subtask_creates_history_with_transition(self) -> None:
         """GREEN: Verify initialize_subtask creates history with initialization transition."""
         import json
+
         from opencode_pipelines.blueprint_implementer.steps.step_states import (
             BlueprintStepStateManager,
             SubtaskCompletionStatus,
@@ -245,19 +249,19 @@ class TestBlueprintStepStateManagerInitializeSubtask:
         with tempfile.TemporaryDirectory() as tmpdir:
             target_dir = Path(tmpdir)
             manager = BlueprintStepStateManager(target_dir=target_dir)
-            
+
             blueprint_path = target_dir / "blueprint.md"
             blueprint_path.write_text("# Test Blueprint")
-            
+
             manager.initialize_subtask(prefix="_04", blueprint_path=blueprint_path)
 
             # Load and verify history JSON file content
             history_json_path = target_dir / "_04-history.json"
-            with open(history_json_path, "r") as f:
+            with open(history_json_path) as f:
                 data = json.load(f)
 
             assert len(data["transitions"]) == 1, "Should have one transition entry"
-            
+
             transition = data["transitions"][0]
             assert transition["to_status"] == SubtaskCompletionStatus.PENDING.value, (
                 "Transition should show PENDING status"
@@ -275,10 +279,10 @@ class TestBlueprintStepStateManagerInitializeSubtask:
         with tempfile.TemporaryDirectory() as tmpdir:
             target_dir = Path(tmpdir)
             manager = BlueprintStepStateManager(target_dir=target_dir)
-            
+
             blueprint_path = target_dir / "blueprint.md"
             blueprint_path.write_text("# Test Blueprint")
-            
+
             # Initialize multiple subtasks
             manager.initialize_subtask(prefix="_05", blueprint_path=blueprint_path)
             manager.initialize_subtask(prefix="_06", blueprint_path=blueprint_path)
