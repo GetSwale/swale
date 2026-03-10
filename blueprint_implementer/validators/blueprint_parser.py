@@ -12,6 +12,13 @@ from opencode_pipelines.blueprint_implementer.models.data_classes import (
     SignoffSection,
 )
 
+__all__ = [
+    "BlueprintAC",
+    "CanonicalACID",
+    "SignoffItem",
+    "SignoffSection",
+]
+
 
 @dataclass(frozen=False)
 class BlueprintParseResult:
