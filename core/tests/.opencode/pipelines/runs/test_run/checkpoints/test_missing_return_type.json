@@ -1,0 +1,8 @@
+{
+  "status": "rollback_needed",
+  "timestamp": "2026-03-09T22:40:26.586272",
+  "run_id": "test_run",
+  "file": "src/test.py",
+  "error_class": "missing_return_type",
+  "rollback_needed": "rollback_needed"
+}

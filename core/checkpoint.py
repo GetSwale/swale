@@ -1,7 +1,8 @@
 """Checkpoint infrastructure for pipeline state persistence and rehydration."""
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
+from enum import Enum
 import json
 from pathlib import Path
 from typing import Optional, cast
@@ -11,6 +12,376 @@ from opencode_pipelines.core.domain_types import (
     PlanStatus,
     ValidationStatus,
 )
+from opencode_pipelines.core.interfaces import (
+    StepStateManagerProtocol,
+    StepStateProtocol,
+)
+
+
+@dataclass(frozen=False)
+class AuditEntry:
+    """Concrete implementation of AuditEntryProtocol for audit trail entries.
+
+    Attributes:
+        timestamp: ISO-8601 formatted timestamp (auto-generated if not provided)
+        event_type: Type of event (e.g., "status_change", "failure", "retry")
+        details: Event-specific structured data dict with arbitrary key-value pairs
+    """
+
+    timestamp: str = ""
+    event_type: str = ""
+    details: dict[str, object] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.timestamp:
+            object.__setattr__(self, "timestamp", datetime.now().isoformat())
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert audit entry to dictionary for JSON serialization.
+
+        Returns:
+            Dictionary containing all serializable fields with keys:
+                - timestamp: ISO-8601 formatted string
+                - event_type: Event type identifier
+                - details: Event-specific structured data dict
+        """
+        return {
+            "timestamp": self.timestamp,
+            "event_type": self.event_type,
+            "details": self.details,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> "AuditEntry":
+        """Create AuditEntry from dictionary (JSON deserialization).
+
+        Args:
+            data: Dictionary containing serialized audit entry with keys:
+                - timestamp: ISO-8601 formatted string
+                - event_type: Event type identifier
+                - details: Event-specific structured data dict
+
+        Returns:
+            AuditEntry instance with all fields populated from the dictionary.
+            Falls back to auto-generated values if any field is missing.
+        """
+        return cls(
+            timestamp=str(data.get("timestamp", "")),
+            event_type=str(data.get("event_type", "")),
+            details=cast("dict[str, object]", data.get("details", {})),
+        )
+
+
+class StepStatus(Enum):
+    """Domain-neutral step status values.
+
+    These are the generic status values used by all pipelines.
+    Domains can extend this enum if they need additional statuses,
+    or use their own enums that map to these core values.
+
+    Values:
+        PENDING: Step has not been attempted yet
+
+        IN_PROGRESS: Step is currently being executed (agent running or gate validating)
+
+        COMPLETE: All checks passed successfully
+
+        FAILED: Check failed but retries remaining (retry_count < max_retries)
+
+        MAX_RETRIES_EXCEEDED: Max retries exceeded — pipeline will stop with exit code 1
+    """
+
+    PENDING = "pending"
+    IN_PROGRESS = "in_progress"
+    COMPLETE = "complete"
+    FAILED = "failed"
+    MAX_RETRIES_EXCEEDED = "max_retries_exceeded"
+
+
+@dataclass(frozen=False)
+class StepState:
+    """Abstract base class for step-level state tracking with retry logic.
+
+    This provides the foundation for domain-specific checkpoint tracking.
+    Domains extend this with their own status enums and audit logic.
+
+    Integration Pattern:
+        Store instances in StateCheckpoint.dynamic_fields["step_states"] dict
+        keyed by step_id for automatic persistence via middleware hooks.
+
+    Attributes:
+        step_id: Unique identifier for the step (domain-defined format)
+            Example: "_00" for blueprint subtasks, "fix_missing_return_type" for QA fixes
+
+        status: Current state (domain defines valid values via enum or string)
+            Core provides generic StepStatus enum, but domains can use their own
+
+        retry_count: Number of retry attempts made (default 0)
+
+        max_retries: Maximum allowed retries before giving up (default 3)
+
+        audit_entries: List of AuditEntry objects for event tracking
+
+        started_at: ISO-8601 timestamp when step execution began (auto-populated)
+
+        completed_at: ISO-8601 timestamp when step completed (any status) (auto-populated)
+    """
+
+    step_id: str
+    status: str = "pending"
+    retry_count: int = 0
+    max_retries: int = 3
+    audit_entries: list[AuditEntry] = field(default_factory=list)
+    started_at: str | None = None
+    completed_at: str | None = None
+
+    def __post_init__(self) -> None:
+        """Initialize timestamps when status changes to in_progress."""
+        if self.status == "in_progress" and not self.started_at:
+            object.__setattr__(
+                self, "started_at", datetime.now(timezone.utc).isoformat()
+            )
+
+    def transition_to(self, new_status: str) -> None:
+        """Transition to a new status, recording the change in audit trail."""
+        old_status = self.status
+
+        if new_status == "in_progress" and not self.started_at:
+            object.__setattr__(
+                self, "started_at", datetime.now(timezone.utc).isoformat()
+            )
+
+        if new_status in ("complete", "max_retries_exceeded"):
+            object.__setattr__(
+                self, "completed_at", datetime.now(timezone.utc).isoformat()
+            )
+
+        object.__setattr__(self, "status", new_status)
+
+        self.audit_entries.append(
+            AuditEntry(
+                event_type="status_change",
+                details={
+                    "old_status": old_status,
+                    "new_status": new_status,
+                },
+            )
+        )
+
+    def record_failure(self, error: str) -> None:
+        """Record a failure and increment retry count."""
+        self.retry_count += 1
+
+        object.__setattr__(self, "status", "failed")
+
+        self.audit_entries.append(
+            AuditEntry(
+                event_type="failure",
+                details={
+                    "error": error,
+                    "retry_count": self.retry_count,
+                },
+            )
+        )
+
+    def mark_complete(self) -> None:
+        """Mark the step as complete and record timestamp."""
+        self.transition_to("complete")
+
+    def should_retry(self) -> bool:
+        """Determine if another retry attempt should be made.
+
+        Returns:
+            True if retry_count < max_retries and status is "failed", False otherwise
+        """
+        return self.retry_count < self.max_retries and self.status == "failed"
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert step state to dictionary for JSON serialization."""
+        return {
+            "step_id": self.step_id,
+            "status": self.status,
+            "retry_count": self.retry_count,
+            "max_retries": self.max_retries,
+            "audit_entries": [
+                {
+                    "timestamp": entry.timestamp,
+                    "event_type": entry.event_type,
+                    "details": entry.details,
+                }
+                for entry in self.audit_entries
+            ],
+            "started_at": self.started_at,
+            "completed_at": self.completed_at,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> "StepState":
+        """Create StepState from dictionary (JSON deserialization)."""
+        audit_entries_data = cast(
+            "list[dict[str, object]]", data.get("audit_entries", [])
+        )
+        audit_entries = [
+            AuditEntry(
+                timestamp=str(entry["timestamp"]),
+                event_type=str(entry["event_type"]),
+                details=cast("dict[str, object]", entry["details"]),
+            )
+            for entry in audit_entries_data
+        ]
+
+        return cls(
+            step_id=str(data["step_id"]),
+            status=str(data["status"]),
+            retry_count=int(cast("int | float", data.get("retry_count", 0))),
+            max_retries=int(cast("int | float", data.get("max_retries", 3))),
+            audit_entries=audit_entries,
+            started_at=str(data.get("started_at")) if data.get("started_at") else None,
+            completed_at=str(data.get("completed_at"))
+            if data.get("completed_at")
+            else None,
+        )
+
+
+@dataclass(frozen=False)
+class StepStateManager(StepStateManagerProtocol):
+    """Base implementation of StepStateManagerProtocol for managing multiple step states.
+
+    This provides orchestration logic for tracking sequential steps, including:
+    - Creating/retrieving step states by ID
+    - Maintaining ordered list of all tracked states
+    - Determining which steps need re-execution based on retry state
+
+    Attributes:
+        _states: Internal dict mapping step_id to StepState instances
+        _order: List preserving insertion order of step_ids for deterministic iteration
+    """
+
+    _states: dict[str, "StepState"] = field(default_factory=dict)
+    _order: list[str] = field(default_factory=list)
+
+    def get_or_create(self, step_id: str) -> StepStateProtocol:
+        """Get existing step state or create new one.
+
+        Args:
+            step_id: Unique identifier for the step
+
+        Returns:
+            StepState instance (existing or newly created with default values)
+        """
+        if step_id not in self._states:
+            state = StepState(step_id=step_id)
+            self._states[step_id] = state
+            self._order.append(step_id)
+
+        return self._states[step_id]
+
+    def get_all(self) -> list[StepStateProtocol]:
+        """Get all tracked step states.
+
+        Returns:
+            List of all StepState instances in tracking order (insertion order preserved)
+        """
+        return [self._states[step_id] for step_id in self._order]
+
+    def should_resume(self, completed_statuses: set[str] | None = None) -> list[str]:
+        """Determine which steps need to be re-executed.
+
+        Args:
+            completed_statuses: Set of status values considered "complete" (default: {"complete"})
+
+        Returns:
+            List of step_ids that should be re-run based on their current state
+
+        Algorithm:
+            1. Filter out steps with completed status
+            2. If any step has max_retries_exceeded, return empty list (hard stop)
+            3. Return all PENDING or FAILED steps where should_retry() is True
+        """
+        if completed_statuses is None:
+            completed_statuses = {"complete"}
+
+        # Check for hard stops (max retries exceeded on any step that's NOT in completed_statuses)
+        for state in self._states.values():
+            if state.status == "failed" and state.retry_count >= state.max_retries:
+                return []  # Hard stop - no further retries allowed
+
+        # Collect steps that need re-execution
+        to_resume: list[str] = []
+
+        for step_id, state in self._states.items():
+            # Skip completed steps (but NOT max_retries_exceeded when explicitly included)
+            if (
+                state.status in completed_statuses
+                and state.status != "max_retries_exceeded"
+            ):
+                continue
+
+            # Include PENDING or FAILED steps where should_retry() is True
+            if (state.status in ("pending", "failed")) and state.should_retry():
+                to_resume.append(step_id)
+            elif state.status == "pending":
+                # Pending steps need execution even without retries
+                to_resume.append(step_id)
+            elif state.status == "in_progress":
+                # In-progress steps also need re-execution (e.g., interrupted run)
+                to_resume.append(step_id)
+            elif (state.status == "max_retries_exceeded") and (
+                "max_retries_exceeded" in completed_statuses
+            ):
+                # If explicitly included via completed_statuses, still include for processing
+                to_resume.append(step_id)
+
+        return to_resume
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert manager state to dictionary for JSON serialization.
+
+        Returns:
+            Dictionary containing serialized step states and insertion order with keys:
+                - step_states: Dict mapping step_id to StepState.to_dict() output
+                - _order: List preserving insertion order of step_ids
+        """
+        return {
+            "step_states": {
+                step_id: state.to_dict() for step_id, state in self._states.items()
+            },
+            "_order": list(self._order),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> "StepStateManager":
+        """Create StepStateManager from dictionary (JSON deserialization).
+
+        Args:
+            data: Dictionary containing serialized step manager with keys:
+                - step_states: Dict mapping step_id to StepState.to_dict() output
+                - _order: List preserving insertion order of step_ids
+
+        Returns:
+            StepStateManager instance with all step states restored and order preserved
+        """
+        manager = cls()
+
+        # Restore step states from dictionary
+        step_states_data = cast(
+            "dict[str, dict[str, object]]", data.get("step_states", {})
+        )
+        for step_id, state_data in step_states_data.items():
+            StepStateManager.__setattr__(
+                manager,
+                "_states",
+                {
+                    **StepStateManager.__getattribute__(manager, "_states"),
+                    step_id: StepState.from_dict(state_data),
+                },
+            )
+
+        # Restore insertion order
+        order = cast("list[str]", data.get("_order", []))
+        StepStateManager.__setattr__(manager, "_order", list(order))
+
+        return manager
 
 
 @dataclass(frozen=False)
@@ -167,8 +538,12 @@ class StateCheckpoint:
             plan=str(ctx_data.get("plan", "")),
             run_dir=str(ctx_data.get("run_dir", "")),
             total_loops=int(total_loops_raw) if isinstance(total_loops_raw, int) else 0,
-            dynamic_fields=cast("dict[str, object]", ctx_data.get("dynamic_fields", {})),
-            test_exit_code=int(test_exit_code_raw) if isinstance(test_exit_code_raw, int) else None,
+            dynamic_fields=cast(
+                "dict[str, object]", ctx_data.get("dynamic_fields", {})
+            ),
+            test_exit_code=int(test_exit_code_raw)
+            if isinstance(test_exit_code_raw, int)
+            else None,
             plan_status=PlanStatus(ctx_data.get("plan_status", PlanStatus.DRAFT)),
             implementation_status=ImplementationStatus(
                 ctx_data.get("implementation_status", ImplementationStatus.NOT_STARTED)
