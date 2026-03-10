@@ -225,21 +225,34 @@ class BaselineGenerator:
         exit_code, output = self._run_command(cmd)
         result.exit_code = exit_code
 
-        collected_match = re.search(r"(?i)(\d+) tests? (?:collected|found)", output)
+        # Parse collected count - handles "collected X items", "X tests collected" formats
+        collected_match = re.search(r"(?i)(?:collected|found)\s+(\d+)\s+(?:items|tests?)", output)
         if collected_match:
             result.collected = int(collected_match.group(1))
 
-        summary_match = re.search(
-            r"(?i)(\d+) (?:passed|passed\+)\D*(\d+) (?:failed|failures?)?\D*(\d+) (?:errors?|error)",
-            output,
-        )
-        if summary_match:
-            result.passed = int(summary_match.group(1))
-            result.failed = int(summary_match.group(2))
-            for match in re.finditer(
-                r"ERROR.*?(?=PASSED|FAILED|$)", output, re.DOTALL
-            ):
-                result.error_details.append({"detail": match.group(0)[:200]})
+        # Parse summary line - handles various pytest formats:
+        # "X passed, Y skipped" | "X passed, Y failed" | "X passed in Ys"
+        # Match only lines with comma after "passed" or ending with "in Xs" to avoid matching test names
+        for pattern in [
+            r"(?i)(\d+)\s+passed,\s*(\d+)\s+skipped",  # "638 passed, 1 skipped"
+            r"(?i)(\d+)\s+passed,\s*(\d+)\s+failed",    # "X passed, Y failed"
+            r"(?i)(\d+)\s+passed in \d+[.,]\d+s",       # "638 passed in 3.06s"
+        ]:
+            match = re.search(pattern, output)
+            if match:
+                result.passed = int(match.group(1))
+                if len(match.groups()) > 1 and match.group(2):
+                    second_num_str = match.group(2)
+                    # Check context to determine if it's skipped or failed
+                    line_context = output[match.start():match.end()+50]
+                    if "skipped" in line_context.lower()[:30]:
+                        result.skipped = int(second_num_str.replace(",", ".").split()[0])
+                    elif "failed" in line_context.lower()[:30]:
+                        result.failed = int(second_num_str)
+                break  # Use first match found (most specific patterns first)
+
+        for match in re.finditer(r"ERROR.*?(?=PASSED|FAILED|$)", output, re.DOTALL):
+            result.error_details.append({"detail": match.group(0)[:200]})
 
         failure_pattern = r"(FAIL|FAILED)\s+(.+?):(\d+)\s+\((.*)\)"
         for match in re.finditer(failure_pattern, output):
