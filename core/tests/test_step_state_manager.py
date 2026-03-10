@@ -118,16 +118,16 @@ def test_step_state_manager_should_resume_with_custom_completed_statuses() -> No
     from opencode_pipelines.core.checkpoint import StepStateManager
 
     manager = StepStateManager()
-    
+
     # Create a failed step with retries remaining
     state = manager.get_or_create("_00")
     state.status = "failed"
     state.retry_count = 1
     state.max_retries = 3
-    
+
     # With default completed_statuses, failed step should be included
     assert "_00" in manager.should_resume()
-    
+
     # When we mark "failed" as complete (domain-specific), it should NOT be included
     assert "_00" not in manager.should_resume(completed_statuses={"failed"})
 
@@ -188,3 +188,52 @@ def test_step_state_manager_order_preserved_across_operations() -> None:
     assert all_states[0].step_id == "step_a"
     assert all_states[1].step_id == "step_b"
     assert all_states[2].step_id == "step_c"
+
+
+def test_step_state_manager_retry_strategy_default() -> None:
+    """AC-07.3.A: StepStateManager defaults to DefaultRetryStrategy when not provided."""
+    from opencode_pipelines.core.checkpoint import StepStateManager
+    from opencode_pipelines.core.utils.retry_strategies import (
+        DefaultRetryStrategy,
+    )
+
+    manager = StepStateManager()
+    assert manager.retry_strategy is not None
+    assert isinstance(manager.retry_strategy, DefaultRetryStrategy)
+
+
+def test_step_state_manager_retry_strategy_custom() -> None:
+    """AC-07.3.B: StepStateManager accepts custom RetryStrategyProtocol implementation."""
+    from opencode_pipelines.core.checkpoint import StepStateManager
+    from opencode_pipelines.core.utils.retry_strategies import (
+        FixedBackoffStrategy,
+        NoRetryStrategy,
+    )
+
+    # Test with FixedBackoffStrategy
+    fixed_strategy = FixedBackoffStrategy(fixed_delay=10)
+    manager_fixed = StepStateManager(retry_strategy=fixed_strategy)
+    assert manager_fixed.retry_strategy is not None
+    assert isinstance(manager_fixed.retry_strategy, FixedBackoffStrategy)
+    assert manager_fixed.retry_strategy.calculate_backoff(0) == 10
+
+    # Test with NoRetryStrategy
+    no_retry = NoRetryStrategy()
+    manager_no_retry = StepStateManager(retry_strategy=no_retry)
+    assert manager_no_retry.retry_strategy is not None
+    assert isinstance(manager_no_retry.retry_strategy, NoRetryStrategy)
+    assert manager_no_retry.retry_strategy.should_retry(0, 3) is False
+
+
+def test_step_state_manager_retry_strategy_injected_to_states() -> None:
+    """StepStateManager's retry_strategy should be available for state operations."""
+    from opencode_pipelines.core.checkpoint import StepStateManager
+    from opencode_pipelines.core.utils.retry_strategies import FixedBackoffStrategy
+
+    manager = StepStateManager(retry_strategy=FixedBackoffStrategy(15))
+    _ = manager.get_or_create("_00")
+
+    # State should be able to use the injected strategy if needed
+    assert manager.retry_strategy is not None
+    assert isinstance(manager.retry_strategy, FixedBackoffStrategy)
+    assert manager.retry_strategy.calculate_backoff(2) == 15

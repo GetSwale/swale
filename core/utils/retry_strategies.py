@@ -1,125 +1,93 @@
-"""Retry strategy implementations for pipeline retry mechanisms."""
+"""Injectable retry strategies for step state machine pattern."""
 
-from opencode_pipelines.core.interfaces import RetryStrategyProtocol
+from typing import Protocol
 
 
-class DefaultRetryStrategy(RetryStrategyProtocol):
-    """Default exponential backoff retry strategy.
+class RetryStrategyProtocol(Protocol):
+    """Protocol for configurable retry backoff logic.
 
-    Implements RetryStrategyProtocol with exponential backoff formula:
-    delay = 2^retry_count seconds (capped at maximum of 60 seconds).
+    Defines the interface that all retry strategies must implement.
+    See `06-step-state-machine-core-protocols.md` for full protocol definition.
+    """
+
+    def calculate_backoff(self, retry_count: int) -> int: ...
+
+    def should_retry(self, attempt: int, max_retries: int) -> bool: ...
+
+
+class DefaultRetryStrategy:
+    """Default exponential backoff implementation.
+
+    Uses exponential backoff with configurable parameters:
+        base_delay * (2 ** retry_count), capped at max_delay
 
     Attributes:
-        base_delay: Base delay in seconds (default: 1)
-        max_delay: Maximum delay cap in seconds (default: 60)
+        base_delay: Base delay in seconds for first retry (default: 1)
+        max_delay: Maximum backoff delay in seconds (default: 60)
+
+    Example progression with default params:
+        retry_count=0 → 1s (1 * 2^0 = 1)
+        retry_count=1 → 2s (1 * 2^1 = 2)
+        retry_count=2 → 4s (1 * 2^2 = 4)
+        retry_count=5+ → 60s (capped at max_delay)
     """
 
     def __init__(self, base_delay: int = 1, max_delay: int = 60) -> None:
-        """Initialize retry strategy with configurable delays.
-
-        Args:
-            base_delay: Base delay multiplier in seconds (default: 1 second)
-            max_delay: Maximum delay cap in seconds (default: 60 seconds)
-        """
         self.base_delay = base_delay
         self.max_delay = max_delay
 
     def calculate_backoff(self, retry_count: int) -> int:
-        """Calculate backoff delay using exponential formula.
+        backoff = self.base_delay * (1 << retry_count)
+        return backoff if backoff < self.max_delay else self.max_delay
 
-        Args:
-            retry_count: Current retry attempt number (0-indexed)
-
-        Returns:
-            Backoff delay in seconds, capped at max_delay
-        """
-        delay = self.base_delay * (2**retry_count)
-        return delay if delay < self.max_delay else self.max_delay
-
-    def should_retry(self, attempt: int, max_retries: int) -> bool:
-        """Determine if another retry attempt should be made.
-
-        Args:
-            attempt: Current attempt number (0-indexed)
-            max_retries: Maximum allowed retries
-
-        Returns:
-            True if attempt < max_retries, False otherwise
-        """
+    def should_retry(self, attempt: int, max_retries: int = 3) -> bool:
         return attempt < max_retries
 
 
-class FixedBackoffStrategy(RetryStrategyProtocol):
-    """Fixed delay retry strategy with constant backoff.
+class FixedBackoffStrategy:
+    """Fixed backoff strategy for consistent retry delays.
 
-    Implements RetryStrategyProtocol with constant delay regardless of attempt number.
-    Useful for scenarios where exponential growth is undesirable.
+    Uses a constant delay regardless of retry count.
 
     Attributes:
-        fixed_delay: Constant delay in seconds (e.g., 5 seconds)
+        fixed_delay: Constant delay in seconds (default: 5)
+
+    Use cases:
+        - Predictable timing requirements
+        - Testing scenarios requiring deterministic behavior
     """
 
     def __init__(self, fixed_delay: int = 5) -> None:
-        """Initialize retry strategy with constant delay.
-
-        Args:
-            fixed_delay: Fixed delay in seconds between retries (default: 5 seconds)
-        """
         self.fixed_delay = fixed_delay
 
     def calculate_backoff(self, retry_count: int) -> int:
-        """Calculate backoff delay using constant formula.
-
-        Args:
-            retry_count: Current retry attempt number (0-indexed) - ignored
-
-        Returns:
-            Backoff delay in seconds (constant value)
-        """
         return self.fixed_delay
 
     def should_retry(self, attempt: int, max_retries: int) -> bool:
-        """Determine if another retry attempt should be made.
-
-        Args:
-            attempt: Current attempt number (0-indexed)
-            max_retries: Maximum allowed retries
-
-        Returns:
-            True if attempt < max_retries, False otherwise
-        """
         return attempt < max_retries
 
 
-class NoRetryStrategy(RetryStrategyProtocol):
-    """Fail-fast retry strategy with no retries allowed.
+class NoRetryStrategy:
+    """Fail-fast strategy with no retries.
 
-    Implements RetryStrategyProtocol that always returns 0 backoff and False for should_retry().
-    Useful for scenarios where immediate failure is preferred over retry attempts.
+    Useful for critical operations where immediate failure is preferred
+    over retry attempts. This strategy always returns False from should_retry().
 
-    Attributes:
-        None (stateless class)
+    Use cases:
+        - Critical operations requiring immediate failure
+        - Resource-constrained environments
+        - External dependencies that cannot be retried safely
     """
 
     def calculate_backoff(self, retry_count: int) -> int:
-        """Calculate backoff delay (always returns 0).
-
-        Args:
-            retry_count: Current retry attempt number (0-indexed) - ignored
-
-        Returns:
-            Always returns 0 seconds
-        """
         return 0
 
-    def should_retry(self, attempt: int, max_retries: int) -> bool:
-        """Determine if another retry attempt should be made.
-
-        Args:
-            attempt: Current attempt number (0-indexed) - ignored
-            max_retries: Maximum allowed retries - ignored
-
-        Returns:
-            Always returns False (no retries ever allowed)
-        """
+    def should_retry(self, attempt: int, max_retries: int = 3) -> bool:
         return False
+
+
+__all__ = [
+    "DefaultRetryStrategy",
+    "FixedBackoffStrategy",
+    "NoRetryStrategy",
+]

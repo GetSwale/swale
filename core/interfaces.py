@@ -1,7 +1,8 @@
 """Core protocols for pipeline type safety."""
 
+from enum import Enum
 from pathlib import Path
-from typing import Protocol, TypedDict, runtime_checkable
+from typing import Any, Protocol, TypedDict, runtime_checkable
 
 
 class CommandArgs(TypedDict, total=False):
@@ -130,11 +131,11 @@ class StepStateProtocol(Protocol):
     """
 
     step_id: str
-    status: str
+    status: object
     retry_count: int
     max_retries: int
 
-    def transition_to(self, new_status: str) -> None: ...
+    def transition_to(self, new_status: object) -> None: ...
 
     def record_failure(self, error: str) -> None: ...
 

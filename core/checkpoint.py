@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from enum import Enum
 import json
 from pathlib import Path
-from typing import Optional, cast
+from typing import Any, Optional, cast
 
 from opencode_pipelines.core.domain_types import (
     ImplementationStatus,
@@ -13,9 +13,11 @@ from opencode_pipelines.core.domain_types import (
     ValidationStatus,
 )
 from opencode_pipelines.core.interfaces import (
+    RetryStrategyProtocol,
     StepStateManagerProtocol,
     StepStateProtocol,
 )
+from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
 
 
 @dataclass(frozen=False)
@@ -128,7 +130,7 @@ class StepState:
     """
 
     step_id: str
-    status: str = "pending"
+    status: object = StepStatus.PENDING
     retry_count: int = 0
     max_retries: int = 3
     audit_entries: list[AuditEntry] = field(default_factory=list)
@@ -137,33 +139,58 @@ class StepState:
 
     def __post_init__(self) -> None:
         """Initialize timestamps when status changes to in_progress."""
-        if self.status == "in_progress" and not self.started_at:
+        current_status = self.status
+        if isinstance(current_status, str):
+            try:
+                current_status = StepStatus(current_status)
+            except ValueError:
+                pass  # Invalid status value, skip timestamp logic
+        
+        if current_status == StepStatus.IN_PROGRESS and not self.started_at:
             object.__setattr__(
                 self, "started_at", datetime.now(timezone.utc).isoformat()
             )
 
-    def transition_to(self, new_status: str) -> None:
-        """Transition to a new status, recording the change in audit trail."""
+    def transition_to(self, new_status: object) -> None:
+        """Transition to a new status, recording the change in audit trail.
+
+        Args:
+            new_status: The new status (StepStatus enum or string value for backward compatibility)
+        """
         old_status = self.status
+        
+        # Convert string to enum if needed for backward compatibility
+        if isinstance(new_status, str):
+            try:
+                new_status_enum: StepStatus = StepStatus(new_status)
+            except ValueError:
+                raise ValueError(f"Invalid status value: {new_status}. Valid values: {[s.value for s in StepStatus]}")
+        else:
+            new_status_enum = cast(StepStatus, new_status)
 
-        if new_status == "in_progress" and not self.started_at:
+        if new_status_enum == StepStatus.IN_PROGRESS and not self.started_at:
             object.__setattr__(
                 self, "started_at", datetime.now(timezone.utc).isoformat()
             )
 
-        if new_status in ("complete", "max_retries_exceeded"):
+        if new_status_enum in (StepStatus.COMPLETE, StepStatus.MAX_RETRIES_EXCEEDED):
             object.__setattr__(
                 self, "completed_at", datetime.now(timezone.utc).isoformat()
             )
 
-        object.__setattr__(self, "status", new_status)
+        object.__setattr__(self, "status", new_status_enum)
+
+        if hasattr(old_status, "value"):
+            old_status_str = getattr(old_status, "value")
+        else:
+            old_status_str = str(old_status)
 
         self.audit_entries.append(
             AuditEntry(
                 event_type="status_change",
                 details={
-                    "old_status": old_status,
-                    "new_status": new_status,
+                    "old_status": old_status_str,
+                    "new_status": new_status_enum.value,
                 },
             )
         )
@@ -172,7 +199,7 @@ class StepState:
         """Record a failure and increment retry count."""
         self.retry_count += 1
 
-        object.__setattr__(self, "status", "failed")
+        object.__setattr__(self, "status", StepStatus.FAILED)
 
         self.audit_entries.append(
             AuditEntry(
@@ -186,21 +213,39 @@ class StepState:
 
     def mark_complete(self) -> None:
         """Mark the step as complete and record timestamp."""
-        self.transition_to("complete")
+        self.transition_to(StepStatus.COMPLETE)
 
     def should_retry(self) -> bool:
         """Determine if another retry attempt should be made.
 
         Returns:
-            True if retry_count < max_retries and status is "failed", False otherwise
+            True if retry_count < max_retries and status is FAILED, False otherwise
         """
-        return self.retry_count < self.max_retries and self.status == "failed"
+        # Handle both enum and string status for backward compatibility
+        current_status = self.status
+        if isinstance(current_status, str):
+            try:
+                current_status = StepStatus(current_status)
+            except ValueError:
+                return False
+        return self.retry_count < self.max_retries and current_status == StepStatus.FAILED
 
     def to_dict(self) -> dict[str, object]:
-        """Convert step state to dictionary for JSON serialization."""
+        """Convert step state to dictionary for JSON serialization.
+
+        Returns:
+            Dictionary containing all serializable fields with keys:
+                - step_id: Unique identifier string
+                - status: Status value as string (enum.value for JSON compatibility)
+                - retry_count: Number of retry attempts
+                - max_retries: Maximum allowed retries
+                - audit_entries: List of serialized audit entries
+                - started_at: ISO timestamp or null
+                - completed_at: ISO timestamp or null
+        """
         return {
             "step_id": self.step_id,
-            "status": self.status,
+            "status": self.status.value if isinstance(self.status, StepStatus) else str(self.status),
             "retry_count": self.retry_count,
             "max_retries": self.max_retries,
             "audit_entries": [
@@ -217,7 +262,30 @@ class StepState:
 
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> "StepState":
-        """Create StepState from dictionary (JSON deserialization)."""
+        """Create StepState from dictionary (JSON deserialization).
+
+        Args:
+            data: Dictionary containing serialized step state with keys:
+                - step_id: Unique identifier string
+                - status: Status value as string
+                - retry_count: Number of retry attempts
+                - max_retries: Maximum allowed retries
+                - audit_entries: List of serialized audit entries
+                - started_at: ISO timestamp or null
+                - completed_at: ISO timestamp or null
+
+        Returns:
+            StepState instance with all fields populated from the dictionary.
+            Status is converted to StepStatus enum for type safety.
+        """
+        # Parse status as enum if it's a valid value, otherwise keep as string (backward compat)
+        status_value = data.get("status", "pending")
+        try:
+            status_enum = StepStatus(status_value)
+        except ValueError:
+            # Fallback to PENDING for invalid values (backward compatibility)
+            status_enum = StepStatus.PENDING
+
         audit_entries_data = cast(
             "list[dict[str, object]]", data.get("audit_entries", [])
         )
@@ -232,7 +300,7 @@ class StepState:
 
         return cls(
             step_id=str(data["step_id"]),
-            status=str(data["status"]),
+            status=status_enum,
             retry_count=int(cast("int | float", data.get("retry_count", 0))),
             max_retries=int(cast("int | float", data.get("max_retries", 3))),
             audit_entries=audit_entries,
@@ -255,12 +323,18 @@ class StepStateManager(StepStateManagerProtocol):
     Attributes:
         _states: Internal dict mapping step_id to StepState instances
         _order: List preserving insertion order of step_ids for deterministic iteration
+        retry_strategy: Strategy for calculating backoff delays (default: DefaultRetryStrategy)
     """
 
     _states: dict[str, "StepState"] = field(default_factory=dict)
     _order: list[str] = field(default_factory=list)
+    retry_strategy: RetryStrategyProtocol | None = None
 
-    def get_or_create(self, step_id: str) -> StepStateProtocol:
+    def __post_init__(self) -> None:
+        if self.retry_strategy is None:
+            object.__setattr__(self, "retry_strategy", DefaultRetryStrategy())
+
+    def get_or_create(self, step_id: str) -> "StepStateProtocol":
         """Get existing step state or create new one.
 
         Args:
@@ -276,7 +350,7 @@ class StepStateManager(StepStateManagerProtocol):
 
         return self._states[step_id]
 
-    def get_all(self) -> list[StepStateProtocol]:
+    def get_all(self) -> list["StepStateProtocol"]:
         """Get all tracked step states.
 
         Returns:
@@ -301,36 +375,48 @@ class StepStateManager(StepStateManagerProtocol):
         if completed_statuses is None:
             completed_statuses = {"complete"}
 
-        # Check for hard stops (max retries exceeded on any step that's NOT in completed_statuses)
+        # Convert string statuses to enum for comparison
+        def status_matches_enum(status: object) -> bool:
+            """Check if status matches any of the completed_statuses strings."""
+            if isinstance(status, StepStatus):
+                return status.value in completed_statuses
+            return str(status) in completed_statuses
+
+        # Check for hard stops (max retries exceeded on any step)
         for state in self._states.values():
-            if state.status == "failed" and state.retry_count >= state.max_retries:
+            if status_matches_enum(state.status) and "max_retries_exceeded" in completed_statuses:
                 return []  # Hard stop - no further retries allowed
+            if isinstance(state.status, StepStatus) and state.status == StepStatus.FAILED:
+                if state.retry_count >= state.max_retries:
+                    return []  # Hard stop - no further retries allowed
 
         # Collect steps that need re-execution
         to_resume: list[str] = []
 
         for step_id, state in self._states.items():
             # Skip completed steps (but NOT max_retries_exceeded when explicitly included)
-            if (
-                state.status in completed_statuses
-                and state.status != "max_retries_exceeded"
-            ):
+            if status_matches_enum(state.status):
                 continue
 
             # Include PENDING or FAILED steps where should_retry() is True
-            if (state.status in ("pending", "failed")) and state.should_retry():
-                to_resume.append(step_id)
-            elif state.status == "pending":
-                # Pending steps need execution even without retries
-                to_resume.append(step_id)
-            elif state.status == "in_progress":
-                # In-progress steps also need re-execution (e.g., interrupted run)
-                to_resume.append(step_id)
-            elif (state.status == "max_retries_exceeded") and (
-                "max_retries_exceeded" in completed_statuses
-            ):
-                # If explicitly included via completed_statuses, still include for processing
-                to_resume.append(step_id)
+            if isinstance(state.status, StepStatus):
+                if state.status in (StepStatus.PENDING, StepStatus.FAILED) and state.should_retry():
+                    to_resume.append(step_id)
+                elif state.status == StepStatus.PENDING:
+                    # Pending steps need execution even without retries
+                    to_resume.append(step_id)
+                elif state.status == StepStatus.IN_PROGRESS:
+                    # In-progress steps also need re-execution (e.g., interrupted run)
+                    to_resume.append(step_id)
+            else:
+                # Fallback for string status values (backward compatibility)
+                if isinstance(state.status, str):
+                    if state.status in ("pending", "failed") and state.should_retry():
+                        to_resume.append(step_id)
+                    elif state.status == "pending":
+                        to_resume.append(step_id)
+                    elif state.status == "in_progress":
+                        to_resume.append(step_id)
 
         return to_resume
 

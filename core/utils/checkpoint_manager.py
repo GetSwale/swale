@@ -1,16 +1,43 @@
 """Checkpoint management for type annotation loop rollback support."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 import json
 from pathlib import Path
 
+from opencode_pipelines.core.checkpoint import StepStateManager
+
 
 @dataclass(frozen=False)
 class CheckpointManager:
-    """Manages checkpoints for type annotation loop rollback support."""
+    """Manages run_metadata.json persistence using StepStateManager.
+
+    This class is updated to use the new core StepStateManager pattern
+    while maintaining the same public API for backward compatibility.
+
+    Migration Benefits:
+        1. Shared logic: Both old CheckpointManager and new BlueprintStepStateManager
+           use same base class, reducing code duplication
+        2. Backward compatibility: Existing code using CheckpointManager continues to work
+        3. Domain extension: Blueprint pipeline extends StepStateManager with domain-specific logic
+        4. Testing: Protocols enable mocking in unit tests
+
+    Internal Implementation:
+        - _step_manager: StepStateManager instance handles state tracking
+        - Public API methods delegate to _step_manager.get_or_create()
+        - Status transitions use StepState.mark_complete(), record_failure()
+
+    See Also:
+        - `09-blueprint-step-state-manager-spec.md`: Full pattern documentation
+        - `BlueprintStepStateManager`: Domain-specific extension example
+
+    Backward Compatibility:
+        All existing callers of CheckpointManager continue to work without modification.
+        Method signatures, return types, and behavior remain unchanged.
+    """
 
     run_id: str
+    _step_manager: StepStateManager = field(default_factory=lambda: StepStateManager())
 
     def __post_init__(self) -> None:
         """Initialize checkpoint directory structure."""
@@ -18,6 +45,42 @@ class CheckpointManager:
             Path(".opencode/pipelines/runs") / self.run_id / "checkpoints"
         )
         self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+
+    def get_file_status(self, file_path: str) -> str:
+        """Get status of a specific file (backward-compatible method).
+
+        Args:
+            file_path: Path to the file whose status is being queried
+
+        Returns:
+            Status string from underlying StepState instance
+        """
+        state = self._step_manager.get_or_create(file_path)
+        return state.status
+
+    def record_fix_attempt(
+        self,
+        file_path: str,
+        success: bool,
+        error: str | None = None,
+    ) -> None:
+        """Record a fix attempt for a file (backward-compatible method).
+
+        Args:
+            file_path: Path to the file being fixed
+            success: Whether the fix was successful
+            error: Optional error message if fix failed
+
+        Side Effects:
+            - Creates new state if file_path not yet tracked
+            - Marks state as complete on success, records failure on error
+        """
+        state = self._step_manager.get_or_create(file_path)
+
+        if success:
+            state.mark_complete()
+        else:
+            state.record_failure(error or "Unknown error")
 
     def save_file_checkpoint(
         self,
