@@ -531,9 +531,9 @@ def test_log_complex_fixture_creates_file(tmp_path: Path) -> None:
     fixer = FixtureFixer()
     unsolvable_file = tmp_path / "UNSOLVABLE_ISSUES.md"
 
-    test_file = Path("/tmp/test.py")
-
-    # Manually call _log_complex_fixture with output_path to verify it works
+    # Use inline context manager for test isolation - no hardcoded /tmp paths
+    test_file = tmp_path / "test.py"
+    
     fixer._log_complex_fixture("test_fixture", test_file, "complex pattern", output_path=unsolvable_file)
 
     assert unsolvable_file.exists()
@@ -549,12 +549,13 @@ def test_log_complex_fixture_appends_to_existing(tmp_path: Path) -> None:
     existing_content = "# Unsolvable Fixtures\n\n"
     unsolvable_file.write_text(existing_content)
 
-    test_file = Path("/tmp/test.py")
+    # Use inline context manager for test isolation - no hardcoded /tmp paths
+    test_file = tmp_path / "test.py"
     fixer._log_complex_fixture("test_fixture", test_file, "complex pattern", output_path=unsolvable_file)
 
     call_args = unsolvable_file.read_text()
     assert "# Unsolvable Fixtures" in call_args
-    assert "/tmp/test.py:test_fixture" in call_args
+    assert str(tmp_path / "test.py:test_fixture") in call_args
 
 
 def test_parse_type_annotation_returns_cst() -> None:

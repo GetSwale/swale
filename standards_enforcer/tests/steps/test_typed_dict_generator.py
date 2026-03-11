@@ -215,45 +215,35 @@ class TestUNSOLVABLE_ISSUESLogging:
 
     def test_log_unsolvable_issue_creates_file(self, tmp_path: Path) -> None:
         """Test _log_unsolvable_issue creates file when it doesn't exist."""
-        import os
-
         from opencode_pipelines.standards_enforcer.steps.typed_dict_generator import (
             TypedDictGenerator,
         )
 
-        original_cwd = os.getcwd()
-        try:
-            os.chdir(tmp_path)
-            generator = TypedDictGenerator()
-            generator._log_unsolvable_issue("/tmp/test.py")
+        generator = TypedDictGenerator()
+        output_file = tmp_path / "UNSOLVABLE_ISSUES.md"
+        
+        # Use inline context manager for test isolation - no hardcoded /tmp paths
+        generator._log_unsolvable_issue(str(tmp_path / "test.py"), output_path=output_file)
 
-            assert (tmp_path / "UNSOLVABLE_ISSUES.md").exists()
-        finally:
-            os.chdir(original_cwd)
+        assert output_file.exists()
 
     def test_log_unsolvable_issue_appends_content(self, tmp_path: Path) -> None:
         """Test _log_unsolvable_issue appends to existing file."""
-        import os
-
         from opencode_pipelines.standards_enforcer.steps.typed_dict_generator import (
             TypedDictGenerator,
         )
 
-        original_cwd = os.getcwd()
-        try:
-            os.chdir(tmp_path)
+        unsolvable_file = tmp_path / "UNSOLVABLE_ISSUES.md"
+        unsolvable_file.write_text("# Existing Issues\n\n")
 
-            unsolvable_file = tmp_path / "UNSOLVABLE_ISSUES.md"
-            unsolvable_file.write_text("# Existing Issues\n\n")
+        generator = TypedDictGenerator()
+        
+        # Use inline context manager for test isolation - no hardcoded /tmp paths
+        generator._log_unsolvable_issue(str(tmp_path / "test.py"), output_path=unsolvable_file)
 
-            generator = TypedDictGenerator()
-            generator._log_unsolvable_issue("/tmp/test.py")
-
-            content = unsolvable_file.read_text()
-            assert "# Existing Issues" in content
-            assert "/tmp/test.py" in content
-        finally:
-            os.chdir(original_cwd)
+        content = unsolvable_file.read_text()
+        assert "# Existing Issues" in content
+        assert str(tmp_path / "test.py") in content
 
 
 class TestIntegrationWithLibcst:
@@ -261,18 +251,12 @@ class TestIntegrationWithLibcst:
 
     def test_full_workflow_docstring_extraction(self, tmp_path: Path) -> None:
         """Test complete workflow from file to TypedDict source code."""
-        import os
-
         from opencode_pipelines.standards_enforcer.steps.typed_dict_generator import (
             TypedDictGenerator,
             SyntheticTypedDict,
         )
 
-        original_cwd = os.getcwd()
-        try:
-            os.chdir(tmp_path)
-
-            test_content = """
+        test_content = """
 def process_config(config: dict[str, Any]) -> None:
     \"\"\"Process configuration.
 
@@ -283,34 +267,26 @@ def process_config(config: dict[str, Any]) -> None:
     pass
 """
 
-            test_file = tmp_path / "test_config.py"
-            test_file.write_text(test_content)
+        test_file = tmp_path / "test_config.py"
+        test_file.write_text(test_content)
 
-            generator = TypedDictGenerator()
-            result = generator.generate_typed_dict(test_file, "Config")
+        generator = TypedDictGenerator()
+        result = generator.generate_typed_dict(test_file, "Config")
 
-            assert result is not None
-            assert isinstance(result, SyntheticTypedDict)
-            assert result.name == "Config"
+        assert result is not None
+        assert isinstance(result, SyntheticTypedDict)
+        assert result.name == "Config"
 
-            source_code = result.to_source()
-            assert "class Config(TypedDict):" in source_code
-        finally:
-            os.chdir(original_cwd)
+        source_code = result.to_source()
+        assert "class Config(TypedDict):" in source_code
 
     def test_priority_order_docstrings_over_signatures(self, tmp_path: Path) -> None:
         """Test docstring extraction has priority over function signatures."""
-        import os
-
         from opencode_pipelines.standards_enforcer.steps.typed_dict_generator import (
             TypedDictGenerator,
         )
 
-        original_cwd = os.getcwd()
-        try:
-            os.chdir(tmp_path)
-
-            test_content = """
+        test_content = """
 def process_config(config: dict[str, Any]) -> None:
     \"\"\"Process configuration.
 
@@ -320,15 +296,13 @@ def process_config(config: dict[str, Any]) -> None:
     pass
 """
 
-            test_file = tmp_path / "test_priority.py"
-            test_file.write_text(test_content)
+        test_file = tmp_path / "test_priority.py"
+        test_file.write_text(test_content)
 
-            generator = TypedDictGenerator()
-            result = generator.generate_typed_dict(test_file, "Config")
+        generator = TypedDictGenerator()
+        result = generator.generate_typed_dict(test_file, "Config")
 
-            assert result is not None
-            # Should use docstring extraction (priority 1)
-            assert "name" in result.fields
-            assert "value" in result.fields
-        finally:
-            os.chdir(original_cwd)
+        assert result is not None
+        # Should use docstring extraction (priority 1)
+        assert "name" in result.fields
+        assert "value" in result.fields

@@ -199,10 +199,16 @@ class TypedDictGenerator:
         parts = stem.split("_")
         return "".join(part.capitalize() for part in parts) if parts else "Config"
 
-    def _log_unsolvable_issue(self, file_path: str) -> None:
-        """Log an unresolvable issue to UNSOLVABLE_ISSUES.md."""
-        unsolvable_file = Path("UNSOLVABLE_ISSUES.md")
+    def _log_unsolvable_issue(self, file_path: str, output_path: Path | None = None) -> None:
+        """Log an unresolvable issue to UNSOLVABLE_ISSUES.md.
 
+        Args:
+            file_path: Path that caused the unsolvable issue.
+            output_path: Optional custom output path (defaults to UNSOLVABLE_ISSUES.md).
+        """
+        unsolvable_file = output_path or Path("UNSOLVABLE_ISSUES.md")
+
+        # Use EAFY pattern (try-except) instead of LBYL to prevent TOCTOU race conditions
         try:
             content = unsolvable_file.read_text()
         except FileNotFoundError:
