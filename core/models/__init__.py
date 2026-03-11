@@ -16,6 +16,7 @@ from opencode_pipelines.core.models.models import (
     Priority,
     ReviewStatus,
 )
+from opencode_pipelines.core.models.step_result import Step, StepResult
 
 __all__ = [
     "DependencyResolverResult",
@@ -28,4 +29,6 @@ __all__ = [
     "Priority",
     "ReviewStatus",
     "ValidationStatus",
+    "Step",
+    "StepResult",
 ]

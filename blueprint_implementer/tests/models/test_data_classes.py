@@ -79,8 +79,9 @@ class TestCanonicalACID:
         )
 
         ac_id = CanonicalACID.from_string("AC-00.1")
+        # Test that prefix attribute cannot be modified (frozen dataclass)
         with pytest.raises(AttributeError):
-            ac_id.prefix = 5
+            setattr(ac_id, "prefix", 5)
 
 
 class TestBlueprintAC:

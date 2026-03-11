@@ -8,8 +8,8 @@ import subprocess
 
 from opencode_pipelines.blueprint_implementer.models.gate_result import GateResult
 from opencode_pipelines.blueprint_implementer.validators.blueprint_parser import (
-    BlueprintParseResult,
     BlueprintParser,
+    BlueprintParseResult,
 )
 from opencode_pipelines.core.generate_baseline import RuffResult
 from opencode_pipelines.core.mypy_error_tracker import MypyErrorTracker

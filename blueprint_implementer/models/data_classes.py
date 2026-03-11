@@ -155,3 +155,26 @@ class SignoffSection:
 
     source_section_header: str = "## Sign-off Checklist"
     """Exact header text from blueprint (for reference)."""
+
+
+@dataclass(frozen=False)
+class BlueprintImplementerMetadata:
+    """Domain-specific metadata for blueprint implementer pipeline.
+
+    SRP: Encapsulates completion statistics for the orchestration pipeline.
+    Used by LoopSubtasksStep and ReportStep to track implementation progress.
+
+    Attributes:
+        total_subtasks: Total number of subtasks discovered in target directory
+        completed: Number of successfully completed subtasks
+        failures: Number of failed subtasks after max retries exceeded
+    """
+
+    total_subtasks: int = 0
+    """Total count of ST-* blueprints found."""
+
+    completed: int = 0
+    """Count of subtasks that passed all gates."""
+
+    failures: int = 0
+    """Count of subtasks that failed after max retries."""

@@ -1,10 +1,11 @@
 """Domain-specific types for blueprint subtask state management."""
 
+from collections.abc import Sequence
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Generic, Sequence, TypeVar
+from typing import TypeVar
 
 from opencode_pipelines.core.checkpoint import (
     AuditEntry,
@@ -220,7 +221,8 @@ class BlueprintStepState(StepState):
 
 
 class BlueprintStepStateManager(
-    StepStateManager[BlueprintStepState], GenericStepStateManagerProtocol[BlueprintStepState]
+    StepStateManager[BlueprintStepState],
+    GenericStepStateManagerProtocol[BlueprintStepState],
 ):
     """Manager for tracking multiple blueprint subtask states.
 
@@ -274,13 +276,20 @@ class BlueprintStepStateManager(
         """
         return list(self._states.values())
 
-    def get_or_create(self, step_id: str) -> BlueprintStepState:
+    def get_or_create(
+        self,
+        step_id: str,
+        retry_strategy: RetryStrategyProtocol | None = None,
+    ) -> BlueprintStepState:
         """Get existing subtask state or create new one.
 
         Args:
             step_id: Subtask prefix (e.g., "_00", "_01"). Matches blueprint filename pattern.
                 Example: "03-loop-strategy-retry-queue.subtask_00.retry_queue_core_data_structures.md"
                          → step_id = "_00"
+
+            retry_strategy: Optional override for the manager's default strategy.
+                Only applies when creating a new state; existing states retain their original strategy.
 
         Returns:
             BlueprintStepState instance (existing or newly created with default values)
@@ -289,12 +298,21 @@ class BlueprintStepStateManager(
             manager = BlueprintStepStateManager(target_dir=Path("/workspace/project"))
             state = manager.get_or_create("_00")
             # Creates new state for subtask _00, inherits manager's retry_strategy
+
+            custom_state = manager.get_or_create(
+                "_01",
+                retry_strategy=NoRetryStrategy()
+            )
+            # Creates new state with custom strategy; existing states unchanged
         """
         if step_id not in self._states:
+            effective_strategy = (
+                retry_strategy if retry_strategy is not None else self.retry_strategy
+            )
             new_states = {
                 **self._states,
                 step_id: BlueprintStepState(
-                    step_id=step_id, retry_strategy=self.retry_strategy
+                    step_id=step_id, retry_strategy=effective_strategy
                 ),
             }
             object.__setattr__(self, "_states", new_states)

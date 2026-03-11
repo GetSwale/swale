@@ -219,7 +219,7 @@ class ImplementationLogParser:
             if file_section_end == -1:
                 file_section: str = tests_text[file_start:]
             else:
-                file_section: str = tests_text[file_start:file_section_end]
+                file_section = tests_text[file_start:file_section_end]
 
             function_names: list[str] = []
             for func_match in func_pattern.finditer(file_section):

@@ -221,7 +221,8 @@ def test_to_dict_includes_parent_audit_entries() -> None:
 
     d = state.to_dict()
     assert "audit_entries" in d
-    assert len(d["audit_entries"]) >= 2
+    audit_entries: list[object] = d["audit_entries"]  # type: ignore[assignment]
+    assert len(audit_entries) >= 2
 
 
 def test_retry_strategy_type_in_dict() -> None:
