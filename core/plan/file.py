@@ -224,9 +224,10 @@ class PlanFile:
         Returns:
             String containing activity log entries
         """
-        if not self.path.exists():
+        try:
+            text = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
             return ""
-        text = self.path.read_text(encoding="utf-8")
         in_log = False
         log_lines = []
         for line in text.splitlines():
@@ -248,11 +249,12 @@ class PlanFile:
         Args:
             message: The activity message to append with timestamp
         """
-        if not self.path.exists():
+        try:
+            text = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
             return
         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         entry = f"- {ts} — {message}"
-        text = self.path.read_text(encoding="utf-8")
         if "## Activity Log" in text:
             # Ensure we insert it after the header and potentially before existing entries
             text = text.replace(
@@ -299,9 +301,10 @@ class PlanFile:
         Returns:
             True if plan has minimum valid structure, False otherwise
         """
-        if not self.path.exists():
+        try:
+            text = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
             return False
-        text = self.path.read_text(encoding="utf-8")
         if len(text.splitlines()) < 10:
             return False
         return "## Pipeline State" in text

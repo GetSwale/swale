@@ -681,11 +681,11 @@ class StateCheckpoint:
         # Also maintain a "latest" symlink for easy access
         latest_link = run_dir / "checkpoint_latest.json"
         try:
-            if latest_link.exists() or latest_link.is_symlink():
-                latest_link.unlink()
+            if latest_link.is_symlink() or latest_link.exists():
+                latest_link.unlink(missing_ok=True)
             latest_link.symlink_to(checkpoint_file.name)
-        except Exception:
-            # Silently fail symlink creation if it's not supported
+        except OSError:
+            # Silently fail symlink creation if it's not supported (e.g., Windows without dev mode, permission denied)
             pass
 
         return checkpoint_file

@@ -348,3 +348,105 @@ def mock_command_runner() -> MockCommandRunner:
 
 # Backward compatibility aliases
 FakeRunner = MockCommandRunner
+
+
+# ============================================================================
+# Ephemeral Testing Fixtures - Shared Across All Test Modules
+# ============================================================================
+
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Generator
+
+import pytest
+
+from opencode_pipelines.core.utils.backup_manager import BackupManager
+
+
+@pytest.fixture
+def isolated_temp_dir() -> Generator[Path, None, None]:
+    """Create a completely isolated temporary directory for testing.
+
+    Each test gets its own unique temp directory that is automatically cleaned up.
+    This prevents test isolation issues from shared /tmp state.
+
+    Usage:
+        def test_something(isolated_temp_dir: Path):
+            work_dir = isolated_temp_dir / "work"
+            work_dir.mkdir()
+            # tests use work_dir here
+
+    This fixture is designed to be used by all test modules (core, qa, blueprint_implementer)
+    to ensure proper isolation and prevent pollution of global /tmp state.
+    """
+    with tempfile.TemporaryDirectory() as tmpdir:
+        yield Path(tmpdir)
+
+
+@pytest.fixture
+def backup_manager_fixture(isolated_temp_dir: Path) -> Generator[BackupManager, None, None]:
+    """Create a BackupManager instance with isolated temp directory.
+
+    This fixture ensures each test gets a fresh BackupManager with its own
+    isolated backup directory, preventing state pollution between tests.
+
+    Usage:
+        def test_backup(backup_manager_fixture: BackupManager):
+            # Use backup_manager_fixture directly
+            pass
+
+    Or customize the backup directory location:
+        def test_backup(isolated_temp_dir: Path):
+            manager = BackupManager(backup_dir=isolated_temp_dir / "backups")
+            # use manager
+
+    This fixture is designed to be used by all test modules that need to test
+    file backup/restore functionality.
+    """
+    manager = BackupManager(backup_dir=isolated_temp_dir / "backups")
+    yield manager
+
+
+@pytest.fixture(autouse=True)
+def cleanup_tmp_after_test(isolated_temp_dir: Path):
+    """Ensure no test leaves files in /tmp that could pollute other tests.
+
+    This is an autouse fixture that runs for every test, ensuring isolation.
+    It cleans up any stray "standards_enforcer_backups" directory that might
+    have been left by a misconfigured test using the default backup location.
+    """
+    yield  # Test runs here
+
+    # After each test, ensure no stray files were left in global temp locations
+    standards_backup = Path(tempfile.gettempdir()) / "standards_enforcer_backups"
+    if standards_backup.exists():
+        shutil.rmtree(standards_backup)
+
+
+@pytest.fixture
+def temp_file(isolated_temp_dir: Path) -> Generator[Path, None, None]:
+    """Create a temporary file within an isolated directory.
+
+    Usage:
+        def test_read(temp_file: Path):
+            content = temp_file.read_text()
+
+    This fixture provides a pre-created empty file in an isolated temp directory,
+    useful for testing read/write operations without needing to create the parent dir.
+    """
+    temp_file_path = isolated_temp_dir / "temp_file.txt"
+    temp_file_path.write_text("")  # Create empty file
+    yield temp_file_path
+
+
+@pytest.fixture
+def temp_directory(isolated_temp_dir: Path) -> Generator[Path, None, None]:
+    """Alias for isolated_temp_dir - provides clearer naming when you need a directory.
+
+    Usage:
+        def test_with_dir(temp_directory: Path):
+            # Use as base directory for test files/subdirs
+            pass
+    """
+    yield isolated_temp_dir

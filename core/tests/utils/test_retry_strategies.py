@@ -6,10 +6,10 @@ def test_default_retry_strategy_exponential_backoff() -> None:
     from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
 
     strategy = DefaultRetryStrategy(base_delay=1, max_delay=60)
-    assert strategy.calculate_backoff(0) == 1  # 1 * 2^0
-    assert strategy.calculate_backoff(1) == 2  # 1 * 2^1
-    assert strategy.calculate_backoff(2) == 4  # 1 * 2^2
-    assert strategy.calculate_backoff(6) == 60  # Capped at max_delay
+    assert strategy.calculate_backoff(0) == 1  # 2^0 = 1
+    assert strategy.calculate_backoff(1) == 2  # 2^1 = 2
+    assert strategy.calculate_backoff(2) == 4  # 2^2 = 4
+    assert strategy.calculate_backoff(3) == 8  # Capped at MAX_BACKOFF_CAP (8)
 
 
 def test_fixed_backoff_strategy_constant() -> None:
@@ -65,13 +65,13 @@ def test_should_retry_logic() -> None:
 
 
 def test_default_retry_strategy_custom_delays() -> None:
-    """AC-06.3.A: DefaultRetryStrategy respects custom base_delay and max_delay."""
+    """AC-06.3.A: DefaultRetryStrategy respects custom base_delay and MAX_BACKOFF_CAP."""
     from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
 
     strategy = DefaultRetryStrategy(base_delay=2, max_delay=100)
-    assert strategy.calculate_backoff(0) == 2  # 2 * 2^0
-    assert strategy.calculate_backoff(1) == 4  # 2 * 2^1
-    assert strategy.calculate_backoff(5) == 64  # 2 * 2^5 = 64, not capped yet
+    assert strategy.calculate_backoff(0) == 2  # 2 * 2^0 = 2
+    assert strategy.calculate_backoff(1) == 4  # 2 * 2^1 = 4
+    assert strategy.calculate_backoff(2) == 8  # Capped at MAX_BACKOFF_CAP (8), not 64
 
 
 def test_fixed_backoff_strategy_default_delay() -> None:

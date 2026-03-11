@@ -203,9 +203,9 @@ class TypedDictGenerator:
         """Log an unresolvable issue to UNSOLVABLE_ISSUES.md."""
         unsolvable_file = Path("UNSOLVABLE_ISSUES.md")
 
-        if unsolvable_file.exists():
+        try:
             content = unsolvable_file.read_text()
-        else:
+        except FileNotFoundError:
             content = "# Unsolvable Issues\n\n"
 
         timestamp = "2026-03-06T14:30:00"

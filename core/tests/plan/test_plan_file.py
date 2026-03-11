@@ -183,9 +183,9 @@ class TestPlanFileActivityLog:
         assert "Planner: Initial draft generated" in log
         assert "---" not in log
 
-    def test_read_activity_nonexistent_file(self) -> None:
+    def test_read_activity_nonexistent_file(self, tmp_path: Path) -> None:
         """Test reading activity from nonexistent file returns empty string."""
-        pf = PlanFile(Path("/nonexistent"))
+        pf = PlanFile(tmp_path / "does_not_exist.md")
         assert pf.read_activity() == ""
 
 

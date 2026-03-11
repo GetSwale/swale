@@ -40,7 +40,6 @@ def blueprint_implementer_pipeline(
 
     if not target_dir.exists():
         echo(f"Error: Target directory {target_dir} does not exist", err=True)
-        # Use SystemExit for Click CLI compatibility (tests expect exceptions for validation errors)
         raise SystemExit(3)
 
     blueprint_files: list[Path] = list(target_dir.glob("ST-*/blueprint.md"))

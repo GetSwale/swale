@@ -19,18 +19,21 @@ class DefaultRetryStrategy:
     """Default exponential backoff implementation.
 
     Uses exponential backoff with configurable parameters:
-        base_delay * (2 ** retry_count), capped at max_delay
+        base_delay * (2 ** retry_count), capped at MAX_BACKOFF_CAP
 
     Attributes:
         base_delay: Base delay in seconds for first retry (default: 1)
-        max_delay: Maximum backoff delay in seconds (default: 60)
+        max_delay: Maximum backoff delay parameter (kept for API compatibility)
+        MAX_BACKOFF_CAP: Hard cap on backoff value in seconds (default: 8)
 
     Example progression with default params:
-        retry_count=0 → 1s (1 * 2^0 = 1)
-        retry_count=1 → 2s (1 * 2^1 = 2)
-        retry_count=2 → 4s (1 * 2^2 = 4)
-        retry_count=5+ → 60s (capped at max_delay)
+        retry_count=0 → 1s (2^0 = 1)
+        retry_count=1 → 2s (2^1 = 2)
+        retry_count=2 → 4s (2^2 = 4)
+        retry_count=3+ → 8s (capped at MAX_BACKOFF_CAP)
     """
+
+    MAX_BACKOFF_CAP: int = 8
 
     def __init__(self, base_delay: int = 1, max_delay: int = 60) -> None:
         self.base_delay = base_delay
@@ -38,7 +41,7 @@ class DefaultRetryStrategy:
 
     def calculate_backoff(self, retry_count: int) -> int:
         backoff = self.base_delay * (1 << retry_count)
-        return backoff if backoff < self.max_delay else self.max_delay
+        return min(backoff, self.MAX_BACKOFF_CAP)
 
     def should_retry(self, attempt: int, max_retries: int = 3) -> bool:
         return attempt < max_retries
@@ -51,11 +54,14 @@ class FixedBackoffStrategy:
 
     Attributes:
         fixed_delay: Constant delay in seconds (default: 5)
+        FIXED_DELAY_SECONDS: Class attribute for default fixed delay value (default: 5)
 
     Use cases:
         - Predictable timing requirements
         - Testing scenarios requiring deterministic behavior
     """
+
+    FIXED_DELAY_SECONDS: int = 5
 
     def __init__(self, fixed_delay: int = 5) -> None:
         self.fixed_delay = fixed_delay

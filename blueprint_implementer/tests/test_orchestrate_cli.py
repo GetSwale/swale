@@ -1,5 +1,6 @@
 import os
 import tempfile
+from pathlib import Path
 
 
 def test_missing_required_argument_returns_exit_code_2() -> None:
@@ -16,7 +17,7 @@ def test_missing_required_argument_returns_exit_code_2() -> None:
     assert result.exit_code == 2, f"Expected exit code 2, got {result.exit_code}"
 
 
-def test_nonexistent_directory_returns_exit_code_3() -> None:
+def test_nonexistent_directory_returns_exit_code_3(tmp_path: Path) -> None:
     """AC-12.00.C: Non-existent directory returns exit code 3."""
     from click.testing import CliRunner
 
@@ -26,7 +27,7 @@ def test_nonexistent_directory_returns_exit_code_3() -> None:
 
     runner = CliRunner()
     result = runner.invoke(
-        blueprint_implementer_pipeline, ["--target-dir", "/nonexistent"]
+        blueprint_implementer_pipeline, ["--target-dir", str(tmp_path / "does_not_exist_xyz")]
     )
 
     assert result.exit_code == 3, f"Expected exit code 3, got {result.exit_code}"
@@ -135,7 +136,7 @@ def test_cli_args_override_env_vars() -> None:
         assert result.exit_code == 3
 
 
-def test_error_messages_to_stderr() -> None:
+def test_error_messages_to_stderr(workspace_nonexistent_path: Path) -> None:
     """AC-12.00.C: Error messages are written to stderr."""
     from click.testing import CliRunner
 
@@ -143,9 +144,11 @@ def test_error_messages_to_stderr() -> None:
         blueprint_implementer_pipeline,
     )
 
+    # Use the workspace_nonexistent_path fixture which guarantees the path doesn't exist
+    
     runner = CliRunner()
     result = runner.invoke(
-        blueprint_implementer_pipeline, ["--target-dir", "/nonexistent"]
+        blueprint_implementer_pipeline, ["--target-dir", str(workspace_nonexistent_path)]
     )
 
     assert result.exit_code == 3
@@ -239,7 +242,7 @@ def test_type_annotations_present() -> None:
     assert hasattr(blueprint_implementer_pipeline, "__annotations__")
 
 
-def test_exit_code_3_for_missing_directory() -> None:
+def test_exit_code_3_for_missing_directory(workspace_nonexistent_path: Path) -> None:
     """AC-12.03.D: Exit code 3 for missing target directory.
 
     Note: Uses raise SystemExit(3) instead of return 3 because Click's
@@ -252,9 +255,11 @@ def test_exit_code_3_for_missing_directory() -> None:
         blueprint_implementer_pipeline,
     )
 
+    # Use the workspace_nonexistent_path fixture which guarantees the path doesn't exist
+    
     runner = CliRunner()
     result = runner.invoke(
-        blueprint_implementer_pipeline, ["--target-dir", "/nonexistent"]
+        blueprint_implementer_pipeline, ["--target-dir", str(workspace_nonexistent_path)]
     )
 
     assert result.exit_code == 3

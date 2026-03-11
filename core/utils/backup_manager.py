@@ -37,19 +37,20 @@ class BackupManager:
 
     def _load_manifest(self) -> None:
         """Load existing manifest from disk if present."""
-        if self.manifest_path.exists():
-            try:
-                data = json.loads(self.manifest_path.read_text())
-                self._manifest = [
-                    BackupManifestEntry(
-                        file_path=entry["file_path"],
-                        checksum=entry["checksum"],
-                        original_size=entry["original_size"],
-                    )
-                    for entry in data
-                ]
-            except (json.JSONDecodeError, KeyError):
-                self._manifest = []
+        try:
+            if not self.manifest_path.exists():
+                return
+            data = json.loads(self.manifest_path.read_text())
+            self._manifest = [
+                BackupManifestEntry(
+                    file_path=entry["file_path"],
+                    checksum=entry["checksum"],
+                    original_size=entry["original_size"],
+                )
+                for entry in data
+            ]
+        except (json.JSONDecodeError, KeyError):
+            self._manifest = []
 
     def _save_manifest(self) -> None:
         """Save manifest to disk."""
