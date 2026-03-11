@@ -233,8 +233,10 @@ class TestHandleExceededRetryLimit:
         """Verify function creates UNSOLVABLE_ISSUES.md report."""
         # Clean up any existing file in temp path first
         existing = tmp_path / "UNSOLVABLE_ISSUES.md"
-        if existing.exists():
-            existing.unlink()
+        try:
+            existing.unlink(missing_ok=True)
+        except OSError:
+            pass
 
         test_file = Path("/path/to/file.py")
         handle_exceeded_retry_limit(test_file, output_dir=str(tmp_path))

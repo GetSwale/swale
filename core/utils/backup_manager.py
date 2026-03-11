@@ -31,6 +31,7 @@ class BackupManager:
 
     def __post_init__(self) -> None:
         """Initialize backup directory and manifest path."""
+        # Ensure parent directory exists - use exist_ok=True for race safety
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         self.manifest_path = self.backup_dir / "backup_manifest.json"
         self._load_manifest()
@@ -38,8 +39,7 @@ class BackupManager:
     def _load_manifest(self) -> None:
         """Load existing manifest from disk if present."""
         try:
-            if not self.manifest_path.exists():
-                return
+            # Atomic read to prevent TOCTOU race conditions in concurrent test runs
             data = json.loads(self.manifest_path.read_text())
             self._manifest = [
                 BackupManifestEntry(
@@ -49,7 +49,11 @@ class BackupManager:
                 )
                 for entry in data
             ]
+        except FileNotFoundError:
+            # Expected if first time or concurrent delete
+            self._manifest = []
         except (json.JSONDecodeError, KeyError):
+            # Corrupt manifest
             self._manifest = []
 
     def _save_manifest(self) -> None:
@@ -62,6 +66,8 @@ class BackupManager:
             }
             for entry in self._manifest
         ]
+        # Ensure parent directory exists before writing
+        self.manifest_path.parent.mkdir(parents=True, exist_ok=True)
         self.manifest_path.write_text(json.dumps(data, indent=2))
 
     def backup_file(self, file_path: Path) -> BackupManifestEntry:
@@ -128,7 +134,11 @@ class BackupManager:
         if not backup_path.exists():
             return False
 
-        restored_content = backup_path.read_bytes()
+        try:
+            restored_content = backup_path.read_bytes()
+        except FileNotFoundError:
+            return False
+
         current_checksum = hashlib.sha256(restored_content).hexdigest()
 
         if current_checksum != manifest_entry.checksum:

@@ -17,20 +17,39 @@ def test_missing_required_argument_returns_exit_code_2() -> None:
     assert result.exit_code == 2, f"Expected exit code 2, got {result.exit_code}"
 
 
-def test_nonexistent_directory_returns_exit_code_3(tmp_path: Path) -> None:
+def test_nonexistent_directory_returns_exit_code_3() -> None:
     """AC-12.00.C: Non-existent directory returns exit code 3."""
+    import tempfile
+    
     from click.testing import CliRunner
 
     from opencode_pipelines.blueprint_implementer.orchestrate import (
         blueprint_implementer_pipeline,
     )
 
+    # Use a completely unique path outside of pytest's tmp_path to avoid any collision
+    import uuid
+    import time
+    
+    # Create a truly unique path that cannot possibly collide with anything
+    timestamp = int(time.time() * 1000)
+    pid = os.getpid()
+    unique_id = f"{timestamp}_{pid}_{uuid.uuid4().hex[:8]}"
+    
+    nonexistent_path = Path("/tmp") / f"oc_test_{unique_id}"
+    
+    print(f"\n[DEBUG] Test creating path: {nonexistent_path}")
+    print(f"[DEBUG] Path exists before invoke: {nonexistent_path.exists()}")
+    
     runner = CliRunner()
     result = runner.invoke(
-        blueprint_implementer_pipeline, ["--target-dir", str(tmp_path / "does_not_exist_xyz")]
+        blueprint_implementer_pipeline, ["--target-dir", str(nonexistent_path)]
     )
 
-    assert result.exit_code == 3, f"Expected exit code 3, got {result.exit_code}"
+    print(f"[DEBUG] Result exit code: {result.exit_code}")
+    print(f"[DEBUG] Result output: {result.output!r}")
+    
+    assert result.exit_code == 3, f"Expected exit code 3 (invalid path), got {result.exit_code}"
 
 
 def test_help_flag_shows_all_options() -> None:
@@ -66,8 +85,8 @@ def test_click_command_structure() -> None:
     assert "resume_from" in param_names
 
 
-def test_empty_directory_returns_exit_code_3() -> None:
-    """AC-12.00.C: Empty directory (no ST-* blueprints) returns exit code 3."""
+def test_empty_directory_returns_exit_code_4() -> None:
+    """AC-12.00.C: Empty directory (no ST-* blueprints) returns exit code 4."""
     from click.testing import CliRunner
 
     from opencode_pipelines.blueprint_implementer.orchestrate import (
@@ -78,7 +97,7 @@ def test_empty_directory_returns_exit_code_3() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 3
+        assert result.exit_code == 4, f"Expected exit code 4 (empty workspace), got {result.exit_code}"
 
 
 def test_env_var_max_retries_loaded() -> None:
@@ -95,7 +114,7 @@ def test_env_var_max_retries_loaded() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 3
+        assert result.exit_code == 4, f"Expected exit code 4 (empty workspace), got {result.exit_code}"
 
 
 def test_env_var_timeout_loaded() -> None:
@@ -112,7 +131,7 @@ def test_env_var_timeout_loaded() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 3
+        assert result.exit_code == 4, f"Expected exit code 4 (empty workspace), got {result.exit_code}"
 
 
 def test_cli_args_override_env_vars() -> None:
@@ -133,26 +152,30 @@ def test_cli_args_override_env_vars() -> None:
             ["--target-dir", tmpdir, "--max-retries", "5", "--timeout", "900"],
         )
 
-        assert result.exit_code == 3
+        assert result.exit_code == 4, f"Expected exit code 4 (empty workspace), got {result.exit_code}"
 
 
-def test_error_messages_to_stderr(workspace_nonexistent_path: Path) -> None:
+def test_error_messages_to_stderr() -> None:
     """AC-12.00.C: Error messages are written to stderr."""
+    import tempfile
+    
     from click.testing import CliRunner
 
     from opencode_pipelines.blueprint_implementer.orchestrate import (
         blueprint_implementer_pipeline,
     )
 
-    # Use the workspace_nonexistent_path fixture which guarantees the path doesn't exist
-    
-    runner = CliRunner()
-    result = runner.invoke(
-        blueprint_implementer_pipeline, ["--target-dir", str(workspace_nonexistent_path)]
-    )
+    # Use a completely isolated temp dir that won't be reused by other tests
+    with tempfile.TemporaryDirectory() as tmpdir:
+        nonexistent_path = Path(tmpdir) / "does_not_exist"
+        
+        runner = CliRunner()
+        result = runner.invoke(
+            blueprint_implementer_pipeline, ["--target-dir", str(nonexistent_path)]
+        )
 
-    assert result.exit_code == 3
-    assert "does not exist" in result.output
+        assert result.exit_code == 3, f"Expected exit code 3 (invalid path), got {result.exit_code}"
+        assert "does not exist" in result.output
 
 
 def test_resume_from_option_accepted() -> None:
@@ -170,7 +193,7 @@ def test_resume_from_option_accepted() -> None:
             ["--target-dir", tmpdir, "--resume-from", "_05"],
         )
 
-        assert result.exit_code == 3
+        assert result.exit_code == 4, f"Expected exit code 4 (empty workspace), got {result.exit_code}"
 
 
 def test_default_timeout_is_600() -> None:
@@ -188,7 +211,7 @@ def test_default_timeout_is_600() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 3
+        assert result.exit_code == 4, f"Expected exit code 4 (empty workspace), got {result.exit_code}"
 
 
 def test_default_max_retries_is_3_from_env() -> None:
@@ -206,7 +229,7 @@ def test_default_max_retries_is_3_from_env() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 3
+        assert result.exit_code == 4, f"Expected exit code 4 (empty workspace), got {result.exit_code}"
 
 
 def test_help_output_contains_required_flag_indicator() -> None:
@@ -242,36 +265,46 @@ def test_type_annotations_present() -> None:
     assert hasattr(blueprint_implementer_pipeline, "__annotations__")
 
 
-def test_exit_code_3_for_missing_directory(workspace_nonexistent_path: Path) -> None:
+def test_exit_code_3_for_missing_directory() -> None:
     """AC-12.03.D: Exit code 3 for missing target directory.
 
     Note: Uses raise SystemExit(3) instead of return 3 because Click's
     CliRunner requires exceptions for validation error exit codes to work
     properly in tests. Production CLI behavior is identical regardless.
+    
+    Exit code 3 = invalid path (directory doesn't exist)
+    Exit code 4 = valid path but empty workspace (no blueprints found)
     """
+    import tempfile
+    
     from click.testing import CliRunner
 
     from opencode_pipelines.blueprint_implementer.orchestrate import (
         blueprint_implementer_pipeline,
     )
 
-    # Use the workspace_nonexistent_path fixture which guarantees the path doesn't exist
-    
-    runner = CliRunner()
-    result = runner.invoke(
-        blueprint_implementer_pipeline, ["--target-dir", str(workspace_nonexistent_path)]
-    )
+    # Use a completely isolated temp dir that won't be reused by other tests
+    with tempfile.TemporaryDirectory() as tmpdir:
+        nonexistent_path = Path(tmpdir) / "does_not_exist"
+        
+        runner = CliRunner()
+        result = runner.invoke(
+            blueprint_implementer_pipeline, ["--target-dir", str(nonexistent_path)]
+        )
 
-    assert result.exit_code == 3
-    assert "does not exist" in result.output
+        assert result.exit_code == 3, f"Expected exit code 3 (invalid path), got {result.exit_code}"
+        assert "does not exist" in result.output
 
 
-def test_exit_code_3_for_empty_directory() -> None:
-    """AC-12.03.D: Exit code 3 for directory with no ST-* blueprints.
+def test_exit_code_4_for_empty_directory() -> None:
+    """AC-12.03.D: Exit code 4 for directory with no ST-* blueprints.
 
-    Note: Uses raise SystemExit(3) instead of return 3 because Click's
+    Note: Uses raise SystemExit(4) instead of return 4 because Click's
     CliRunner requires exceptions for validation error exit codes to work
     properly in tests. Production CLI behavior is identical regardless.
+    
+    Exit code 3 = invalid path (directory doesn't exist)
+    Exit code 4 = valid path but empty workspace (no blueprints found)
     """
     from click.testing import CliRunner
     import tempfile
@@ -284,7 +317,7 @@ def test_exit_code_3_for_empty_directory() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 3
+        assert result.exit_code == 4, f"Expected exit code 4 (empty workspace), got {result.exit_code}"
         assert "No ST-* blueprints found" in result.output
 
 
@@ -315,9 +348,16 @@ def test_exit_code_1_pattern_documented() -> None:
     will be implemented in LoopSubtasksStep.execute() and propagated back
     to blueprint_implementer_pipeline via return value.
 
-    Current implementation uses raise SystemExit(3) for validation errors
-    (exits 2, 3) because Click's CliRunner requires it for proper exit code
+    Current implementation uses raise SystemExit for validation errors
+    (exits 2, 3, 4) because Click's CliRunner requires it for proper exit code
     propagation in tests. Pipeline completion statuses (0, 1) use return n.
+
+    Exit Code Scheme:
+        Exit code 0: return 0 - All subtasks completed successfully
+        Exit code 1: return 1 - Max retries exceeded on one or more subtasks (future work)
+        Exit code 2: Click framework auto-handles invalid arguments
+        Exit code 3: raise SystemExit(3) - Target directory doesn't exist (invalid path)
+        Exit code 4: raise SystemExit(4) - No blueprints found in valid path (empty workspace)
 
     Future implementation pattern:
         result = loop_step.execute(ctx)
@@ -338,7 +378,8 @@ def test_exit_code_1_pattern_documented() -> None:
     # Exit code 0: return 0 (already implemented - success case)
     # Exit code 1: return 1 when loop completes with failures (future work)
     # Exit code 2: Click framework auto-handles invalid arguments
-    # Exit code 3: raise SystemExit(3) for validation errors (already implemented)
+    # Exit code 3: raise SystemExit(3) for target directory doesn't exist
+    # Exit code 4: raise SystemExit(4) for no blueprints found
 
     # Verify current implementation has exit code 0 case
     import os

@@ -46,14 +46,14 @@ class CheckpointManager:
         )
         self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
-    def get_file_status(self, file_path: str) -> str:
+    def get_file_status(self, file_path: str) -> object:
         """Get status of a specific file (backward-compatible method).
 
         Args:
             file_path: Path to the file whose status is being queried
 
         Returns:
-            Status string from underlying StepState instance
+            Status from underlying StepState instance (StepStatus enum or string)
         """
         state = self._step_manager.get_or_create(file_path)
         return state.status
@@ -132,7 +132,11 @@ class CheckpointManager:
         if not checkpoint_file.exists():
             return None
 
-        content = checkpoint_file.read_text()
+        try:
+            content = checkpoint_file.read_text()
+        except FileNotFoundError:
+            return None
+
         result: dict[str, str | int | bool | None] = json.loads(content)
         return result
 

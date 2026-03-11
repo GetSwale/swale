@@ -47,7 +47,10 @@ def validate_plan_detailed(
     if not plan.exists():
         return False, ["Plan file does not exist"]
 
-    text = plan.read_text(encoding="utf-8")
+    try:
+        text = plan.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return False, ["Plan file does not exist"]
     lines = text.splitlines()
 
     # Minimum length
@@ -173,4 +176,8 @@ def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
 
     snapshot = run_dir / f"plan-snapshot-{label}.md"
-    shutil.copy2(plan, snapshot)
+    try:
+        shutil.copy2(plan, snapshot)
+    except FileNotFoundError:
+        # File might have been deleted between exists() check and copy
+        pass

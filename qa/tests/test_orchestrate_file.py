@@ -670,14 +670,19 @@ def test_skips_invalid_snapshots(mock_project_roots: Any) -> None:
     rel = "web/modules/custom/my_module/src/Baz"
     runs = _make_runs_dir(rel, mock_project_roots)
     run1 = runs / "20260101-100000"
-    run1.mkdir()
+    run1.mkdir(parents=True, exist_ok=True)
     (run1 / "plan-snapshot-planned.md").write_text("Invalid\n" * 12, encoding="utf-8")
 
     plan = mock_project_roots / "out.md"
+    if plan.exists():
+        try:
+            plan.unlink()
+        except (OSError, FileNotFoundError):
+            pass
     result = qaplan.restore_plan_from_snapshot(plan, rel)
 
     assert result is False
-    assert plan.exists() is False
+    assert not plan.exists()
 
 
 def test_returns_false_when_no_runs_dir(mock_project_roots: Any) -> None:

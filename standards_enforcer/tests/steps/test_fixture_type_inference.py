@@ -1,14 +1,15 @@
-"""Tests for TestFixtureFixer with full type annotations."""
+"""Tests for FixtureFixer with full type annotations."""
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import io
 import libcst as cst
 import pytest
 
 from opencode_pipelines.standards_enforcer.steps.fixture_type_inference import (
+    FixtureFixer,
     FixtureTypeInferenceResult,
-    TestFixtureFixer,
     parse_type_annotation,
 )
 
@@ -58,14 +59,11 @@ def test_fixture_type_inference_result_default_reason() -> None:
     assert result.reason is None
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_fix_fixture_with_simple_string_return(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_fix_fixture_with_simple_string_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture returning a string."""
-    mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -73,22 +71,20 @@ def name():
     return 'test'
 
 """
-
-    test_file = Path("/tmp/test_simple.py")
-    fixer = TestFixtureFixer()
+    test_file = tmp_path / "test_simple.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
     result = fixer.fix_fixture(test_file)
 
     assert result is True
+    assert "def name() -> str:" in test_file.read_text()
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_fix_fixture_with_int_return(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_fix_fixture_with_int_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture returning an int."""
-    mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -96,22 +92,20 @@ def count():
     return 42
 
 """
-
-    test_file = Path("/tmp/test_int.py")
-    fixer = TestFixtureFixer()
+    test_file = tmp_path / "test_int.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
     result = fixer.fix_fixture(test_file)
 
     assert result is True
+    assert "def count() -> int:" in test_file.read_text()
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_fix_fixture_with_list_return(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_fix_fixture_with_list_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture returning an empty list."""
-    mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -119,22 +113,20 @@ def items():
     return []
 
 """
-
-    test_file = Path("/tmp/test_list.py")
-    fixer = TestFixtureFixer()
+    test_file = tmp_path / "test_list.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
     result = fixer.fix_fixture(test_file)
 
     assert result is True
+    assert "def items() -> list[Any]:" in test_file.read_text()
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_fix_fixture_with_dict_return(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_fix_fixture_with_dict_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture returning an empty dict."""
-    mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -142,22 +134,20 @@ def config():
     return {}
 
 """
-
-    test_file = Path("/tmp/test_dict.py")
-    fixer = TestFixtureFixer()
+    test_file = tmp_path / "test_dict.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
     result = fixer.fix_fixture(test_file)
 
     assert result is True
+    assert "def config() -> dict[str, Any]:" in test_file.read_text()
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_fix_fixture_with_no_return(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_fix_fixture_with_no_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture that has no return statement."""
-    mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -165,22 +155,19 @@ def setup():
     pass
 
 """
-
-    test_file = Path("/tmp/test_no_return.py")
-    fixer = TestFixtureFixer()
+    test_file = tmp_path / "test_no_return.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
     result = fixer.fix_fixture(test_file)
 
     assert result is False
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_fix_fixture_with_none_return(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_fix_fixture_with_none_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture returning None."""
-    mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -188,22 +175,20 @@ def teardown():
     return None
 
 """
-
-    test_file = Path("/tmp/test_none.py")
-    fixer = TestFixtureFixer()
+    test_file = tmp_path / "test_none.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
     result = fixer.fix_fixture(test_file)
 
     assert result is True
+    assert "def teardown() -> None:" in test_file.read_text()
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_fix_fixture_with_multiple_fixtures(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_fix_fixture_with_multiple_fixtures(tmp_path: Path) -> None:
     """Test fix_fixture with multiple fixtures in one file."""
-    mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -219,22 +204,23 @@ def items():
     return []
 
 """
-
-    test_file = Path("/tmp/test_multiple.py")
-    fixer = TestFixtureFixer()
+    test_file = tmp_path / "test_multiple.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
     result = fixer.fix_fixture(test_file)
 
     assert result is True
+    text = test_file.read_text()
+    assert "def name() -> str:" in text
+    assert "def count() -> int:" in text
+    assert "def items() -> list[Any]:" in text
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_fix_fixture_with_non_fixture_function(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_fix_fixture_with_non_fixture_function(tmp_path: Path) -> None:
     """Test fix_fixture ignores non-fixture functions."""
-    mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -245,22 +231,22 @@ def regular_function():
     pass
 
 """
-
-    test_file = Path("/tmp/test_mixed.py")
-    fixer = TestFixtureFixer()
+    test_file = tmp_path / "test_mixed.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
     result = fixer.fix_fixture(test_file)
 
     assert result is True
+    text = test_file.read_text()
+    assert "def name() -> str:" in text
+    assert "def regular_function():" in text
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_fix_fixture_with_float_return(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_fix_fixture_with_float_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture returning a float."""
-    mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -268,22 +254,20 @@ def ratio():
     return 3.14
 
 """
-
-    test_file = Path("/tmp/test_float.py")
-    fixer = TestFixtureFixer()
+    test_file = tmp_path / "test_float.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
     result = fixer.fix_fixture(test_file)
 
     assert result is True
+    assert "def ratio() -> float:" in test_file.read_text()
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_fix_fixture_with_bool_return(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_fix_fixture_with_bool_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture returning a bool."""
-    mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -291,22 +275,20 @@ def is_valid():
     return True
 
 """
-
-    test_file = Path("/tmp/test_bool.py")
-    fixer = TestFixtureFixer()
+    test_file = tmp_path / "test_bool.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
     result = fixer.fix_fixture(test_file)
 
     assert result is True
+    assert "def is_valid() -> bool:" in test_file.read_text()
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_fix_fixture_with_complex_fixture_logs(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_fix_fixture_with_complex_fixture_logs(tmp_path: Path) -> None:
     """Test that complex fixtures are logged to UNSOLVABLE_ISSUES.md."""
-    mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -317,9 +299,9 @@ def complex_setup():
     return result
 
 """
-
-    test_file = Path("/tmp/test_complex.py")
-    fixer = TestFixtureFixer()
+    test_file = tmp_path / "test_complex.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
 
     with patch.object(fixer, "_log_complex_fixture") as mock_log:
         result = fixer.fix_fixture(test_file)
@@ -329,7 +311,7 @@ def complex_setup():
 
 def test_infer_fixture_type_from_return_node() -> None:
     """Test _infer_fixture_type extracts return value correctly."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     source_code = """\
 @pytest.fixture
@@ -348,7 +330,7 @@ def name():
 
 def test_infer_fixture_type_from_list_return() -> None:
     """Test _infer_fixture_type infers list type."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     source_code = """\
 @pytest.fixture
@@ -367,7 +349,7 @@ def items():
 
 def test_infer_fixture_type_from_dict_return() -> None:
     """Test _infer_fixture_type infers dict type."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     source_code = """\
 @pytest.fixture
@@ -386,7 +368,7 @@ def config():
 
 def test_infer_fixture_type_no_return_statement() -> None:
     """Test _infer_fixture_type handles missing return statement."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     source_code = """\
 @pytest.fixture
@@ -405,7 +387,7 @@ def setup():
 
 def test_infer_fixture_type_no_return_value() -> None:
     """Test _infer_fixture_type handles return without value."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     source_code = """\
 @pytest.fixture
@@ -424,7 +406,7 @@ def teardown():
 
 def test_infer_type_from_simple_string() -> None:
     """Test _infer_type_from_expression handles string literals."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     expr = cst.SimpleString(value="'test'")
     inferred = fixer._infer_type_from_expression(expr)
@@ -434,7 +416,7 @@ def test_infer_type_from_simple_string() -> None:
 
 def test_infer_type_from_integer() -> None:
     """Test _infer_type_from_expression handles integer literals."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     expr = cst.Integer(value="42")
     inferred = fixer._infer_type_from_expression(expr)
@@ -444,7 +426,7 @@ def test_infer_type_from_integer() -> None:
 
 def test_infer_type_from_float() -> None:
     """Test _infer_type_from_expression handles float literals."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     expr = cst.Float(value="3.14")
     inferred = fixer._infer_type_from_expression(expr)
@@ -454,7 +436,7 @@ def test_infer_type_from_float() -> None:
 
 def test_infer_type_from_name_none() -> None:
     """Test _infer_type_from_expression handles None literal."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     expr = cst.Name(value="None")
     inferred = fixer._infer_type_from_expression(expr)
@@ -464,7 +446,7 @@ def test_infer_type_from_name_none() -> None:
 
 def test_infer_type_from_list_literal() -> None:
     """Test _infer_type_from_expression handles list literals."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     expr = cst.List(elements=[])
     inferred = fixer._infer_type_from_expression(expr)
@@ -474,7 +456,7 @@ def test_infer_type_from_list_literal() -> None:
 
 def test_infer_type_from_dict_literal() -> None:
     """Test _infer_type_from_expression handles dict literals."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     expr = cst.Dict(elements=[])
     inferred = fixer._infer_type_from_expression(expr)
@@ -484,7 +466,7 @@ def test_infer_type_from_dict_literal() -> None:
 
 def test_infer_type_from_unsupported_returns_none() -> None:
     """Test _infer_type_from_expression returns None for unsupported types."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     expr = cst.Call(
         func=cst.Name(value="some_function"),
@@ -497,7 +479,7 @@ def test_infer_type_from_unsupported_returns_none() -> None:
 
 def test_has_fixture_decorator_with_pytest_fixture() -> None:
     """Test _has_fixture_decorator detects @pytest.fixture."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     source_code = """\
 @pytest.fixture
@@ -513,7 +495,7 @@ def name():
 
 def test_has_fixture_decorator_with_simple_fixture() -> None:
     """Test _has_fixture_decorator detects @fixture."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     source_code = """\
 @fixture
@@ -529,7 +511,7 @@ def name():
 
 def test_has_fixture_decorator_without_fixture() -> None:
     """Test _has_fixture_decorator rejects non-fixture functions."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     source_code = """\
 def regular_function():
@@ -542,36 +524,35 @@ def regular_function():
     assert fixer._has_fixture_decorator(func_def) is False
 
 
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_log_complex_fixture_creates_file(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
+
+
+def test_log_complex_fixture_creates_file(tmp_path: Path) -> None:
     """Test _log_complex_fixture creates UNSOLVABLE_ISSUES.md."""
-    fixer = TestFixtureFixer()
-
-    with patch.object(Path, "exists", return_value=False):
-        test_file = Path("/tmp/test.py")
-        fixer._log_complex_fixture("test_fixture", test_file, "complex pattern")
-
-        mock_write.assert_called_once()
-
-
-@patch("pathlib.Path.read_text")
-@patch("pathlib.Path.write_text")
-def test_log_complex_fixture_appends_to_existing(
-    mock_write: MagicMock, mock_read: MagicMock
-) -> None:
-    """Test _log_complex_fixture appends to existing UNSOLVABLE_ISSUES.md."""
-    fixer = TestFixtureFixer()
-
-    existing_content = "# Unsolvable Fixtures\n\n"
-    mock_read.return_value = existing_content
+    fixer = FixtureFixer()
+    unsolvable_file = tmp_path / "UNSOLVABLE_ISSUES.md"
 
     test_file = Path("/tmp/test.py")
-    fixer._log_complex_fixture("test_fixture", test_file, "complex pattern")
 
-    call_args = mock_write.call_args[0][0]
+    # Manually call _log_complex_fixture with output_path to verify it works
+    fixer._log_complex_fixture("test_fixture", test_file, "complex pattern", output_path=unsolvable_file)
+
+    assert unsolvable_file.exists()
+    assert "test_fixture" in unsolvable_file.read_text()
+
+
+
+
+def test_log_complex_fixture_appends_to_existing(tmp_path: Path) -> None:
+    """Test _log_complex_fixture appends to existing UNSOLVABLE_ISSUES.md."""
+    fixer = FixtureFixer()
+    unsolvable_file = tmp_path / "UNSOLVABLE_ISSUES.md"
+    existing_content = "# Unsolvable Fixtures\n\n"
+    unsolvable_file.write_text(existing_content)
+
+    test_file = Path("/tmp/test.py")
+    fixer._log_complex_fixture("test_fixture", test_file, "complex pattern", output_path=unsolvable_file)
+
+    call_args = unsolvable_file.read_text()
     assert "# Unsolvable Fixtures" in call_args
     assert "/tmp/test.py:test_fixture" in call_args
 
@@ -592,7 +573,7 @@ def test_parse_type_annotation_list() -> None:
 
 def test_simple_return_patterns_default_value() -> None:
     """Test simple_return_patterns has correct default values."""
-    fixer = TestFixtureFixer()
+    fixer = FixtureFixer()
 
     assert str in fixer.simple_return_patterns
     assert int in fixer.simple_return_patterns
@@ -600,13 +581,9 @@ def test_simple_return_patterns_default_value() -> None:
     assert bool in fixer.simple_return_patterns
 
 
-def test_fix_fixture_returns_false_when_no_changes() -> None:
+def test_fix_fixture_returns_false_when_no_changes(tmp_path: Path) -> None:
     """Test fix_fixture returns False when no fixtures need fixing."""
-    with patch("pathlib.Path.read_text") as mock_read, \
-         patch("pathlib.Path.write_text") as mock_write:
-
-        mock_read.return_value = """\
-import pytest
+    content = """import pytest
 
 
 @pytest.fixture
@@ -614,9 +591,9 @@ def name() -> str:
     return 'test'
 
 """
+    test_file = tmp_path / "test_typed.py"
+    test_file.write_text(content)
+    fixer = FixtureFixer()
+    result = fixer.fix_fixture(test_file)
 
-        test_file = Path("/tmp/test_typed.py")
-        fixer = TestFixtureFixer()
-        result = fixer.fix_fixture(test_file)
-
-        assert result is False
+    assert result is False

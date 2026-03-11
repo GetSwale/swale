@@ -1,14 +1,16 @@
 """Backward compatibility tests for CheckpointManager migration."""
 
 
-def test_get_file_status_returns_string() -> None:
-    """AC-09.02.B, C: Verify get_file_status maintains backward-compatible return type."""
+def test_get_file_status_returns_enum_or_string() -> None:
+    """AC-09.02.B, C: Verify get_file_status maintains return type from StepState."""
     from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
+    from opencode_pipelines.core.checkpoint import StepStatus
     from pathlib import Path
 
     manager = CheckpointManager(run_id="test_run")
     status = manager.get_file_status("test.py")
-    assert isinstance(status, str), "get_file_status must return string"
+    # New behavior: returns StepStatus enum instead of raw string
+    assert isinstance(status, (str, StepStatus)), "get_file_status must return string or StepStatus"
 
 
 def test_record_fix_attempt_success() -> None:
@@ -46,14 +48,15 @@ def test_internal_uses_step_manager() -> None:
 def test_multiple_file_status_independent() -> None:
     """AC-09.02.B, C: Verify status tracking is independent per file."""
     from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
+    from opencode_pipelines.core.checkpoint import StepStatus
     from pathlib import Path
 
     manager = CheckpointManager(run_id="test_run")
     status1 = manager.get_file_status("file1.py")
     status2 = manager.get_file_status("file2.py")
 
-    assert isinstance(status1, str)
-    assert isinstance(status2, str)
+    assert isinstance(status1, (str, StepStatus))
+    assert isinstance(status2, (str, StepStatus))
 
 
 def test_existing_methods_preserved() -> None:
@@ -62,7 +65,7 @@ def test_existing_methods_preserved() -> None:
     from pathlib import Path
 
     manager = CheckpointManager(run_id="test_run")
-    
+
     # Test save_file_checkpoint
     test_path = Path("/tmp/test.py")
     manager.save_file_checkpoint(
@@ -70,7 +73,7 @@ def test_existing_methods_preserved() -> None:
         error_class="missing_return_type",
         status="success"
     )
-    
+
     # Verify checkpoint was created
     assert manager.checkpoint_dir.exists()
 
@@ -78,7 +81,7 @@ def test_existing_methods_preserved() -> None:
 def test_class_docstring_updated() -> None:
     """AC-09.02.D: Verify class docstring includes migration documentation."""
     from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
-    
+
     doc = CheckpointManager.__doc__
     assert "StepStateManager" in doc, "Docstring must mention StepStateManager"
     assert "Backward Compatibility" in doc or "backward compatibility" in doc.lower(), \

@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 
-def test_discover_blueprints_returns_list_of_paths() -> None:
+def test_discover_blueprints_returns_list_of_paths(tmp_path: Path) -> None:
     """AC-12.01.A: DiscoverBlueprints discovers ST-* blueprint files."""
     from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
         DiscoverBlueprints,
@@ -17,11 +17,12 @@ def test_discover_blueprints_returns_list_of_paths() -> None:
     from opencode_pipelines.core.models import PipelineContext
 
     # Create mock target directory with sample blueprints
-    mock_target_dir = MagicMock(spec=Path)
-    mock_blueprint1 = MagicMock(spec=Path)
-    mock_blueprint1.name = "blueprint.md"
-
-    mock_target_dir.glob.return_value = [mock_blueprint1]
+    mock_target_dir = tmp_path / "target"
+    mock_target_dir.mkdir()
+    blueprint_dir = mock_target_dir / "ST-001"
+    blueprint_dir.mkdir()
+    blueprint_file = blueprint_dir / "blueprint.md"
+    blueprint_file.write_text("blueprint content")
 
     ctx: PipelineContext[Any] = PipelineContext(
         runner=MagicMock(),
@@ -61,15 +62,15 @@ def test_discover_blueprints_returns_error_when_no_target_dir() -> None:
         assert "target_dir required" in error_msg
 
 
-def test_discover_blueprints_returns_error_when_no_blueprints_found() -> None:
+def test_discover_blueprints_returns_error_when_no_blueprints_found(tmp_path: Path) -> None:
     """AC-12.01.A: Returns error when no blueprint files found."""
     from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
         DiscoverBlueprints,
     )
     from opencode_pipelines.core.models import PipelineContext
 
-    mock_target_dir = MagicMock(spec=Path)
-    mock_target_dir.glob.return_value = []  # No blueprints found
+    mock_target_dir = tmp_path / "empty_target"
+    mock_target_dir.mkdir()
 
     ctx: PipelineContext[Any] = PipelineContext(
         runner=MagicMock(),
@@ -116,7 +117,7 @@ def test_sort_dependencies_excludes_ac_and_blueprint_files() -> None:
     assert extract_subtask_prefix("AC-1.0.A-something.md") == ""
 
 
-def test_sort_dependencies_sorts_by_prefix_order() -> None:
+def test_sort_dependencies_sorts_by_prefix_order(tmp_path: Path) -> None:
     """AC-12.01.B: SortByDependencies sorts subtasks by _NN prefix order."""
     from opencode_pipelines.blueprint_implementer.steps.sort_dependencies import (
         SortByDependencies,
@@ -124,30 +125,24 @@ def test_sort_dependencies_sorts_by_prefix_order() -> None:
     from opencode_pipelines.core.models import PipelineContext
 
     # Create mock blueprint paths
-    mock_bp1 = MagicMock(spec=Path)
-    mock_bp1.parent = MagicMock(spec=Path)
-    mock_bp2 = MagicMock(spec=Path)
-    mock_bp2.parent = MagicMock(spec=Path)
+    blueprint_dir = tmp_path / "ST-001"
+    blueprint_dir.mkdir()
+    blueprint_path = blueprint_dir / "blueprint.md"
+    blueprint_path.write_text("content")
 
-    # Mock subtask files with different prefixes
-    mock_subtask_01 = MagicMock(spec=Path)
-    mock_subtask_01.name = "ST-01-test.subtask_01.something.md"
-    mock_subtask_00 = MagicMock(spec=Path)
-    mock_subtask_00.name = "ST-01-test.subtask_00.something.md"
-
-    # Set up glob to return subtasks in reverse order (to test sorting)
-    mock_bp1.parent.glob.return_value = [mock_subtask_01, mock_subtask_00]
-    mock_bp2.parent.glob.return_value = []
+    # Create subtask files with different prefixes
+    (blueprint_dir / "ST-01-test.subtask_01.something.md").write_text("content")
+    (blueprint_dir / "ST-01-test.subtask_00.something.md").write_text("content")
 
     ctx: PipelineContext[Any] = PipelineContext(
         runner=MagicMock(),
         plan=Path("test.md"),
         run_dir=Path("./run"),
-        dynamic_fields={"target_dir": MagicMock(spec=Path)},
+        dynamic_fields={"target_dir": tmp_path},
     )
 
     step = SortByDependencies()
-    result = step.execute(ctx, [mock_bp1])
+    result = step.execute(ctx, [blueprint_path])
 
     assert result.success
     data: list[tuple[str, Path]] | None = result.data
@@ -184,7 +179,7 @@ def test_loop_subtasks_step_constructor_injects_retry_strategy() -> None:
     assert hasattr(step, "step_manager")
 
 
-def test_report_step_writes_markdown_report() -> None:
+def test_report_step_writes_markdown_report(tmp_path: Path) -> None:
     """AC-12.01.D: ReportStep writes blueprint-implementer-report.md."""
     from opencode_pipelines.blueprint_implementer.models import (
         BlueprintImplementerMetadata,
@@ -192,9 +187,8 @@ def test_report_step_writes_markdown_report() -> None:
     from opencode_pipelines.blueprint_implementer.steps.report import ReportStep
     from opencode_pipelines.core.models import PipelineContext
 
-    mock_target_dir = MagicMock(spec=Path)
-    mock_report_path = MagicMock(spec=Path)
-    mock_target_dir.__truediv__ = lambda self, other: mock_report_path
+    mock_target_dir = tmp_path / "target"
+    mock_target_dir.mkdir()
 
     metadata = BlueprintImplementerMetadata(
         total_subtasks=5,
@@ -213,7 +207,8 @@ def test_report_step_writes_markdown_report() -> None:
     result = step.execute(ctx, metadata)
 
     assert result.success
-    mock_report_path.write_text.assert_called_once()
+    report_file = mock_target_dir / "blueprint-implementer-report.md"
+    assert report_file.exists()
 
 
 def test_blueprint_implementer_metadata_has_required_fields() -> None:
@@ -255,7 +250,7 @@ def test_loop_subtasks_step_uses_gating_manager_protocol() -> None:
     assert hasattr(step, "_run_gates")
 
 
-def test_loop_subtasks_step_uses_dynamic_fields_for_runner() -> None:
+def test_loop_subtasks_step_uses_dynamic_fields_for_runner(tmp_path: Path) -> None:
     """AC-12.01.C: LoopSubtasksStep gets runner from ctx.dynamic_fields."""
     from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
         LoopSubtasksStep,
@@ -263,7 +258,8 @@ def test_loop_subtasks_step_uses_dynamic_fields_for_runner() -> None:
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
 
     mock_runner = MagicMock(spec=CommandRunnerProtocol)
-    mock_blueprint_path = MagicMock(spec=Path)
+    mock_blueprint_path = tmp_path / "blueprint.md"
+    mock_blueprint_path.write_text("content")
 
     step = LoopSubtasksStep()
 

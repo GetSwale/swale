@@ -16,7 +16,7 @@ class FixtureTypeInferenceResult:
 
 
 @dataclass(frozen=False)
-class TestFixtureFixer:
+class FixtureFixer:
     """Adds minimal type hints to pytest fixtures with conservative MVP approach."""
 
     simple_return_patterns: dict[type, str] = field(
@@ -42,29 +42,41 @@ class TestFixtureFixer:
         source_code = file_path.read_text()
         tree = cst.parse_module(source_code)
 
-        modified = False
+        class FixtureTransformer(cst.CSTTransformer):
+            def __init__(self, parent: FixtureFixer, file_path: Path) -> None:
+                self.parent = parent
+                self.file_path = file_path
+                self.modified = False
 
-        for node in tree.body:
-            if isinstance(node, cst.FunctionDef):
-                if not self._has_fixture_decorator(node):
-                    continue
+            def leave_FunctionDef(
+                self, original_node: cst.FunctionDef, updated_node: cst.FunctionDef
+            ) -> cst.FunctionDef:
+                if not self.parent._has_fixture_decorator(original_node):
+                    return updated_node
 
-                fixture_name = node.name.value
+                fixture_name = original_node.name.value
 
-                if node.returns is not None:
-                    continue
+                if original_node.returns is not None:
+                    return updated_node
 
-                result = self._infer_fixture_type(node)
+                result = self.parent._infer_fixture_type(original_node)
 
                 if result.success and result.inferred_type is not None:
-                    modified |= self._add_return_annotation(node, result.inferred_type)
+                    self.modified = True
+                    return self.parent._add_return_annotation(updated_node, result.inferred_type)
                 else:
-                    self._log_complex_fixture(fixture_name, file_path, result.reason)
+                    self.parent._log_complex_fixture(
+                        fixture_name, self.file_path, result.reason
+                    )
+                    return updated_node
 
-        if modified:
-            file_path.write_text(tree.code)
+        transformer = FixtureTransformer(self, file_path)
+        new_tree = tree.visit(transformer)
 
-        return modified
+        if transformer.modified:
+            file_path.write_text(new_tree.code)
+
+        return transformer.modified
 
     def _has_fixture_decorator(self, node: cst.FunctionDef) -> bool:
         """Check if function has @pytest.fixture decorator.
@@ -166,7 +178,7 @@ class TestFixtureFixer:
 
         return None
 
-    def _add_return_annotation(self, node: cst.FunctionDef, annotation: str) -> bool:
+    def _add_return_annotation(self, node: cst.FunctionDef, annotation: str) -> cst.FunctionDef:
         """Add return type annotation to function.
 
         Args:
@@ -174,16 +186,18 @@ class TestFixtureFixer:
             annotation: The type annotation string to add.
 
         Returns:
-            True if annotation was added successfully.
+            The modified FunctionDef node.
         """
-        _ = parse_type_annotation(annotation)
-        return True
+        return node.with_changes(
+            returns=cst.Annotation(annotation=cst.parse_expression(annotation))
+        )
 
     def _log_complex_fixture(
         self,
         fixture_name: str,
         file_path: Path,
         reason: str | None,
+        output_path: Path | None = None,
     ) -> None:
         """Log complex fixtures to UNSOLVABLE_ISSUES.md.
 
@@ -191,11 +205,15 @@ class TestFixtureFixer:
             fixture_name: Name of the fixture that could not be fixed.
             file_path: Path to the file containing the fixture.
             reason: Reason why the fixture could not be auto-fixed.
+            output_path: Optional path to the output file (defaults to UNSOLVABLE_ISSUES.md).
         """
-        unsolvable_file = Path("UNSOLVABLE_ISSUES.md")
+        unsolvable_file = output_path or Path("UNSOLVABLE_ISSUES.md")
 
         if unsolvable_file.exists():
-            content = unsolvable_file.read_text()
+            try:
+                content = unsolvable_file.read_text()
+            except FileNotFoundError:
+                content = "# Unsolvable Fixtures\n\n"
         else:
             content = "# Unsolvable Fixtures\n\n"
 

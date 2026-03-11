@@ -220,17 +220,20 @@ class MarkdownParserUtility:
         # Determine source format by extension
         suffix = path.suffix.lower()
 
-        if suffix == ".json":
-            # Load JSON
-            json_content = path.read_text(encoding="utf-8")
-            data: dict[str, object] = json.loads(json_content)
-            return data, "json"
+        try:
+            if suffix == ".json":
+                # Load JSON
+                json_content = path.read_text(encoding="utf-8")
+                data: dict[str, object] = json.loads(json_content)
+                return data, "json"
 
-        if suffix == ".md":
-            # Parse markdown (simple key-value format)
-            md_content = path.read_text(encoding="utf-8")
-            data = MarkdownParserUtility._markdown_to_dict(md_content)
-            return data, "markdown"
+            if suffix == ".md":
+                # Parse markdown (simple key-value format)
+                md_content = path.read_text(encoding="utf-8")
+                data = MarkdownParserUtility._markdown_to_dict(md_content)
+                return data, "markdown"
+        except FileNotFoundError:
+            return {}, "unknown"
 
         # Unknown format
         return {}, "unknown"

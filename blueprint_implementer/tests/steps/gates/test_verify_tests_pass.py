@@ -45,24 +45,26 @@ def test_verify_tests_pass_pytest_failure() -> None:
             mock_ac = MagicMock()
             mock_ac.id = "AC-01.1"
             mock_test_file = Path("/fake/test.py")
-            type(mock_test_file).exists = MagicMock(return_value=True)
-            mock_ac.test_file_path = mock_test_file
 
-            mock_result = MagicMock()
-            mock_result.acs = [mock_ac]
-            mock_parser_class.return_value.parse.return_value = mock_result
+            # Patch Path.exists ONLY for this test to avoid leaking mocks
+            with patch.object(Path, "exists", return_value=True):
+                mock_ac.test_file_path = mock_test_file
 
-            from opencode_pipelines.blueprint_implementer.steps.gates.verify_tests_pass import (
-                verify_tests_pass,
-            )
+                mock_result = MagicMock()
+                mock_result.acs = [mock_ac]
+                mock_parser_class.return_value.parse.return_value = mock_result
 
-            result = verify_tests_pass(
-                blueprint_path=Path("/fake/path.md"),
-                target_dir=Path("/fake/dir"),
-                ac_ids=[],
-            )
+                from opencode_pipelines.blueprint_implementer.steps.gates.verify_tests_pass import (
+                    verify_tests_pass,
+                )
 
-            assert result.success is False
+                result = verify_tests_pass(
+                    blueprint_path=Path("/fake/path.md"),
+                    target_dir=Path("/fake/dir"),
+                    ac_ids=[],
+                )
+
+                assert result.success is False
 
 
 def test_verify_tests_pass_pytest_success() -> None:
@@ -83,24 +85,25 @@ def test_verify_tests_pass_pytest_success() -> None:
             mock_ac = MagicMock()
             mock_ac.id = "AC-01.1"
             mock_test_file = Path("/fake/test.py")
-            type(mock_test_file).exists = MagicMock(return_value=True)
-            mock_ac.test_file_path = mock_test_file
 
-            mock_result = MagicMock()
-            mock_result.acs = [mock_ac]
-            mock_parser_class.return_value.parse.return_value = mock_result
+            with patch.object(Path, "exists", return_value=True):
+                mock_ac.test_file_path = mock_test_file
 
-            from opencode_pipelines.blueprint_implementer.steps.gates.verify_tests_pass import (
-                verify_tests_pass,
-            )
+                mock_result = MagicMock()
+                mock_result.acs = [mock_ac]
+                mock_parser_class.return_value.parse.return_value = mock_result
 
-            result = verify_tests_pass(
-                blueprint_path=Path("/fake/path.md"),
-                target_dir=Path("/fake/dir"),
-                ac_ids=[],
-            )
+                from opencode_pipelines.blueprint_implementer.steps.gates.verify_tests_pass import (
+                    verify_tests_pass,
+                )
 
-            assert result.success is True
+                result = verify_tests_pass(
+                    blueprint_path=Path("/fake/path.md"),
+                    target_dir=Path("/fake/dir"),
+                    ac_ids=[],
+                )
+
+                assert result.success is True
 
 
 def test_verify_tests_pass_timeout() -> None:
@@ -118,24 +121,25 @@ def test_verify_tests_pass_timeout() -> None:
             mock_ac = MagicMock()
             mock_ac.id = "AC-01.1"
             mock_test_file = Path("/fake/test.py")
-            type(mock_test_file).exists = MagicMock(return_value=True)
-            mock_ac.test_file_path = mock_test_file
 
-            mock_result = MagicMock()
-            mock_result.acs = [mock_ac]
-            mock_parser_class.return_value.parse.return_value = mock_result
+            with patch.object(Path, "exists", return_value=True):
+                mock_ac.test_file_path = mock_test_file
 
-            from opencode_pipelines.blueprint_implementer.steps.gates.verify_tests_pass import (
-                verify_tests_pass,
-            )
+                mock_result = MagicMock()
+                mock_result.acs = [mock_ac]
+                mock_parser_class.return_value.parse.return_value = mock_result
 
-            result = verify_tests_pass(
-                blueprint_path=Path("/fake/path.md"),
-                target_dir=Path("/fake/dir"),
-                ac_ids=[],
-            )
+                from opencode_pipelines.blueprint_implementer.steps.gates.verify_tests_pass import (
+                    verify_tests_pass,
+                )
 
-            assert result.success is False
+                result = verify_tests_pass(
+                    blueprint_path=Path("/fake/path.md"),
+                    target_dir=Path("/fake/dir"),
+                    ac_ids=[],
+                )
+
+                assert result.success is False
 
 
 def test_run_pytest_on_file_timeout() -> None:

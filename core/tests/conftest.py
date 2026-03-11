@@ -421,7 +421,12 @@ def cleanup_tmp_after_test(isolated_temp_dir: Path):
     # After each test, ensure no stray files were left in global temp locations
     standards_backup = Path(tempfile.gettempdir()) / "standards_enforcer_backups"
     if standards_backup.exists():
-        shutil.rmtree(standards_backup)
+        try:
+            shutil.rmtree(standards_backup)
+        except OSError:
+            # Ignore errors during cleanup of global temp dir,
+            # as another test might be deleting it simultaneously.
+            pass
 
 
 @pytest.fixture
@@ -450,3 +455,42 @@ def temp_directory(isolated_temp_dir: Path) -> Generator[Path, None, None]:
             pass
     """
     yield isolated_temp_dir
+
+
+@pytest.fixture
+def nonexistent_path(tmp_path: Path) -> Generator[Path, None, None]:
+    """Create a guaranteed non-existent path within tmp_path.
+
+    This fixture explicitly removes any subdirectory with this name before yield,
+    ensuring the path doesn't exist even if created by previous tests.
+    Uses UUID-based unique names to prevent collisions between tests.
+
+    Usage:
+        def test_nonexistent_dir(nonexistent_path: Path):
+            # nonexistent_path is guaranteed not to exist
+            assert not nonexistent_path.exists()
+            # Use it in your test
+            pass
+
+    This fixture is designed to be used by all test modules (core, qa, blueprint_implementer)
+    to ensure proper isolation when testing non-existent directory scenarios.
+    """
+    import uuid
+
+    nonexistent = tmp_path / f"nonexistent_{uuid.uuid4().hex[:16]}"
+
+    # Explicitly remove if it exists (from other tests running in same tmp_path)
+    try:
+        if nonexistent.exists() or nonexistent.is_symlink():
+            nonexistent.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+    yield nonexistent
+
+    # Cleanup after test - ensure path is removed
+    try:
+        if nonexistent.exists():
+            nonexistent.unlink(missing_ok=True)
+    except OSError:
+        pass

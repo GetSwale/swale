@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 
-def test_run_agent_with_mock_runner() -> None:
+def test_run_agent_with_mock_runner(tmp_path: Path) -> None:
     """AC-12.03.A: Verify agent invocation follows qa/steps/implement.py pattern."""
     from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
         LoopSubtasksStep,
@@ -18,23 +18,25 @@ def test_run_agent_with_mock_runner() -> None:
     step = LoopSubtasksStep()
 
     # Create a temporary blueprint file for testing
-    with patch("pathlib.Path.parent") as mock_parent:
-        mock_log_path = MagicMock(spec=Path)
-        mock_log_path.read_text.return_value = "Agent output"
-        mock_parent.__truediv__ = lambda self, other: mock_log_path
+    blueprint_path = tmp_path / "ST-001/blueprint.md"
+    blueprint_path.parent.mkdir()
+    blueprint_path.write_text("blueprint content")
 
-        result = step._run_agent(
-            blueprint_path=MagicMock(spec=Path),
-            runner=mock_runner,
-            timeout_seconds=600,
-        )
+    log_path = blueprint_path.parent / "blueprint.log.md"
+    log_path.write_text("Agent output")
 
-        assert result.success
-        # Verify oc-run was called with correct arguments
-        mock_runner.run.assert_called_once()
+    result = step._run_agent(
+        blueprint_path=blueprint_path,
+        runner=mock_runner,
+        timeout_seconds=600,
+    )
+
+    assert result.success
+    # Verify oc-run was called with correct arguments
+    mock_runner.run.assert_called_once()
 
 
-def test_run_agent_handles_failure_exit_code() -> None:
+def test_run_agent_handles_failure_exit_code(tmp_path: Path) -> None:
     """AC-12.03.A: Agent invocation returns error on non-zero exit code."""
     from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
         LoopSubtasksStep,
@@ -46,8 +48,12 @@ def test_run_agent_handles_failure_exit_code() -> None:
 
     step = LoopSubtasksStep()
 
+    blueprint_path = tmp_path / "ST-001/blueprint.md"
+    blueprint_path.parent.mkdir()
+    blueprint_path.write_text("blueprint content")
+
     result = step._run_agent(
-        blueprint_path=MagicMock(spec=Path),
+        blueprint_path=blueprint_path,
         runner=mock_runner,
         timeout_seconds=600,
     )
@@ -57,7 +63,7 @@ def test_run_agent_handles_failure_exit_code() -> None:
     assert "exit code" in error_msg
 
 
-def test_opencode_no_tty_environment_variable_set() -> None:
+def test_opencode_no_tty_environment_variable_set(tmp_path: Path) -> None:
     """AC-12.03.A: OPENCODE_NO_TTY environment variable is set."""
     from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
         LoopSubtasksStep,
@@ -69,17 +75,18 @@ def test_opencode_no_tty_environment_variable_set() -> None:
 
     step = LoopSubtasksStep()
 
-    # Call _run_agent and verify environment is set correctly
-    with patch("pathlib.Path.parent") as mock_parent:
-        mock_log_path = MagicMock(spec=Path)
-        mock_log_path.read_text.return_value = "output"
-        mock_parent.__truediv__ = lambda self, other: mock_log_path
+    blueprint_path = tmp_path / "ST-001/blueprint.md"
+    blueprint_path.parent.mkdir()
+    blueprint_path.write_text("blueprint content")
 
-        step._run_agent(
-            blueprint_path=MagicMock(spec=Path),
-            runner=mock_runner,
-            timeout_seconds=600,
-        )
+    log_path = blueprint_path.parent / "blueprint.log.md"
+    log_path.write_text("output")
+
+    step._run_agent(
+        blueprint_path=blueprint_path,
+        runner=mock_runner,
+        timeout_seconds=600,
+    )
 
     # Verify env copy and OPENCODE_NO_TTY set in kwargs
     call_kwargs = mock_runner.run.call_args.kwargs
@@ -90,7 +97,7 @@ def test_opencode_no_tty_environment_variable_set() -> None:
     assert env["OPENCODE_NO_TTY"] == "true"
 
 
-def test_timeout_parameter_passed_to_runner() -> None:
+def test_timeout_parameter_passed_to_runner(tmp_path: Path) -> None:
     """AC-12.03.B: Timeout parameter is passed to runner.run()."""
     from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
         LoopSubtasksStep,
@@ -105,16 +112,18 @@ def test_timeout_parameter_passed_to_runner() -> None:
     mock_ctx = MagicMock()
     mock_ctx.dynamic_fields.get.return_value = 1200  # Custom timeout
 
-    with patch("pathlib.Path.parent") as mock_parent:
-        mock_log_path = MagicMock(spec=Path)
-        mock_log_path.read_text.return_value = "output"
-        mock_parent.__truediv__ = lambda self, other: mock_log_path
+    blueprint_path = tmp_path / "ST-001/blueprint.md"
+    blueprint_path.parent.mkdir()
+    blueprint_path.write_text("blueprint content")
 
-        step._run_agent(
-            blueprint_path=MagicMock(spec=Path),
-            runner=mock_runner,
-            timeout_seconds=1200,
-        )
+    log_path = blueprint_path.parent / "blueprint.log.md"
+    log_path.write_text("output")
+
+    step._run_agent(
+        blueprint_path=blueprint_path,
+        runner=mock_runner,
+        timeout_seconds=1200,
+    )
 
     # Verify timeout parameter was passed (check call_args)
     assert mock_runner.run.called

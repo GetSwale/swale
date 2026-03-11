@@ -533,28 +533,45 @@ class ReportStep(BasePipelineStep):
         source_text = None
         if source_rel:
             source_path = project_root / source_rel
-            if source_path.exists():
-                source_text = source_path.read_text(encoding="utf-8")
+            try:
+                if source_path.exists():
+                    source_text = source_path.read_text(encoding="utf-8")
+            except (OSError, FileNotFoundError):
+                pass
 
         # Read test files
         unit_test_text = None
         kernel_test_text = None
         if source_rel:
             unit_path, kernel_path = _derive_test_paths(source_rel, project_root)
-            if unit_path:
-                unit_test_text = unit_path.read_text(encoding="utf-8")
-            if kernel_path:
-                kernel_test_text = kernel_path.read_text(encoding="utf-8")
+            try:
+                if unit_path and unit_path.exists():
+                    unit_test_text = unit_path.read_text(encoding="utf-8")
+            except (OSError, FileNotFoundError):
+                pass
+
+            try:
+                if kernel_path and kernel_path.exists():
+                    kernel_test_text = kernel_path.read_text(encoding="utf-8")
+            except (OSError, FileNotFoundError):
+                pass
 
         # Read PHPUnit logs
         unit_log = None
         kernel_log = None
         unit_log_path = run_dir / "phpunit-unit.log"
         kernel_log_path = run_dir / "phpunit-kernel.log"
-        if unit_log_path.exists():
-            unit_log = unit_log_path.read_text(encoding="utf-8")
-        if kernel_log_path.exists():
-            kernel_log = kernel_log_path.read_text(encoding="utf-8")
+        try:
+            if unit_log_path.exists():
+                unit_log = unit_log_path.read_text(encoding="utf-8")
+        except (OSError, FileNotFoundError):
+            pass
+
+        try:
+            if kernel_log_path.exists():
+                kernel_log = kernel_log_path.read_text(encoding="utf-8")
+        except (OSError, FileNotFoundError):
+            pass
 
         # Derive class name for report title
         class_name = Path(source_rel).stem if source_rel else "Unknown"

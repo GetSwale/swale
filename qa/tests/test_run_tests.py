@@ -137,7 +137,8 @@ def test_no_unit_dir_skips_unit_tests(
         m.main(runner)
     assert excinfo.value.code == 0
     # Should not have called ddev exec for phpunit
-    assert not (run_dir / "phpunit-unit.log").exists()
+    log_file = run_dir / "phpunit-unit.log"
+    assert not log_file.exists()
 
 
 def test_usage_error_when_missing_args(runner: Any, monkeypatch: Any) -> None:

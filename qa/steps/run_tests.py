@@ -89,14 +89,28 @@ class RunTestsStep(BaseStep[QAMetadata]):
         # Ensure we use the full path for existence checks.
         # runner.project_root might be a string or Path.
         root_path = Path(runner.project_root)
-        unit_dir = root_path / module_root / "tests/src/Unit"
-        kernel_dir = root_path / module_root / "tests/src/Kernel"
+        module_root_path = Path(module_root)
+        unit_dir = (root_path / module_root_path / "tests/src/Unit").resolve()
+        kernel_dir = (root_path / module_root_path / "tests/src/Kernel").resolve()
+
+        # Check if directories exist using Path.exists()
+        has_unit = False
+        try:
+            has_unit = unit_dir.exists() and unit_dir.is_dir()
+        except OSError:
+            pass
+
+        has_kernel = False
+        try:
+            has_kernel = kernel_dir.exists() and kernel_dir.is_dir()
+        except OSError:
+            pass
 
         run_dir.mkdir(parents=True, exist_ok=True)
 
         total_ec = 0
 
-        if unit_dir.exists():
+        if has_unit:
             print(f"Running Unit tests in {unit_dir}...")
             log_file = run_dir / "phpunit-unit.log"
             json_file = run_dir / "phpunit-results.json"
@@ -148,11 +162,11 @@ class RunTestsStep(BaseStep[QAMetadata]):
                         )
             except Exception as e:
                 print(f"Warning: Could not parse PHPUnit JSON output: {e}")
-                json_file.write_text('{"error":"Could not parse test results"}')
+                json_file.write_text('{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[],"error":"Could not parse test results"}')
         else:
             print(f"No Unit tests found at {unit_dir}")
 
-        if kernel_dir.exists():
+        if has_kernel:
             print(f"Running Kernel tests in {kernel_dir}...")
             log_file = run_dir / "phpunit-kernel.log"
             # Use separate JSON file for kernel tests to avoid overwriting unit test results
@@ -207,7 +221,7 @@ class RunTestsStep(BaseStep[QAMetadata]):
                         )
             except Exception as e:
                 print(f"Warning: Could not parse PHPUnit JSON output: {e}")
-                json_file.write_text('{"error":"Could not parse test results"}')
+                json_file.write_text('{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[],"error":"Could not parse test results"}')
 
         (run_dir / "tests.exitcode").write_text(str(total_ec))
         ctx.metadata.test_exit_code = total_ec
