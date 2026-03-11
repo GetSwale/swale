@@ -129,9 +129,7 @@ class CheckpointManager:
         """
         checkpoint_file = self.checkpoint_dir / f"{file_path.stem}_{error_class}.json"
 
-        if not checkpoint_file.exists():
-            return None
-
+        # Use EAFY pattern (try-except) instead of LBYL (if exists) to prevent TOCTOU race conditions
         try:
             content = checkpoint_file.read_text()
         except FileNotFoundError:

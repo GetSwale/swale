@@ -238,9 +238,13 @@ def emit_plan_for_file(php_file: Path, runner: CommandRunner) -> None:
     plan = plan_dir / f"{rel_noext}.testing-plan.md"
     plan.parent.mkdir(parents=True, exist_ok=True)
 
-    if plan.exists():
+    # Use EAFY pattern (try-except) instead of LBYL to prevent TOCTOU race conditions
+    try:
+        _ = plan.read_text()  # Check if file exists by attempting to read it
         print(f"✅  Plan exists: {rel_noext}.testing-plan.md")
         return
+    except FileNotFoundError:
+        pass
 
     print(f"📋  Planning: {rel_str}")
     prompt = (
@@ -299,9 +303,13 @@ def main(runner: CommandRunner | None = None) -> None:
         plan_path = plan_dir / f"{rel_noext}.testing-plan.md"
         plan_path.parent.mkdir(parents=True, exist_ok=True)
 
-        if plan_path.exists():
+        # Use EAFY pattern (try-except) instead of LBYL to prevent TOCTOU race conditions
+        try:
+            _ = plan_path.read_text()  # Check if file exists by attempting to read it
             print(f"✅  Plan exists: {rel_noext}.testing-plan.md")
             continue
+        except FileNotFoundError:
+            pass
 
         print(f"📋  Planning: {rel_str}")
 

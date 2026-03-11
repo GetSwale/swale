@@ -745,12 +745,13 @@ class StateCheckpoint:
         if isinstance(path, str):
             path = Path(path)
 
-        if not path.exists():
-            raise FileNotFoundError(f"Checkpoint not found at {path}")
-
-        json_data = path.read_text(encoding="utf-8")
-        data = json.loads(json_data)
-        return cls.from_dict(data)
+        # Use EAFY pattern (try-except) instead of LBYL (if exists) to prevent TOCTOU race conditions
+        try:
+            json_data = path.read_text(encoding="utf-8")
+            data = json.loads(json_data)
+            return cls.from_dict(data)
+        except FileNotFoundError as e:
+            raise FileNotFoundError(f"Checkpoint not found at {path}") from e
 
     def __repr__(self) -> str:
         """Human-readable representation for debugging."""

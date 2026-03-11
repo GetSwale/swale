@@ -131,9 +131,7 @@ class BackupManager:
         ]
         backup_path = self.backup_dir / f"{safe_filename}.backup"
 
-        if not backup_path.exists():
-            return False
-
+        # Use EAFY pattern (try-except) instead of LBYL (if exists) to prevent TOCTOU race conditions
         try:
             restored_content = backup_path.read_bytes()
         except FileNotFoundError:

@@ -52,11 +52,10 @@ if not HOST_PROJECT_ROOT and os.environ.get("IS_DDEV_PROJECT") == "true":
     # Try to extract it from .ddev/.ddev-docker-compose-full.yaml if available
     try:
         yaml_path = PROJECT_ROOT / ".ddev/.ddev-docker-compose-full.yaml"
-        if yaml_path.exists():
-            content = yaml_path.read_text(encoding="utf-8")
-            m = re.search(r"com\.ddev\.approot:\s*(.+)$", content, re.MULTILINE)
-            if m:
-                HOST_PROJECT_ROOT = m.group(1).strip()
+        content = yaml_path.read_text(encoding="utf-8")
+        m = re.search(r"com\.ddev\.approot:\s*(.+)$", content, re.MULTILINE)
+        if m:
+            HOST_PROJECT_ROOT = m.group(1).strip()
     except Exception:
         pass
 

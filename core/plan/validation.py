@@ -44,9 +44,7 @@ def validate_plan_detailed(
     failures = []
     schema = schema or DefaultSchema()
 
-    if not plan.exists():
-        return False, ["Plan file does not exist"]
-
+    # Use EAFY pattern (try-except) instead of LBYL (if exists) to prevent TOCTOU race conditions
     try:
         text = plan.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -170,14 +168,11 @@ def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
         run_dir: Directory where snapshot should be saved
         label: Label for the snapshot filename (e.g., "planned", "validated")
     """
-    if not plan.exists():
-        return
-
     run_dir.mkdir(parents=True, exist_ok=True)
 
     snapshot = run_dir / f"plan-snapshot-{label}.md"
     try:
         shutil.copy2(plan, snapshot)
     except FileNotFoundError:
-        # File might have been deleted between exists() check and copy
+        # File might have been deleted between check and copy (TOCTOU - expected behavior)
         pass

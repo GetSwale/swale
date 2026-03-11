@@ -209,12 +209,10 @@ class FixtureFixer:
         """
         unsolvable_file = output_path or Path("UNSOLVABLE_ISSUES.md")
 
-        if unsolvable_file.exists():
-            try:
-                content = unsolvable_file.read_text()
-            except FileNotFoundError:
-                content = "# Unsolvable Fixtures\n\n"
-        else:
+        # Use EAFY pattern (try-except) instead of LBYL to prevent TOCTOU race conditions
+        try:
+            content = unsolvable_file.read_text()
+        except FileNotFoundError:
             content = "# Unsolvable Fixtures\n\n"
 
         entry = f"""

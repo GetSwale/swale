@@ -86,8 +86,11 @@ class ImplementStep(BaseStep[QAMetadata]):
             test_logs = ""
             for log_name in ("phpunit-unit.log", "phpunit-kernel.log"):
                 log_path = ctx.run_dir / log_name
-                if log_path.exists():
+                # Use EAFY pattern (try-except) instead of LBYL to prevent TOCTOU race conditions
+                try:
                     test_logs += log_path.read_text(encoding="utf-8")
+                except FileNotFoundError:
+                    pass  # Log file doesn't exist yet, skip it
             prompt += f", fix mode: TRUE, error logs: {test_logs}"
 
         # Log implementation run

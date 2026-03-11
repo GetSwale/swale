@@ -508,68 +508,64 @@ class ReportStep(BasePipelineStep):
         run_dir: Path = context.run_dir
         project_root: Path = Path(context.runner.project_root)
 
-        # Read plan
-        if not plan_path.exists():
+        # Read plan - use EAFY pattern (try-except) instead of LBYL to prevent TOCTOU race conditions
+        try:
+            plan_text = plan_path.read_text(encoding="utf-8")
+        except FileNotFoundError:
             print("  ⚠️  Plan file not found — skipping report.")
             return run_dir / "report.md"
-
-        plan_text = plan_path.read_text(encoding="utf-8")
         gaps = _parse_gaps(plan_text)
         loop_count = _parse_loop_count(plan_text)
         source_rel = _parse_source_path(plan_text)
         activity = _parse_activity(plan_text)
 
-        # Read evaluate.json if it exists
+        # Read evaluate.json - use EAFY pattern (try-except) instead of LBYL
         evaluate_data = None
         evaluate_path = run_dir / "evaluate.json"
-        if evaluate_path.exists():
-            try:
-                evaluate_data = json.loads(evaluate_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                print("  ⚠️  Failed to read evaluate.json")
-                evaluate_data = None
+        try:
+            evaluate_data = json.loads(evaluate_path.read_text(encoding="utf-8"))
+        except (OSError, FileNotFoundError, json.JSONDecodeError):
+            print("  ⚠️  Failed to read evaluate.json")
+            evaluate_data = None
 
-        # Read source class
+        # Read source class - use EAFY pattern (try-except) instead of LBYL
         source_text = None
         if source_rel:
             source_path = project_root / source_rel
             try:
-                if source_path.exists():
-                    source_text = source_path.read_text(encoding="utf-8")
+                source_text = source_path.read_text(encoding="utf-8")
             except (OSError, FileNotFoundError):
                 pass
 
-        # Read test files
+        # Read test files - use EAFY pattern (try-except) instead of LBYL
         unit_test_text = None
         kernel_test_text = None
         if source_rel:
             unit_path, kernel_path = _derive_test_paths(source_rel, project_root)
             try:
-                if unit_path and unit_path.exists():
+                if unit_path:
                     unit_test_text = unit_path.read_text(encoding="utf-8")
             except (OSError, FileNotFoundError):
                 pass
 
             try:
-                if kernel_path and kernel_path.exists():
+                if kernel_path:
                     kernel_test_text = kernel_path.read_text(encoding="utf-8")
             except (OSError, FileNotFoundError):
                 pass
 
-        # Read PHPUnit logs
+        # Read PHPUnit logs - use EAFY pattern (try-except) instead of LBYL
         unit_log = None
         kernel_log = None
         unit_log_path = run_dir / "phpunit-unit.log"
         kernel_log_path = run_dir / "phpunit-kernel.log"
         try:
-            if unit_log_path.exists():
-                unit_log = unit_log_path.read_text(encoding="utf-8")
+            unit_log = unit_log_path.read_text(encoding="utf-8")
         except (OSError, FileNotFoundError):
             pass
 
         try:
-            if kernel_log_path.exists():
-                kernel_log = kernel_log_path.read_text(encoding="utf-8")
+            kernel_log = kernel_log_path.read_text(encoding="utf-8")
         except (OSError, FileNotFoundError):
             pass
 

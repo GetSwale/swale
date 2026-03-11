@@ -79,20 +79,23 @@ class MypyValidator:
 
     def check_mypy_ini_exists(self) -> bool:
         """AC-4.5.4.A.1: Verify MyPy configuration exists in pyproject.toml."""
-        # Use absolute path from project_root
+        # Use absolute path from project_root - use EAFY pattern (try-except) instead of LBYL
         config_file = self.project_root / ".opencode/pipelines/pyproject.toml"
-        if config_file.exists():
+        try:
             content = config_file.read_text()
             return "[tool.mypy]" in content
-        return False
+        except FileNotFoundError:
+            return False
 
     def check_strict_mode_enabled(self) -> bool:
         """AC-4.5.4.A.2: Verify strict mode is enabled in pyproject.toml."""
+        # Use EAFY pattern (try-except) instead of LBYL to prevent TOCTOU race conditions
         pyproject = self.project_root / ".opencode/pipelines/pyproject.toml"
-        if pyproject.exists():
+        try:
             content = pyproject.read_text()
             return "strict = true" in content
-        return False
+        except FileNotFoundError:
+            return False
 
     def check_no_missing_return_types(self) -> tuple[bool, list[str]]:
         """AC-4.5.4.B: Verify no 'missing return type' errors remain."""

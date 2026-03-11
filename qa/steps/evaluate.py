@@ -275,12 +275,12 @@ class EvaluateStep(BaseStep[QAMetadata]):
 
         exit_code_path = run_dir / "tests.exitcode"
         exit_code = -1
-        if exit_code_path.exists():
-            try:
-                exit_code = int(exit_code_path.read_text().strip())
-            except (OSError, ValueError):
-                print(f"Warning: Could not read exit_code from {exit_code_path}")
-                exit_code = -1
+        # Use EAFY pattern (try-except) instead of LBYL to prevent TOCTOU race conditions
+        try:
+            exit_code = int(exit_code_path.read_text().strip())
+        except (FileNotFoundError, OSError, ValueError):
+            print(f"Warning: Could not read exit_code from {exit_code_path}")
+            exit_code = -1
 
         total_tests = 0
         total_assertions = 0

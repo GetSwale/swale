@@ -213,11 +213,7 @@ class MarkdownParserUtility:
             Returns empty dict + "unknown" for missing files to enable graceful
             degradation in pipeline logic.
         """
-        # Check if path exists
-        if not path.exists():
-            return {}, "unknown"
-
-        # Determine source format by extension
+        # Determine source format by extension - use EAFY pattern (try-except) instead of LBYL (if exists)
         suffix = path.suffix.lower()
 
         try:
