@@ -730,90 +730,90 @@ def _rel() -> str:
     return "web/modules/custom/my_module/src/Foo.php"
 
 
-@patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=False)
-def test_skips_check_outside_git(mock_in_git: Any, diff_test_setup: Any) -> None:
-    ctx = diff_test_setup
-    result = p_utils.enforce_tests_only_diff(ctx)
-    assert result is True
+def test_skips_check_outside_git(diff_test_setup: Any) -> None:
+    with patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=False):
+        ctx = diff_test_setup
+        result = p_utils.enforce_tests_only_diff(ctx)
+        assert result is True
 
 
-@patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.utils.git._git_changed_files", return_value=[])
-def test_passes_when_no_changes(
-    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
-) -> None:
-    ctx = diff_test_setup
-    result = p_utils.enforce_tests_only_diff(ctx)
-    assert result is True
-
-
-@patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
-@patch(
-    "opencode_pipelines.core.utils.git._git_changed_files",
-    return_value=["web/modules/custom/my_module/tests/src/Unit/FooTest.php"],
-)
-def test_passes_for_test_file_changes(
-    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
-) -> None:
-    ctx = diff_test_setup
-    result = p_utils.enforce_tests_only_diff(ctx)
-    assert result is True
-
-
-@patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
-@patch(
-    "opencode_pipelines.core.utils.git._git_changed_files",
-    return_value=["web/modules/custom/my_module/src/Foo.php"],
-)
-def test_fails_for_non_test_source_changes(
-    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
-) -> None:
-    ctx = diff_test_setup
-    result = p_utils.enforce_tests_only_diff(ctx)
-    assert result is False
-
-
-@patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
-@patch(
-    "opencode_pipelines.core.utils.git._git_changed_files",
-    return_value=[".opencode/pipelines/qa/data/test-plans/Foo.testing-plan.md"],
-)
-def test_ignores_opencode_data_files(
-    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
-) -> None:
-    ctx = diff_test_setup
-    result = p_utils.enforce_tests_only_diff(ctx)
-    assert result is True
-
-
-@patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
-@patch(
-    "opencode_pipelines.core.utils.git._git_changed_files",
-    return_value=[
-        "web/modules/custom/my_module/src/Foo.php",
-        "web/modules/custom/my_module/tests/src/Unit/FooTest.php",
-    ],
-)
-def test_fails_when_mix_of_test_and_non_test(
-    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
-) -> None:
-    ctx = diff_test_setup
-    result = p_utils.enforce_tests_only_diff(ctx)
-    assert result is False
-
-
-@patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True)
-@patch("opencode_pipelines.core.utils.git._git_changed_files", return_value=[])
-def test_diff_gate_failure_appends_activity_log(
-    mock_changes: Any, mock_in_git: Any, diff_test_setup: Any
-) -> None:
-    ctx = diff_test_setup
-    # Trigger failure by patching changed files after the clean check
-    with patch(
-        "opencode_pipelines.core.utils.git._git_changed_files",
-        return_value=["web/modules/custom/my_module/src/Bad.php"],
+def test_passes_when_no_changes(diff_test_setup: Any) -> None:
+    with (
+        patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True),
+        patch("opencode_pipelines.core.utils.git._git_changed_files", return_value=[]),
     ):
-        p_utils.enforce_tests_only_diff(ctx)
+        ctx = diff_test_setup
+        result = p_utils.enforce_tests_only_diff(ctx)
+        assert result is True
+
+
+def test_passes_for_test_file_changes(diff_test_setup: Any) -> None:
+    with (
+        patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True),
+        patch(
+            "opencode_pipelines.core.utils.git._git_changed_files",
+            return_value=["web/modules/custom/my_module/tests/src/Unit/FooTest.php"],
+        ),
+    ):
+        ctx = diff_test_setup
+        result = p_utils.enforce_tests_only_diff(ctx)
+        assert result is True
+
+
+def test_fails_for_non_test_source_changes(diff_test_setup: Any) -> None:
+    with (
+        patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True),
+        patch(
+            "opencode_pipelines.core.utils.git._git_changed_files",
+            return_value=["web/modules/custom/my_module/src/Foo.php"],
+        ),
+    ):
+        ctx = diff_test_setup
+        result = p_utils.enforce_tests_only_diff(ctx)
+        assert result is False
+
+
+def test_ignores_opencode_data_files(diff_test_setup: Any) -> None:
+    with (
+        patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True),
+        patch(
+            "opencode_pipelines.core.utils.git._git_changed_files",
+            return_value=[".opencode/pipelines/qa/data/test-plans/Foo.testing-plan.md"],
+        ),
+    ):
+        ctx = diff_test_setup
+        result = p_utils.enforce_tests_only_diff(ctx)
+        assert result is True
+
+
+def test_fails_when_mix_of_test_and_non_test(diff_test_setup: Any) -> None:
+    with (
+        patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True),
+        patch(
+            "opencode_pipelines.core.utils.git._git_changed_files",
+            return_value=[
+                "web/modules/custom/my_module/src/Foo.php",
+                "web/modules/custom/my_module/tests/src/Unit/FooTest.php",
+            ],
+        ),
+    ):
+        ctx = diff_test_setup
+        result = p_utils.enforce_tests_only_diff(ctx)
+        assert result is False
+
+
+def test_diff_gate_failure_appends_activity_log(diff_test_setup: Any) -> None:
+    with (
+        patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True),
+        patch("opencode_pipelines.core.utils.git._git_changed_files", return_value=[]),
+    ):
+        ctx = diff_test_setup
+        # Trigger failure by patching changed files after the clean check
+        with patch(
+            "opencode_pipelines.core.utils.git._git_changed_files",
+            return_value=["web/modules/custom/my_module/src/Bad.php"],
+        ):
+            p_utils.enforce_tests_only_diff(ctx)
     text = ctx.plan.read_text()
     assert "Diff Gate failed" in text
 
@@ -845,21 +845,21 @@ def test_nested_path_still_extracts_module() -> None:
 # ===========================================================================
 
 
-@patch("opencode_pipelines.core.utils.git.shutil.which", return_value=None)
-def test_returns_false_when_git_missing(mock_which: Any) -> None:
-    runner = MagicMock(spec=CommandRunner)
-    assert p_utils.in_git_repo(runner) is False
+def test_returns_false_when_git_missing() -> None:
+    with patch("opencode_pipelines.core.utils.git.shutil.which", return_value=None):
+        runner = MagicMock(spec=CommandRunner)
+        assert p_utils.in_git_repo(runner) is False
 
 
-@patch("opencode_pipelines.core.utils.git.shutil.which", return_value="/usr/bin/git")
-def test_returns_true_when_inside_repo(mock_which: Any) -> None:
-    runner = MagicMock(spec=CommandRunner)
-    runner.run.return_value = 0
-    assert p_utils.in_git_repo(runner) is True
+def test_returns_true_when_inside_repo() -> None:
+    with patch("opencode_pipelines.core.utils.git.shutil.which", return_value="/usr/bin/git"):
+        runner = MagicMock(spec=CommandRunner)
+        runner.run.return_value = 0
+        assert p_utils.in_git_repo(runner) is True
 
 
-@patch("opencode_pipelines.core.utils.git.shutil.which", return_value="/usr/bin/git")
-def test_returns_false_when_outside_repo(mock_which: Any) -> None:
-    runner = MagicMock(spec=CommandRunner)
-    runner.run.return_value = 128
-    assert p_utils.in_git_repo(runner) is False
+def test_returns_false_when_outside_repo() -> None:
+    with patch("opencode_pipelines.core.utils.git.shutil.which", return_value="/usr/bin/git"):
+        runner = MagicMock(spec=CommandRunner)
+        runner.run.return_value = 128
+        assert p_utils.in_git_repo(runner) is False
