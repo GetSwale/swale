@@ -151,30 +151,30 @@ def test_sort_dependencies_sorts_by_prefix_order(tmp_path: Path) -> None:
         assert data[1][0] == "_01"
 
 
-def test_loop_subtasks_step_uses_stepstate_manager() -> None:
-    """AC-12.01.C: LoopSubtasksStep uses StepStateManager for iteration."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+def test_run_next_subtask_agent_step_uses_stepstate_manager() -> None:
+    """AC-01.A.1: RunNextSubtaskAgentStep uses StepStateManager for iteration."""
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
 
     # Verify constructor accepts retry_strategy parameter
-    step = LoopSubtasksStep()  # Should not raise
+    step = RunNextSubtaskAgentStep()  # Should not raise
 
     # Verify step_manager attribute exists
     assert hasattr(step, "step_manager")
 
 
-def test_loop_subtasks_step_constructor_injects_retry_strategy() -> None:
-    """AC-12.01.C: LoopSubtasksStep accepts RetryStrategyProtocol in constructor."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+def test_run_next_subtask_agent_step_constructor_injects_retry_strategy() -> None:
+    """AC-01.A.2: RunNextSubtaskAgentStep accepts RetryStrategyProtocol in constructor."""
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
     from opencode_pipelines.core.interfaces import RetryStrategyProtocol
 
     # Create a mock retry strategy
     mock_strategy = MagicMock(spec=RetryStrategyProtocol)
 
-    step = LoopSubtasksStep(retry_strategy=mock_strategy)
+    step = RunNextSubtaskAgentStep(retry_strategy=mock_strategy)
 
     assert hasattr(step, "step_manager")
 
@@ -228,32 +228,32 @@ def test_blueprint_implementer_metadata_has_required_fields() -> None:
     assert metadata.failures == 2
 
 
-def test_loop_subtasks_step_uses_protocol_types() -> None:
-    """AC-12.01.C: LoopSubtasksStep uses CommandRunnerProtocol type."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+def test_run_next_subtask_agent_step_uses_protocol_types() -> None:
+    """AC-01.A.3: RunNextSubtaskAgentStep uses CommandRunnerProtocol type."""
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
 
     # Verify _run_agent method exists and has correct signature
-    step = LoopSubtasksStep()
+    step = RunNextSubtaskAgentStep()
     assert hasattr(step, "_run_agent")
 
 
-def test_loop_subtasks_step_uses_gating_manager_protocol() -> None:
-    """AC-12.01.C: LoopSubtasksStep uses GatingManagerProtocol for gates."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+def test_run_next_subtask_agent_step_uses_gating_manager_protocol() -> None:
+    """AC-01.A.4: RunNextSubtaskAgentStep uses GatingManagerProtocol for gates."""
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
 
     # Verify _run_gates method exists
-    step = LoopSubtasksStep()
+    step = RunNextSubtaskAgentStep()
     assert hasattr(step, "_run_gates")
 
 
-def test_loop_subtasks_step_uses_dynamic_fields_for_runner(tmp_path: Path) -> None:
-    """AC-12.01.C: LoopSubtasksStep gets runner from ctx.dynamic_fields."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+def test_run_next_subtask_agent_step_uses_dynamic_fields_for_runner(tmp_path: Path) -> None:
+    """AC-01.A.5: RunNextSubtaskAgentStep gets runner from ctx.dynamic_fields."""
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
 
@@ -261,7 +261,7 @@ def test_loop_subtasks_step_uses_dynamic_fields_for_runner(tmp_path: Path) -> No
     mock_blueprint_path = tmp_path / "blueprint.md"
     mock_blueprint_path.write_text("content")
 
-    step = LoopSubtasksStep()
+    step = RunNextSubtaskAgentStep()
 
     # Verify _run_agent method exists and can be called with runner
     assert hasattr(step, "_run_agent")
@@ -282,3 +282,105 @@ def test_sort_dependencies_helper_function_edge_cases() -> None:
 
     # ST- file but no .subtask_ pattern
     assert extract_subtask_prefix("ST-01-something.md") == ""
+
+
+# Tests for refactored step classes (AC-01.D)
+
+def test_run_next_subtask_agent_step_inherits_from_base_step() -> None:
+    """AC-01.D.1: Verify RunNextSubtaskAgentStep inherits from BaseStep."""
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
+    )
+    from opencode_pipelines.core.models.step_result import Step
+
+    assert issubclass(RunNextSubtaskAgentStep, Step)
+
+
+def test_verify_tests_pass_step_structure() -> None:
+    """AC-01.D.2: Verify VerifyTestsPassStep exists and inherits properly."""
+    from opencode_pipelines.blueprint_implementer.steps.gates.verify_tests_pass_step import (
+        VerifyTestsPassStep,
+    )
+    from opencode_pipelines.core.models.step_result import Step
+
+    assert issubclass(VerifyTestsPassStep, Step)
+
+
+def test_verify_type_safety_step_structure() -> None:
+    """AC-01.D.3: Verify VerifyTypeSafetyStep exists and inherits properly."""
+    from opencode_pipelines.blueprint_implementer.steps.gates.verify_type_safety_step import (
+        VerifyTypeSafetyStep,
+    )
+    from opencode_pipelines.core.models.step_result import Step
+
+    assert issubclass(VerifyTypeSafetyStep, Step)
+
+
+def test_validate_acs_step_structure() -> None:
+    """AC-01.D.4: Verify ValidateACsStep exists and inherits properly."""
+    from opencode_pipelines.blueprint_implementer.steps.gates.validate_acs_step import (
+        ValidateACsStep,
+    )
+    from opencode_pipelines.core.models.step_result import Step
+
+    assert issubclass(ValidateACsStep, Step)
+
+
+def test_update_blueprint_state_step_structure() -> None:
+    """AC-01.D.5: Verify UpdateBlueprintStateStep exists and inherits properly."""
+    from opencode_pipelines.blueprint_implementer.steps.gates.update_blueprint_state_step import (
+        UpdateBlueprintStateStep,
+    )
+    from opencode_pipelines.core.models.step_result import Step
+
+    assert issubclass(UpdateBlueprintStateStep, Step)
+
+
+def test_run_next_subtask_agent_step_instantiation() -> None:
+    """AC-01.D.6: Verify RunNextSubtaskAgentStep can be instantiated."""
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
+    )
+
+    step = RunNextSubtaskAgentStep()
+    assert step is not None
+
+
+def test_verify_tests_pass_step_instantiation() -> None:
+    """AC-01.D.7: Verify VerifyTestsPassStep can be instantiated."""
+    from opencode_pipelines.blueprint_implementer.steps.gates.verify_tests_pass_step import (
+        VerifyTestsPassStep,
+    )
+
+    step = VerifyTestsPassStep()
+    assert step is not None
+
+
+def test_verify_type_safety_step_instantiation() -> None:
+    """AC-01.D.8: Verify VerifyTypeSafetyStep can be instantiated."""
+    from opencode_pipelines.blueprint_implementer.steps.gates.verify_type_safety_step import (
+        VerifyTypeSafetyStep,
+    )
+
+    step = VerifyTypeSafetyStep()
+    assert step is not None
+
+
+def test_validate_acs_step_instantiation() -> None:
+    """AC-01.D.9: Verify ValidateACsStep can be instantiated."""
+    from opencode_pipelines.blueprint_implementer.steps.gates.validate_acs_step import (
+        ValidateACsStep,
+    )
+
+    step = ValidateACsStep()
+    assert step is not None
+
+
+def test_update_blueprint_state_step_instantiation() -> None:
+    """AC-01.D.10: Verify UpdateBlueprintStateStep can be instantiated."""
+    from opencode_pipelines.blueprint_implementer.steps.gates.update_blueprint_state_step import (
+        UpdateBlueprintStateStep,
+    )
+
+    step = UpdateBlueprintStateStep()
+    assert step is not None

@@ -162,7 +162,7 @@ class BlueprintImplementerMetadata:
     """Domain-specific metadata for blueprint implementer pipeline.
 
     SRP: Encapsulates completion statistics for the orchestration pipeline.
-    Used by LoopSubtasksStep and ReportStep to track implementation progress.
+    Used by RunNextSubtaskAgentStep and ReportStep to track implementation progress.
 
     Attributes:
         total_subtasks: Total number of subtasks discovered in target directory

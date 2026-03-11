@@ -7,15 +7,15 @@ from unittest.mock import MagicMock, patch
 
 def test_run_agent_with_mock_runner(tmp_path: Path) -> None:
     """AC-12.03.A: Verify agent invocation follows qa/steps/implement.py pattern."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
 
     mock_runner = MagicMock(spec=CommandRunnerProtocol)
     mock_runner.run.return_value = 0  # Success exit code
 
-    step = LoopSubtasksStep()
+    step = RunNextSubtaskAgentStep()
 
     # Create a temporary blueprint file for testing
     blueprint_path = tmp_path / "ST-001/blueprint.md"
@@ -38,15 +38,15 @@ def test_run_agent_with_mock_runner(tmp_path: Path) -> None:
 
 def test_run_agent_handles_failure_exit_code(tmp_path: Path) -> None:
     """AC-12.03.A: Agent invocation returns error on non-zero exit code."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
 
     mock_runner = MagicMock(spec=CommandRunnerProtocol)
     mock_runner.run.return_value = 1  # Failure exit code
 
-    step = LoopSubtasksStep()
+    step = RunNextSubtaskAgentStep()
 
     blueprint_path = tmp_path / "ST-001/blueprint.md"
     blueprint_path.parent.mkdir()
@@ -65,15 +65,15 @@ def test_run_agent_handles_failure_exit_code(tmp_path: Path) -> None:
 
 def test_opencode_no_tty_environment_variable_set(tmp_path: Path) -> None:
     """AC-12.03.A: OPENCODE_NO_TTY environment variable is set."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
 
     mock_runner = MagicMock(spec=CommandRunnerProtocol)
     mock_runner.run.return_value = 0
 
-    step = LoopSubtasksStep()
+    step = RunNextSubtaskAgentStep()
 
     blueprint_path = tmp_path / "ST-001/blueprint.md"
     blueprint_path.parent.mkdir()
@@ -99,14 +99,14 @@ def test_opencode_no_tty_environment_variable_set(tmp_path: Path) -> None:
 
 def test_timeout_parameter_passed_to_runner(tmp_path: Path) -> None:
     """AC-12.03.B: Timeout parameter is passed to runner.run()."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
 
     mock_runner = MagicMock(spec=CommandRunnerProtocol)
 
-    step = LoopSubtasksStep()
+    step = RunNextSubtaskAgentStep()
 
     # Create a mock context with timeout
     mock_ctx = MagicMock()
@@ -158,10 +158,10 @@ def test_timeout_default_value() -> None:
 
 def test_blueprint_imp_implementer_agent_slug() -> None:
     """AC-12.03.A: Agent slug is _bp-imp."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
 
     # Verify the agent slug in the implementation follows template
-    step = LoopSubtasksStep()
+    step = RunNextSubtaskAgentStep()
     assert hasattr(step, "_run_agent")

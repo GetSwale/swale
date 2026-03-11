@@ -32,6 +32,41 @@ from opencode_pipelines.blueprint_implementer.validators.signoff_cascade import 
 )
 
 
+def _validate_acs_only(
+    blueprint_path: Path,
+    target_dir: Path,
+) -> list[CanonicalACID]:
+    """Validate marked-complete ACs without side effects.
+
+    This function performs semantic validation of ACs but does NOT modify the blueprint.
+    It returns a list of failed AC IDs for downstream state application.
+
+    Args:
+        blueprint_path: Path to subtask blueprint file
+        target_dir: Directory containing blueprint and artifacts
+
+    Returns:
+        List of CanonicalACID instances that failed validation
+    """
+    parser = BlueprintParser(blueprint_path)
+    parse_result = parser.parse()
+
+    acs: list[BlueprintAC] = parse_result.acs
+    failed_ac_ids: list[CanonicalACID] = []
+
+    for ac in acs:
+        if not ac.marked_complete:
+            continue
+
+        test_result = verify_tests_pass(blueprint_path, target_dir, [ac.id])
+        type_result = verify_type_safety(blueprint_path, target_dir)
+
+        if not test_result.success or not type_result.success:
+            failed_ac_ids.append(ac.id)
+
+    return failed_ac_ids
+
+
 def verify_blueprint_complete(
     blueprint_path: Path,
     target_dir: Path,
@@ -60,66 +95,20 @@ def verify_blueprint_complete(
         4. Return GateResult reflecting final validation status
     """
 
-    parser = BlueprintParser(blueprint_path)
-    parse_result = parser.parse()
+    failed_ac_ids = _validate_acs_only(blueprint_path, target_dir)
+    all_passed = len(failed_ac_ids) == 0
 
-    acs: list[BlueprintAC] = parse_result.acs
-    signoff_section: SignoffSection = parse_result.signoff_section
-
-    state_changes: list[dict[str, object]] = []
-    failed_ac_ids: list[CanonicalACID] = []
-
-    all_passed = True
-
-    for ac in acs:
-        if not ac.marked_complete:
-            continue
-
-        test_result = verify_tests_pass(blueprint_path, target_dir, [ac.id])
-        type_result = verify_type_safety(blueprint_path, target_dir)
-
-        if not test_result.success or not type_result.success:
-            all_passed = False
-            failed_ac_ids.append(ac.id)
-
-            errors_to_combine: list[str] = []
-            if not test_result.success and test_result.error:
-                errors_to_combine.append(str(test_result.error))
-            if not type_result.success and type_result.error:
-                errors_to_combine.append(str(type_result.error))
-
-            validation_error = (
-                "; ".join(errors_to_combine)
-                if errors_to_combine
-                else "Validation failed"
-            )
-
-            state_changes.append(
-                {
-                    "item_type": "AC",
-                    "ac_id": str(ac.id),
-                    "before": "[x]",
-                    "after": "[ ]",
-                    "reason": validation_error,
-                }
-            )
-
-            _log_audit_entry(
-                audit_log_path=audit_log_path,
-                ac_id=str(ac.id),
-                marked_complete_before=True,
-                marked_complete_after=False,
-                mismatch=True,
-                validation_error=validation_error,
-            )
-
-    cascade_changes: list[CascadeChange] = []
-
-    if not all_passed and failed_ac_ids:
+    if not all_passed:
         _update_blueprint_checkboxes(
             blueprint_path=blueprint_path,
             acs_to_uncheck=[str(ac_id) for ac_id in failed_ac_ids],
         )
+
+        cascade_changes: list[CascadeChange] = []
+
+        parser = BlueprintParser(blueprint_path)
+        parse_result = parser.parse()
+        signoff_section = parse_result.signoff_section
 
         cascade_changes = _cascade_uncheck_dependent_signoffs(
             blueprint_path=blueprint_path,
@@ -133,22 +122,21 @@ def verify_blueprint_complete(
                 cascade_changes=cascade_changes,
             )
 
-        for change in cascade_changes:
-            _log_audit_entry(
-                audit_log_path=audit_log_path,
-                ac_id=None,
-                marked_complete_before=True,
-                marked_complete_after=False,
-                mismatch=False,
-                validation_error=f"Cascade uncheck: {change.reason}",
-            )
+            for change in cascade_changes:
+                _log_audit_entry(
+                    audit_log_path=audit_log_path,
+                    ac_id=None,
+                    marked_complete_before=True,
+                    marked_complete_after=False,
+                    mismatch=False,
+                    validation_error=f"Cascade uncheck: {change.reason}",
+                )
 
-    if not all_passed:
         return GateResult(
             success=False,
             error="Some ACs failed semantic validation and were unchecked",
             details={
-                "blueprint_state_changes": state_changes,
+                "failed_ac_ids": [str(ac_id) for ac_id in failed_ac_ids],
                 "cascade_changes": [
                     {
                         "description": change.description,

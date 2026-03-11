@@ -1,4 +1,4 @@
-"""Execute loop using core StepStateManager pattern."""
+"""Execute next pending subtask using StepStateManager pattern."""
 
 from __future__ import annotations
 
@@ -7,19 +7,13 @@ from pathlib import Path
 from typing import Any
 
 from opencode_pipelines.blueprint_implementer.models import BlueprintImplementerMetadata
-from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
-    DiscoverBlueprints,
-)
-from opencode_pipelines.blueprint_implementer.steps.sort_dependencies import (
-    SortByDependencies,
-)
 from opencode_pipelines.blueprint_implementer.steps.step_states import (
     BlueprintStepStateManager,
     SubtaskCompletionStatus,
 )
 from opencode_pipelines.core.checkpoint import StepStateManager
 from opencode_pipelines.core.interfaces import CommandRunnerProtocol
-from opencode_pipelines.core.models import PipelineContext, StepResult
+from opencode_pipelines.core.models import PipelineContext, Step, StepResult
 from opencode_pipelines.core.utils.retry_strategies import (
     DefaultRetryStrategy,
     RetryStrategyProtocol,
@@ -28,42 +22,44 @@ from opencode_pipelines.core.utils.retry_strategies import (
 # Determine PROJECT_ROOT using environment variable or relative path calculation
 _env_root = os.environ.get("BLUEPRINT_IMPL_PROJECT_ROOT")
 PROJECT_ROOT: Path = (
-    Path(_env_root).resolve() if _env_root else (Path(__file__).parent.parent.parent.parent.resolve())
+    Path(_env_root).resolve()
+    if _env_root
+    else (Path(__file__).parent.parent.parent.parent.resolve())
 )
 OC_RUN: Path = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
-class LoopSubtasksStep:
-    """Execute loop using core StepStateManager pattern from core.
+class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
+    """Execute agent for next pending subtask using StepStateManager.
 
-    This step orchestrates the execution of blueprint subtasks, using
-    StepStateManager for resume logic, CommandRunnerProtocol for agent invocation,
-    and GatingManagerProtocol for gate validation.
+    This step processes ONE pending/failed subtask per execution, enabling safe
+    retry semantics through separation of validation from state application.
 
     Attributes:
-        step_manager: StepStateManager instance for tracking subtask states
+        step_manager: BlueprintStepStateManager instance for tracking subtask states
     """
 
     def __init__(
         self,
         retry_strategy: RetryStrategyProtocol | None = None,
     ) -> None:
-        """Initialize LoopSubtasksStep with constructor injection of retry strategy.
+        """Initialize RunNextSubtaskAgentStep with constructor injection of retry strategy.
 
         Args:
             retry_strategy: Optional RetryStrategyProtocol instance for backoff logic.
                 If not provided, uses DefaultRetryStrategy().
         """
-        # Use core base class instead of implementing loop logic manually
         self.step_manager: StepStateManager[Any] = StepStateManager(
             retry_strategy=retry_strategy or DefaultRetryStrategy()
         )
 
-    def execute(self, ctx: PipelineContext[Any]) -> StepResult[BlueprintImplementerMetadata]:
-        """Execute subtasks using step manager resume logic.
+    def execute(
+        self, ctx: PipelineContext[Any]
+    ) -> StepResult[BlueprintImplementerMetadata]:
+        """Get next pending subtask and run agent for it only.
 
         Args:
-            ctx: Pipeline context containing dynamic_fields with target_dir and runner
+            ctx: Pipeline context containing dynamic_fields with target_dir, runner, timeout, sorted_subtasks
 
         Returns:
             StepResult with BlueprintImplementerMetadata on success, or error message
@@ -83,38 +79,16 @@ class LoopSubtasksStep:
             retry_strategy=self.step_manager.retry_strategy,
         )
 
-        # Discover and sort subtasks (calls internal methods)
-        discover_result = DiscoverBlueprints().execute(ctx)
-        if not discover_result.success:
+        # Get sorted subtasks from context (discovered and sorted by previous steps)
+        sorted_subtasks_val = ctx.dynamic_fields.get("sorted_subtasks")
+        if not isinstance(sorted_subtasks_val, list):
             return StepResult(
                 success=False,
-                error=f"Discovery failed: {discover_result.error}",
+                error="sorted_subtasks required in dynamic_fields",
                 data=None,
             )
 
-        blueprints = discover_result.data
-        if not blueprints:
-            return StepResult(
-                success=False,
-                error="No blueprints discovered",
-                data=None,
-            )
-
-        sort_result = SortByDependencies().execute(ctx, blueprints)
-        if not sort_result.success:
-            return StepResult(
-                success=False,
-                error=f"Sorting failed: {sort_result.error}",
-                data=None,
-            )
-
-        subtasks = sort_result.data
-        if not subtasks:
-            return StepResult(
-                success=False,
-                error="No subtasks found",
-                data=None,
-            )
+        subtasks: list[tuple[str, Path]] = sorted_subtasks_val
 
         # Use StepStateManager for iteration with resume logic
         failure_count = 0

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from opencode_pipelines.blueprint_implementer.models import (
-    BlueprintImplementerMetadata,
-)
+if TYPE_CHECKING:
+    from opencode_pipelines.blueprint_implementer.models import (
+        BlueprintImplementerMetadata,
+    )
+
 from opencode_pipelines.core.models import Step, StepResult
 
 

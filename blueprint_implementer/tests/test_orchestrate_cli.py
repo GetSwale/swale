@@ -345,12 +345,12 @@ def test_exit_code_1_pattern_documented() -> None:
 
     Note: Exit code 1 is returned when the full pipeline execution loop
     completes with max_retries exceeded on one or more subtasks. This logic
-    will be implemented in LoopSubtasksStep.execute() and propagated back
+    is implemented in RunNextSubtaskAgentStep.execute() and propagated back
     to blueprint_implementer_pipeline via return value.
 
     Current implementation uses raise SystemExit for validation errors
     (exits 2, 3, 4) because Click's CliRunner requires it for proper exit code
-    propagation in tests. Pipeline completion statuses (0, 1) use return n.
+    propagation in tests. Production CLI behavior is identical regardless.
 
     Exit Code Scheme:
         Exit code 0: return 0 - All subtasks completed successfully
@@ -389,3 +389,131 @@ def test_exit_code_1_pattern_documented() -> None:
             content = f.read()
             # Should have return 0 for success case
             assert "return 0" in content, "Success case should return 0"
+
+
+def test_has_pending_subtasks_helper_exists() -> None:
+    """AC-02.E.1: Verify has_pending_subtasks helper function exists."""
+    from opencode_pipelines.blueprint_implementer.orchestrate import (
+        has_pending_subtasks,
+    )
+
+    assert callable(has_pending_subtasks)
+
+
+def test_execute_pipeline_function_exists() -> None:
+    """AC-02.E.2: Verify execute_pipeline function exists."""
+    from opencode_pipelines.blueprint_implementer.orchestrate import (
+        execute_pipeline,
+    )
+
+    assert callable(execute_pipeline)
+
+
+def test_execute_pipeline_returns_int() -> None:
+    """AC-02.E.3: Verify execute_pipeline returns int exit code."""
+    from opencode_pipelines.blueprint_implementer.orchestrate import execute_pipeline
+    from opencode_pipelines.core.models import PipelineContext
+
+    ctx = PipelineContext(runner=None, plan=None, run_dir=None)
+    result = execute_pipeline(ctx)
+    assert isinstance(result, int)
+
+
+def test_execute_pipeline_success_case_returns_zero(tmp_path: Path) -> None:
+    """AC-02.E.4: Verify exit code 0 on success case."""
+    from opencode_pipelines.blueprint_implementer.models import (
+        BlueprintImplementerMetadata,
+    )
+    from opencode_pipelines.blueprint_implementer.orchestrate import execute_pipeline
+    from opencode_pipelines.core.models import PipelineContext
+
+    metadata = BlueprintImplementerMetadata(
+        total_subtasks=1, completed=1, failures=0
+    )
+    
+    ctx: PipelineContext[BlueprintImplementerMetadata] = PipelineContext(
+        runner=None,
+        plan=tmp_path / "test.md",
+        run_dir=tmp_path,
+        metadata=metadata,
+    )
+    
+    result = execute_pipeline(ctx)
+    assert result == 0
+
+
+def test_execute_pipeline_failure_case_returns_one(tmp_path: Path) -> None:
+    """AC-02.E.5: Verify exit code 1 on failure case."""
+    from opencode_pipelines.blueprint_implementer.models import (
+        BlueprintImplementerMetadata,
+    )
+    from opencode_pipelines.blueprint_implementer.orchestrate import execute_pipeline
+    from opencode_pipelines.core.models import PipelineContext
+
+    metadata = BlueprintImplementerMetadata(
+        total_subtasks=1, completed=0, failures=1
+    )
+    
+    ctx: PipelineContext[BlueprintImplementerMetadata] = PipelineContext(
+        runner=None,
+        plan=tmp_path / "test.md",
+        run_dir=tmp_path,
+        metadata=metadata,
+    )
+    
+    result = execute_pipeline(ctx)
+    assert result == 1
+
+
+def test_has_pending_subtasks_returns_true_for_pending() -> None:
+    """AC-02.E.6: Verify has_pending_subtasks returns True for PENDING subtask."""
+    from unittest.mock import MagicMock
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        SubtaskCompletionStatus,
+    )
+    from opencode_pipelines.blueprint_implementer.orchestrate import has_pending_subtasks
+    from opencode_pipelines.core.models import PipelineContext
+
+    mock_manager = MagicMock()
+    pending_state = MagicMock()
+    pending_state.status = SubtaskCompletionStatus.PENDING
+    pending_state.should_retry.return_value = False
+    mock_manager.get_all.return_value = [pending_state]
+
+    ctx: PipelineContext[dict] = PipelineContext(
+        runner=None,  # type: ignore[arg-type]
+        plan=None,  # type: ignore[arg-type]
+        run_dir=None,  # type: ignore[arg-type]
+        dynamic_fields={"step_manager": mock_manager},
+    )
+
+    result = has_pending_subtasks(ctx)
+    assert result is True
+
+
+def test_has_pending_subtasks_returns_false_for_all_completed() -> None:
+    """AC-02.E.7: Verify has_pending_subtasks returns False when all done."""
+    from unittest.mock import MagicMock
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        SubtaskCompletionStatus,
+    )
+    from opencode_pipelines.blueprint_implementer.orchestrate import has_pending_subtasks
+    from opencode_pipelines.core.models import PipelineContext
+
+    mock_manager = MagicMock()
+    completed_state = MagicMock()
+    completed_state.status = SubtaskCompletionStatus.COMPLETED
+    completed_state.should_retry.return_value = False
+    mock_manager.get_all.return_value = [completed_state]
+
+    ctx: PipelineContext[dict] = PipelineContext(
+        runner=None,  # type: ignore[arg-type]
+        plan=None,  # type: ignore[arg-type]
+        run_dir=None,  # type: ignore[arg-type]
+        dynamic_fields={"step_manager": mock_manager},
+    )
+
+    result = has_pending_subtasks(ctx)
+    assert result is False

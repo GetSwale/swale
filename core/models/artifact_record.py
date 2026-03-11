@@ -8,9 +8,6 @@ from datetime import datetime
 class ArtifactRecord:
     """Generic artifact metadata structure, reusable across all pipelines.
 
-    This is the canonical definition. blueprint_implementer can subclass
-    if it needs AC-specific fields (see BlueprintArtifactRecord).
-
     Attributes:
         artifact_id: Unique identifier for the artifact
         artifact_type: Category of artifact (e.g., "test_file", "utility_class")
@@ -69,7 +66,7 @@ class ArtifactRecord:
 
         source_subtask_val = data.get("source_subtask")
         file_path_val = data.get("file_path")
-        
+
         return cls(
             artifact_id=str(data.get("artifact_id", "")),
             artifact_type=str(data.get("artifact_type", "")),

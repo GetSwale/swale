@@ -1,12 +1,15 @@
-"""Tests for retry strategy integration in LoopSubtasksStep."""
+"""Tests for retry strategy integration in RunNextSubtaskAgentStep.
+
+Note: Previously called LoopSubtasksStep before refactoring to Step[T] subclass pattern.
+"""
 
 from typing import Any
 
 
-def test_loop_subtasks_with_mock_retry_strategy() -> None:
+def test_run_next_subtask_agent_step_with_mock_retry_strategy() -> None:
     """AC-12.02.D: Verify retry strategy can be injected via protocol."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
     from opencode_pipelines.core.interfaces import RetryStrategyProtocol
     from unittest.mock import MagicMock
@@ -15,27 +18,27 @@ def test_loop_subtasks_with_mock_retry_strategy() -> None:
     mock_strategy = MagicMock(spec=RetryStrategyProtocol)
     mock_strategy.calculate_backoff.return_value = 0
 
-    step = LoopSubtasksStep(retry_strategy=mock_strategy)
+    step = RunNextSubtaskAgentStep(retry_strategy=mock_strategy)
 
     assert step.step_manager.retry_strategy is mock_strategy
 
 
-def test_loop_subtasks_default_to_default_retry_strategy() -> None:
+def test_run_next_subtask_agent_step_default_to_default_retry_strategy() -> None:
     """AC-12.02.A: Default retry strategy when none provided."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
     from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
 
-    step = LoopSubtasksStep()
+    step = RunNextSubtaskAgentStep()
 
     assert isinstance(step.step_manager.retry_strategy, DefaultRetryStrategy)
 
 
 def test_retry_strategy_methods_available() -> None:
     """AC-12.02.D: Verify mock strategy has required protocol methods."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
     from opencode_pipelines.core.interfaces import RetryStrategyProtocol
     from unittest.mock import MagicMock
@@ -43,18 +46,18 @@ def test_retry_strategy_methods_available() -> None:
     mock_strategy = MagicMock(spec=RetryStrategyProtocol)
     mock_strategy.calculate_backoff.return_value = 0
 
-    step = LoopSubtasksStep(retry_strategy=mock_strategy)
+    step = RunNextSubtaskAgentStep(retry_strategy=mock_strategy)
 
     assert hasattr(step.step_manager.retry_strategy, "calculate_backoff")
 
 
 def test_state_should_retry_method_exists() -> None:
     """AC-12.02.B: Verify state.should_retry() method exists on StepState."""
-    from opencode_pipelines.blueprint_implementer.steps.loop_subtasks import (
-        LoopSubtasksStep,
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
     )
 
-    step = LoopSubtasksStep()
+    step = RunNextSubtaskAgentStep()
 
     # Get a state and verify should_retry method exists
     state = step.step_manager.get_or_create("_00")
