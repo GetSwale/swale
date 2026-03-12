@@ -382,7 +382,26 @@ class BaselineGenerator:
         output_file = Path(output_path)
         output_file.parent.mkdir(parents=True, exist_ok=True)
         output_file.write_text(report)
-        print(f"\nBaseline saved to: {output_file}")
+
+
+def translate_path(path_str: str | Path) -> tuple[str, str]:
+    """Translate between host (/workspace) and DDEV container (/var/www/html) paths.
+    
+    Returns a tuple of (host_path, ddev_container_path).
+    """
+    path = Path(path_str)
+    
+    if str(path).startswith("/workspace"):
+        return str(path), str(path).replace("/workspace", "/var/www/html", 1)
+    elif str(path).startswith("/var/www/html"):
+        return str(path).replace("/var/www/html", "/workspace", 1), str(path)
+    
+    # Assume relative to workspace or absolute path not starting with /workspace
+    abs_path = Path.cwd() / path if not path.is_absolute() else path
+    if str(abs_path).startswith("/workspace"):
+        return translate_path(str(abs_path))
+    
+    raise ValueError(f"Cannot determine host/container mapping for path: {path}")
 
 
 def main() -> None:
@@ -398,8 +417,13 @@ def main() -> None:
 
     args = parser.parse_args()
 
+    host_path, ddev_path = translate_path(args.output)
+
     generator: BaselineGenerator = BaselineGenerator()
-    generator.generate(args.output)
+    generator.generate(ddev_path)
+    
+    print(f"\nHost output location: {host_path}")
+    print(f"DDEV container location: {ddev_path}")
 
 
 if __name__ == "__main__":
