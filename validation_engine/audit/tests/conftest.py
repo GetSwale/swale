@@ -1,7 +1,8 @@
-"""Test fixtures for auditor package migration."""
+"""Test fixtures for validation_engine audit module."""
+
+from pathlib import Path
 
 import pytest
-from pathlib import Path
 
 
 @pytest.fixture
