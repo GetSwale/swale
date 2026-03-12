@@ -68,10 +68,18 @@ class SortByDependencies(Step[Any]):
             StepResult with sorted list of (prefix, subtask_path) tuples on success,
             or error message
         """
+        from opencode_pipelines.core.models import PipelineContext
+
+        typed_ctx = ctx if isinstance(ctx, PipelineContext) else None
+
+        # Use blueprints from argument if provided, otherwise from context
+        if not blueprints and typed_ctx:
+            blueprints = typed_ctx.dynamic_fields.get("blueprint_files")  # type: ignore[assignment]
+
         if not blueprints:
             return StepResult(
                 success=False,
-                error="blueprints argument required",
+                error="blueprints required (either as argument or in ctx.dynamic_fields['blueprint_files'])",
                 data=None,
             )
 
@@ -95,5 +103,8 @@ class SortByDependencies(Step[Any]):
 
         # Sort by prefix string order (_00, _01, etc.) which is lexicographically correct
         sorted_subtasks.sort(key=lambda x: x[0])
+
+        if typed_ctx:
+            typed_ctx.dynamic_fields["sorted_subtasks"] = sorted_subtasks
 
         return StepResult(success=True, data=sorted_subtasks)

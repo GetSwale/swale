@@ -50,6 +50,6 @@ pipeline: StepSequence[BlueprintImplementerMetadata] = (
     .add_step(
         "Generate Report",
         "generate_report",
-        ReportStep().execute,
+        lambda ctx: ReportStep().execute(ctx, ctx.metadata),
     )
 )

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
-from unittest.mock import MagicMock, patch
+from typing import Any, cast
+from unittest.mock import MagicMock
 
-import pytest
+from opencode_pipelines.blueprint_implementer.steps.step_states import (
+    BlueprintStepStateManager,
+)
 
 
 def test_discover_blueprints_returns_list_of_paths(tmp_path: Path) -> None:
@@ -39,6 +41,95 @@ def test_discover_blueprints_returns_list_of_paths(tmp_path: Path) -> None:
     assert len(result.data) == 1
 
 
+def test_discover_blueprints_initializes_step_manager(tmp_path: Path) -> None:
+    """AC-12.01.A: DiscoverBlueprints initializes step_manager with discovered blueprints."""
+    from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
+        DiscoverBlueprints,
+    )
+    from opencode_pipelines.core.models import PipelineContext
+
+    mock_target_dir = tmp_path / "target"
+    mock_target_dir.mkdir()
+
+    # Create multiple ST-* directories with proper naming
+    for i in [1, 2, 3]:
+        blueprint_dir = mock_target_dir / f"ST-{i:03d}"
+        blueprint_dir.mkdir()
+        (blueprint_dir / "blueprint.md").write_text(f"content {i}")
+
+    ctx: PipelineContext[Any] = PipelineContext(
+        runner=MagicMock(),
+        plan=Path("test.md"),
+        run_dir=Path("./run"),
+        dynamic_fields={"target_dir": mock_target_dir},
+    )
+
+    step = DiscoverBlueprints()
+    result = step.execute(ctx)
+
+    assert result.success
+    assert "step_manager" in ctx.dynamic_fields
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
+
+    step_manager: BlueprintStepStateManager = cast(
+        BlueprintStepStateManager, ctx.dynamic_fields["step_manager"]
+    )
+
+    # Verify states were created for all blueprints
+    all_states = step_manager.get_all()
+    assert len(all_states) == 3
+
+    # Verify status files were created for ST-001, ST-002, ST-003
+    expected_prefixes = ["_001", "_002", "_003"]
+    for prefix in expected_prefixes:
+        status_file = mock_target_dir / f"{prefix}-status.md"
+        assert status_file.exists(), f"Status file {prefix}-status.md should exist"
+
+
+def test_discover_blueprints_reuses_existing_step_manager(tmp_path: Path) -> None:
+    """DiscoverBlueprints doesn't overwrite existing step_manager."""
+    from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
+        DiscoverBlueprints,
+    )
+    from opencode_pipelines.core.models import PipelineContext
+
+    mock_target_dir = tmp_path / "target"
+    mock_target_dir.mkdir()
+
+    blueprint_dir = mock_target_dir / "ST-001"
+    blueprint_dir.mkdir()
+    (blueprint_dir / "blueprint.md").write_text("content")
+
+    # Pre-create step manager with custom state
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
+
+    existing_manager = BlueprintStepStateManager(target_dir=mock_target_dir)
+    existing_manager.initialize_subtask(
+        "_99", mock_target_dir / "ST-001" / "blueprint.md"
+    )
+
+    ctx: PipelineContext[Any] = PipelineContext(
+        runner=MagicMock(),
+        plan=Path("test.md"),
+        run_dir=Path("./run"),
+        dynamic_fields={
+            "target_dir": mock_target_dir,
+            "step_manager": existing_manager,
+        },
+    )
+
+    step = DiscoverBlueprints()
+    result = step.execute(ctx)
+
+    assert result.success
+    # Should reuse the same manager instance
+    assert ctx.dynamic_fields["step_manager"] is existing_manager
+
+
 def test_discover_blueprints_returns_error_when_no_target_dir() -> None:
     """AC-12.01.A: Returns error when target_dir not in dynamic_fields."""
     from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
@@ -62,7 +153,9 @@ def test_discover_blueprints_returns_error_when_no_target_dir() -> None:
         assert "target_dir required" in error_msg
 
 
-def test_discover_blueprints_returns_error_when_no_blueprints_found(tmp_path: Path) -> None:
+def test_discover_blueprints_returns_error_when_no_blueprints_found(
+    tmp_path: Path,
+) -> None:
     """AC-12.01.A: Returns error when no blueprint files found."""
     from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
         DiscoverBlueprints,
@@ -85,7 +178,7 @@ def test_discover_blueprints_returns_error_when_no_blueprints_found(tmp_path: Pa
     assert not result.success
     error_msg: str | None = result.error
     if error_msg is not None:
-        assert "No blueprint files found" in error_msg
+        assert "No ST-* blueprints found" in error_msg
 
 
 def test_extract_subtask_prefix_correctly_parses_filename() -> None:
@@ -151,17 +244,106 @@ def test_sort_dependencies_sorts_by_prefix_order(tmp_path: Path) -> None:
         assert data[1][0] == "_01"
 
 
-def test_run_next_subtask_agent_step_uses_stepstate_manager() -> None:
+def test_run_next_subtask_agent_step_uses_stepstate_manager(tmp_path: Path) -> None:
     """AC-01.A.1: RunNextSubtaskAgentStep uses StepStateManager for iteration."""
     from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
         RunNextSubtaskAgentStep,
     )
+    from opencode_pipelines.core.models import PipelineContext
 
-    # Verify constructor accepts retry_strategy parameter
-    step = RunNextSubtaskAgentStep()  # Should not raise
+    mock_target_dir = tmp_path / "target"
+    mock_target_dir.mkdir()
 
-    # Verify step_manager attribute exists
+    # Create blueprint structure
+    blueprint_dir = mock_target_dir / "ST-001"
+    blueprint_dir.mkdir()
+    (blueprint_dir / "blueprint.md").write_text("content")
+
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
+
+    step_manager = BlueprintStepStateManager(target_dir=mock_target_dir)
+    step_manager.initialize_subtask("_00", blueprint_dir / "blueprint.md")
+
+    ctx: PipelineContext[Any] = PipelineContext(
+        runner=MagicMock(),
+        plan=Path("test.md"),
+        run_dir=Path("./run"),
+        dynamic_fields={
+            "target_dir": mock_target_dir,
+            "step_manager": step_manager,
+            "sorted_subtasks": [("_00", blueprint_dir / "blueprint.md")],
+        },
+    )
+
+    step = RunNextSubtaskAgentStep()
+    result = step.execute(ctx)
+
+    # Verify it retrieves existing step_manager instead of creating new one
     assert hasattr(step, "step_manager")
+
+
+def test_run_next_subtask_agent_step_retrieves_existing_state_manager(
+    tmp_path: Path,
+) -> None:
+    """RunNextSubtaskAgentStep retrieves step_manager from dynamic_fields."""
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
+    )
+    from opencode_pipelines.core.models import PipelineContext
+
+    mock_target_dir = tmp_path / "target"
+    mock_target_dir.mkdir()
+
+    step_manager = BlueprintStepStateManager(target_dir=mock_target_dir)
+
+    ctx: PipelineContext[Any] = PipelineContext(
+        runner=MagicMock(),
+        plan=Path("test.md"),
+        run_dir=Path("./run"),
+        dynamic_fields={
+            "target_dir": mock_target_dir,
+            "step_manager": step_manager,
+            "sorted_subtasks": [],
+        },
+    )
+
+    step = RunNextSubtaskAgentStep()
+    result = step.execute(ctx)
+
+    # Should use the same manager instance from context
+    assert step.step_manager is step_manager
+
+
+def test_run_next_subtask_agent_step_error_without_step_manager(tmp_path: Path) -> None:
+    """RunNextSubtaskAgentStep returns error when step_manager not in dynamic_fields."""
+    from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+        RunNextSubtaskAgentStep,
+    )
+    from opencode_pipelines.core.models import PipelineContext
+
+    mock_target_dir = tmp_path / "target"
+    mock_target_dir.mkdir()
+
+    ctx: PipelineContext[Any] = PipelineContext(
+        runner=MagicMock(),
+        plan=Path("test.md"),
+        run_dir=Path("./run"),
+        dynamic_fields={
+            "target_dir": mock_target_dir,
+            # No step_manager
+            "sorted_subtasks": [],
+        },
+    )
+
+    step = RunNextSubtaskAgentStep()
+    result = step.execute(ctx)
+
+    assert not result.success
+    error_msg: str | None = result.error
+    if error_msg is not None:
+        assert "step_manager required" in error_msg
 
 
 def test_run_next_subtask_agent_step_constructor_injects_retry_strategy() -> None:
@@ -250,7 +432,9 @@ def test_run_next_subtask_agent_step_uses_gating_manager_protocol() -> None:
     assert hasattr(step, "_run_gates")
 
 
-def test_run_next_subtask_agent_step_uses_dynamic_fields_for_runner(tmp_path: Path) -> None:
+def test_run_next_subtask_agent_step_uses_dynamic_fields_for_runner(
+    tmp_path: Path,
+) -> None:
     """AC-01.A.5: RunNextSubtaskAgentStep gets runner from ctx.dynamic_fields."""
     from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
         RunNextSubtaskAgentStep,
@@ -285,6 +469,7 @@ def test_sort_dependencies_helper_function_edge_cases() -> None:
 
 
 # Tests for refactored step classes (AC-01.D)
+
 
 def test_run_next_subtask_agent_step_inherits_from_base_step() -> None:
     """AC-01.D.1: Verify RunNextSubtaskAgentStep inherits from BaseStep."""

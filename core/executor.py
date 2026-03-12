@@ -214,8 +214,8 @@ class PipelineExecutor(Generic[T]):
         """
         if not hasattr(step, "slug"):
             if callable(step):
-                result: PipelineContext[T] = step(ctx)
-                return result
+                result = step(ctx)
+                return self._handle_result(ctx, result)
             raise ValueError(f"Visited object {type(step)} has no 'slug' attribute")
 
         if (
@@ -236,9 +236,10 @@ class PipelineExecutor(Generic[T]):
                 )
 
             result = strategy.execute(step, ctx, self)  # type: ignore[arg-type, assignment]
+            final_ctx = self._handle_result(ctx, result)
 
-            self._middleware_chain.after_step(step, result)
-            return result
+            self._middleware_chain.after_step(step, final_ctx)
+            return final_ctx
 
         except Exception as e:
 
@@ -256,6 +257,39 @@ class PipelineExecutor(Generic[T]):
                 print(traceback.format_exc())
 
             raise
+
+    def _handle_result(
+        self, ctx: PipelineContext[T], result: object
+    ) -> PipelineContext[T]:
+        """Normalize various step result types into a PipelineContext.
+
+        Args:
+            ctx: Original context before step execution
+            result: Result from step execution (StepResult, PipelineContext, or None)
+
+        Returns:
+            Updated PipelineContext
+        """
+        from opencode_pipelines.core.models import PipelineContext, StepResult
+
+        if isinstance(result, PipelineContext):
+            return result
+
+        if isinstance(result, StepResult):
+            # Update dynamic_fields with result data if provided
+            if result.data is not None:
+                ctx.dynamic_fields["step_result"] = result.data
+
+            if not result.success:
+                raise RuntimeError(result.error or "Step failed without error message")
+
+            return ctx
+
+        if result is None:
+            return ctx
+
+        # Fallback for unexpected result types
+        return ctx
 
     def _contains_slug(self, step: BaseStep[T], slug: str) -> bool:
         """Check if a step contains the given slug (for nested sequences).

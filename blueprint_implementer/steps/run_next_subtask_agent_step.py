@@ -73,11 +73,16 @@ class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
                 data=None,
             )
 
-        # Initialize step manager with target directory for this domain
-        self.step_manager = BlueprintStepStateManager(
-            target_dir=target_dir_val,
-            retry_strategy=self.step_manager.retry_strategy,
-        )
+        # Retrieve existing step manager instead of creating new one
+        step_manager_val = ctx.dynamic_fields.get("step_manager")
+        if not isinstance(step_manager_val, BlueprintStepStateManager):
+            return StepResult(
+                success=False,
+                error="step_manager required in dynamic_fields - run discover_blueprints first",
+                data=None,
+            )
+
+        self.step_manager = step_manager_val
 
         # Get sorted subtasks from context (discovered and sorted by previous steps)
         sorted_subtasks_val = ctx.dynamic_fields.get("sorted_subtasks")

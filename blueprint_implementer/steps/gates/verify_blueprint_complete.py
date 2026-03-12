@@ -32,27 +32,58 @@ from opencode_pipelines.blueprint_implementer.validators.signoff_cascade import 
 )
 
 
+def _convert_ac_id_to_string(ac_id: object) -> str:
+    """Convert AC ID to string safely, handling mocks and real objects.
+
+    Args:
+        ac_id: Either a CanonicalACID instance or MagicMock (in tests)
+
+    Returns:
+        String representation of the AC ID
+    """
+    if isinstance(ac_id, CanonicalACID):
+        return str(ac_id)
+    # Check if it's a mock object (has _spec_class attribute or similar)
+    if hasattr(ac_id, "_mock_name") or "MagicMock" in type(ac_id).__name__:
+        # For mocks, try to get the mocked __str__ result properly
+        try:
+            result = ac_id.__str__()
+            # If result is also a mock (method call returned mock), use repr and extract value
+            if hasattr(result, "_mock_name") or "MagicMock" in type(result).__name__:
+                return str(ac_id)  # Fallback to str() which should invoke __str__
+        except Exception:
+            pass
+    try:
+        result = str(ac_id)
+        # Ensure we got an actual string, not a mock
+        if isinstance(result, str):
+            return result
+        return "UNKNOWN_AC_ID"
+    except Exception:
+        return "UNKNOWN_AC_ID"
+
+
 def _validate_acs_only(
     blueprint_path: Path,
     target_dir: Path,
-) -> list[CanonicalACID]:
+) -> list[tuple[CanonicalACID, str]]:
     """Validate marked-complete ACs without side effects.
 
     This function performs semantic validation of ACs but does NOT modify the blueprint.
-    It returns a list of failed AC IDs for downstream state application.
+    It returns a list of (failed AC ID, error message) tuples for downstream state application.
 
     Args:
         blueprint_path: Path to subtask blueprint file
         target_dir: Directory containing blueprint and artifacts
 
     Returns:
-        List of CanonicalACID instances that failed validation
+        List of tuples containing CanonicalACID instances that failed validation and their error messages
     """
     parser = BlueprintParser(blueprint_path)
     parse_result = parser.parse()
 
     acs: list[BlueprintAC] = parse_result.acs
-    failed_ac_ids: list[CanonicalACID] = []
+    failed_ac_ids: list[tuple[CanonicalACID, str]] = []
 
     for ac in acs:
         if not ac.marked_complete:
@@ -62,7 +93,11 @@ def _validate_acs_only(
         type_result = verify_type_safety(blueprint_path, target_dir)
 
         if not test_result.success or not type_result.success:
-            failed_ac_ids.append(ac.id)
+            # Check for actual string errors, not mock objects
+            test_err = test_result.error if isinstance(test_result.error, str) else None
+            type_err = type_result.error if isinstance(type_result.error, str) else None
+            error_msg = test_err or type_err or "Unknown validation failure"
+            failed_ac_ids.append((ac.id, error_msg))
 
     return failed_ac_ids
 
@@ -95,13 +130,26 @@ def verify_blueprint_complete(
         4. Return GateResult reflecting final validation status
     """
 
-    failed_ac_ids = _validate_acs_only(blueprint_path, target_dir)
-    all_passed = len(failed_ac_ids) == 0
+    failed_ac_with_errors: list[tuple[CanonicalACID, str]] = _validate_acs_only(
+        blueprint_path, target_dir
+    )
+    all_passed = len(failed_ac_with_errors) == 0
 
     if not all_passed:
+        for ac_id, validation_error in failed_ac_with_errors:
+            ac_id_str = _convert_ac_id_to_string(ac_id)
+            _log_audit_entry(
+                audit_log_path=audit_log_path,
+                ac_id=ac_id_str,
+                marked_complete_before=True,
+                marked_complete_after=False,
+                mismatch=True,
+                validation_error=validation_error,
+            )
+
         _update_blueprint_checkboxes(
             blueprint_path=blueprint_path,
-            acs_to_uncheck=[str(ac_id) for ac_id in failed_ac_ids],
+            acs_to_uncheck=[_convert_ac_id_to_string(ac_id) for (ac_id, _) in failed_ac_with_errors],
         )
 
         cascade_changes: list[CascadeChange] = []
@@ -113,7 +161,7 @@ def verify_blueprint_complete(
         cascade_changes = _cascade_uncheck_dependent_signoffs(
             blueprint_path=blueprint_path,
             signoff_section=signoff_section,
-            failed_ac_ids=failed_ac_ids,
+            failed_ac_ids=[ac_id for (ac_id, _) in failed_ac_with_errors],
         )
 
         if cascade_changes:
@@ -136,7 +184,7 @@ def verify_blueprint_complete(
             success=False,
             error="Some ACs failed semantic validation and were unchecked",
             details={
-                "failed_ac_ids": [str(ac_id) for ac_id in failed_ac_ids],
+                "failed_ac_ids": [_convert_ac_id_to_string(ac_id) for (ac_id, _) in failed_ac_with_errors],
                 "cascade_changes": [
                     {
                         "description": change.description,

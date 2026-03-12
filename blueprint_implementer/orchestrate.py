@@ -47,72 +47,32 @@ def blueprint_implementer_pipeline(
     max_retries: int | None,
     timeout: int | None,
     resume_from: str | None,
-) -> int:
+) -> None:
     """Orchestrate blueprint implementation with validation gates and retry logic."""
+    import sys
+
     from opencode_pipelines.core.runner import CommandRunner
 
     max_retries = max_retries or int(os.environ.get("BLUEPRINT_IMPL_MAX_RETRIES", "3"))
     timeout = timeout or int(os.environ.get("BLUEPRINT_IMPL_TIMEOUT", "600"))
 
-    target_path = Path(target_dir)
-
-    if not target_path.exists():
-        echo(f"Error: Target directory {target_path} does not exist", err=True)
-        raise SystemExit(3)
-
-    if not target_path.is_dir():
-        echo(f"Error: Target directory {target_path} does not exist", err=True)
-        raise SystemExit(3)
-
-    target_path = target_path.resolve()
-
-    blueprint_files: list[Path] = list(target_path.glob("ST-*/blueprint.md"))
-    if not blueprint_files:
-        echo(
-            f"Error: No ST-* blueprints found in target directory {target_path}",
-            err=True,
-        )
-        raise SystemExit(4)
+    target_path = Path(target_dir).resolve()
 
     metadata = BlueprintImplementerMetadata()
     runner = CommandRunner(PROJECT_ROOT, OC_RUN)
+
     pipeline_ctx: PipelineContext[BlueprintImplementerMetadata] = PipelineContext(
         runner=runner,
-        plan=Path("test.md"),
+        plan=Path.cwd() / "placeholder.md",
         run_dir=target_path,
         metadata=metadata,
+        start_at=resume_from,
     )
     pipeline_ctx.dynamic_fields["target_dir"] = target_path
     pipeline_ctx.dynamic_fields["timeout"] = timeout
-    pipeline_ctx.dynamic_fields["runner"] = runner
+    pipeline_ctx.dynamic_fields["max_retries"] = max_retries
 
-    from opencode_pipelines.blueprint_implementer.pipeline import pipeline
-
-    try:
-        result_ctx = pipeline._execute(pipeline_ctx)
-
-        final_metadata: BlueprintImplementerMetadata = (
-            result_ctx.metadata or BlueprintImplementerMetadata()
-        )
-
-        if final_metadata.failures > 0:
-            echo(f"\n{'─' * 60}", err=True)
-            echo("Blueprint Implementer Pipeline - Failed", err=True)
-            echo(f"{'─' * 60}", err=True)
-            echo(f"Total subtasks: {final_metadata.total_subtasks}", err=True)
-            echo(f"Completed:      {final_metadata.completed}", err=True)
-            echo(f"Failed:         {final_metadata.failures}", err=True)
-            return 1
-
-        echo("\n✅ Blueprint Implementer Pipeline - Completed Successfully")
-        return 0
-
-    except Exception as e:
-        echo(f"\n{'─' * 60}", err=True)
-        echo("Blueprint Implementer Pipeline - Failed", err=True)
-        echo(f"{'─' * 60}", err=True)
-        echo(f"Error: {e}", err=True)
-        return 1
+    sys.exit(execute_pipeline(pipeline_ctx))
 
 
 def has_pending_subtasks(ctx: PipelineContext) -> bool:
@@ -161,31 +121,33 @@ def execute_pipeline(ctx: PipelineContext[BlueprintImplementerMetadata]) -> int:
         Exit code 0 for success, 1 for failure based on metadata.failures count
     """
     from opencode_pipelines.blueprint_implementer.pipeline import pipeline
+    from opencode_pipelines.core.executor import PipelineExecutor
 
     try:
-        result_ctx = pipeline._execute(ctx)
+        executor = PipelineExecutor[BlueprintImplementerMetadata]()
+        result_ctx = executor.execute(pipeline, ctx)
 
         metadata: BlueprintImplementerMetadata = (
             result_ctx.metadata or BlueprintImplementerMetadata()
         )
 
         if metadata.failures > 0:
-            print(f"\n{'─' * 60}")
-            print("Blueprint Implementer Pipeline - Summary")
-            print(f"{'─' * 60}")
-            print(f"Total subtasks: {metadata.total_subtasks}")
-            print(f"Completed:      {metadata.completed}")
-            print(f"Failed:         {metadata.failures}")
+            echo(f"\n{'─' * 60}", err=True)
+            echo("Blueprint Implementer Pipeline - Summary", err=True)
+            echo(f"{'─' * 60}", err=True)
+            echo(f"Total subtasks: {metadata.total_subtasks}", err=True)
+            echo(f"Completed:      {metadata.completed}", err=True)
+            echo(f"Failed:         {metadata.failures}", err=True)
 
             return 1
 
-        print("\n✅ Blueprint Implementer Pipeline - Completed Successfully")
+        echo("\n✅ Blueprint Implementer Pipeline - Completed Successfully")
         return 0
 
     except Exception as e:
-        print(f"\n{'─' * 60}")
-        print("Blueprint Implementer Pipeline - Failed")
-        print(f"{'─' * 60}")
-        print(f"Error: {e}")
+        echo(f"\n{'─' * 60}", err=True)
+        echo("Blueprint Implementer Pipeline - Failed", err=True)
+        echo(f"{'─' * 60}", err=True)
+        echo(f"Error: {e}", err=True)
 
         return 1
