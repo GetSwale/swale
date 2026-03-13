@@ -230,3 +230,245 @@ The validation tools are designed for CI/CD integration:
 - **Fixture Isolation** - `test_isolation` module integrated into `run_full_suite.sh` for test safety validation
 
 See individual module READMEs and [scripts/run_full_suite.sh](../../../scripts/run_full_suite.sh) for specific CI/CD integration examples.
+
+## Full Suite Orchestrator
+
+The validation engine includes a comprehensive orchestrator that runs all validation checks sequentially and generates structured reports.
+
+### Quick Start
+
+```bash
+# Run full suite (default: STRICT mode, HIGH threshold)
+ddev exec "python3 -m opencode_pipelines.validation_engine.validate_all"
+
+# Or via bash wrapper
+ddev exec "bash scripts/run_full_suite.sh"
+
+# Custom configuration
+ddev exec "python3 -m opencode_pipelines.validation_engine.validate_all \
+    --exit-policy LENIENT \
+    --severity-threshold MEDIUM \
+    --verbose"
+```
+
+### CLI Options
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--project-root PATH` | Project root directory (auto-detect) | Auto-detect |
+| `--output-dir PATH` | Report output directory | `tmp/` in project root |
+| `--exit-policy STRICT\|LENIENT` | Exit policy: fail on violations or warnings only | STRICT |
+| `--severity-threshold CRITICAL\|HIGH\|MEDIUM\|LOW` | Minimum severity that causes failure (STRICT mode) | HIGH |
+| `--module PATH` | Audit single module (disables full audit) | None |
+| `--audit-all-modules` | Audit all modules (default behavior) | False |
+| `--deny-module PATH` | Exclude module from audit (can be repeated) | [] |
+| `--skip-race-safety` | Skip race condition detection (LBYL patterns) | False |
+| `--skip-test-isolation` | Skip fixture isolation validation | False |
+| `--skip-mypy-acceptance` | Skip MyPy acceptance criteria checks | False |
+| `--skip-test-quality` | Skip test quality anti-pattern detection | False |
+| `--skip-audit` | Skip spec compliance audit | False |
+| `--verbose`, `-v` | Enable verbose output with full traceback on errors | False |
+| `--no-output` | Skip markdown report generation (useful for CI/CD) | False |
+| `--version` | Show version number and exit | N/A |
+
+### Execution Flow
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Orchestrator
+    participant Pytest
+    participant RaceSafety
+    participant TestIsolation
+    participant MyPyAC
+    participant TestQuality
+    participant Audit
+    participant ReportGen
+
+    User->>Orchestrator: Run validate-all
+    Orchestrator->>Pytest: Discover test directories
+    Pytest-->>Orchestrator: List of test dirs
+    Orchestrator->>Pytest: Run pytest on each module
+    Pytest-->>Orchestrator: Test results (pass/fail/flaky)
+    
+    alt skip_race_safety=False
+        Orchestrator->>RaceSafety: Run LBYL detection
+        RaceSafety-->>Orchestrator: Validation result
+    end
+    
+    alt skip_test_isolation=False
+        Orchestrator->>TestIsolation: Validate fixture isolation
+        TestIsolation-->>Orchestrator: Validation result
+    end
+    
+    alt skip_mypy_acceptance=False
+        Orchestrator->>MyPyAC: Run 20 AC checks (A-T)
+        MyPyAC-->>Orchestrator: Acceptance criteria results
+    end
+    
+    alt skip_test_quality=False
+        Orchestrator->>TestQuality: Detect anti-patterns
+        TestQuality-->>Orchestrator: Quality issues list
+    end
+    
+    alt skip_audit=False
+        Orchestrator->>Audit: Audit all modules
+        Audit-->>Orchestrator: Per-module violations dict
+    end
+    
+    Orchestrator->>ReportGen: Generate markdown report
+    ReportGen-->>Orchestrator: Report path
+    Orchestrator-->>User: Exit code (0=success, 1=failure)
+```
+
+### Exit Policy
+
+The orchestrator supports two exit policy modes that control when the suite fails:
+
+**STRICT Mode (default):**
+- Fails if any test module has `FAIL` or `ERROR` status
+- Fails if validation checks have issues at or above severity threshold
+- Default severity threshold is `HIGH` (CRITICAL and HIGH cause failure)
+- Use `--severity-threshold MEDIUM` or `--severity-threshold LOW` for stricter checking
+
+**LENIENT Mode:**
+- Only fails on explicit `FAIL`/`ERROR` test statuses
+- Validation issues are reported but don't cause suite failure
+- Useful for incremental adoption and visibility without blocking
+
+```bash
+# Lenient mode - report only, never block
+ddev exec "python3 -m opencode_pipelines.validation_engine.validate_all --exit-policy LENIENT"
+
+# Strict mode with lower threshold (MEDIUM severity causes failure)
+ddev exec "python3 -m opencode_pipelines.validation_engine.validate_all --severity-threshold MEDIUM"
+```
+
+### Report Structure
+
+The generated markdown report contains 7 sections:
+
+1. **Header** - Timestamp, project root, status icon, configuration table
+2. **Test Execution Summary** - Table with per-module results (passed/failed/flaky)
+3. **Validation Checks** - Summary of race safety, fixture isolation, MyPy AC, test quality
+4. **Audit Results** - Per-module sections grouped by severity (CRITICAL/HIGH/MEDIUM/LOW)
+5. **Flaky Test Detection** - List of modules that failed first run but passed on retry
+6. **Recommendations** - Actionable guidance based on failures detected
+7. **Execution Configuration** - Active settings and skipped checks
+
+Example report snippet:
+
+```markdown
+# Full Suite Validation Report
+
+**Generated:** 2024-03-13 18:30:45
+**Project Root:** `/workspace`
+**Status:** ✅ ALL PASSED
+
+## Test Execution Summary
+
+| Status | Module | Passed | Failed | Result |
+|--------|--------|--------|--------|--------|
+| ✅ | `core.tests.test_example` | 1 passed | 0 failed | PASS |
+| **Total** | - | 1 | 0 | - |
+
+## Audit Results
+
+### Audit Results: `src/opencode_pipelines/core`
+
+✅ No violations detected
+
+---
+```
+
+### Integration Examples
+
+#### Pre-commit Hook
+
+Add to `.pre-commit-config.yaml`:
+
+```yaml
+- repo: local
+  hooks:
+    - id: validate-all
+      name: Full Suite Validation
+      entry: ddev exec python3 -m opencode_pipelines.validation_engine.validate_all
+      language: system
+      pass_filenames: false
+      files: ^src/opencode_pipelines/.*\.(py|md)$
+```
+
+#### CI/CD Pipeline (GitHub Actions)
+
+```yaml
+- name: Run Validation Suite
+  run: |
+    ddev exec python3 -m opencode_pipelines.validation_engine.validate_all \
+      --exit-policy STRICT \
+      --severity-threshold HIGH \
+      --no-output
+    
+    # Check exit code
+    if [ $? -ne 0 ]; then
+      echo "❌ Validation failed"
+      exit 1
+    fi
+```
+
+#### Custom Deny List
+
+Exclude specific modules from audit (e.g., experimental or third-party code):
+
+```bash
+ddev exec "python3 -m opencode_pipelines.validation_engine.validate_all \
+    --deny-module src/opencode_pipelines/experimental \
+    --deny-module src/opencode_pipelines/third_party"
+```
+
+### Architecture
+
+The orchestrator separates concerns into distinct components:
+
+- **FullSuiteValidator** - Main coordinator that runs validators sequentially
+- **PytestOrchestrator** - Discovers test directories and executes pytest
+- **RaceSafetyValidator** / **TestIsolationValidator** / etc. - Individual validator implementations
+- **AuditOrchestrator** - Runs compliance audits across multiple modules
+- **MarkdownReportGenerator** - Produces structured markdown reports from SuiteResult
+
+This separation enables:
+- Selective validation (skip specific checks via `--skip-*` flags)
+- Custom configurations per environment
+- Easier testing of individual components
+
+## Migration Guide
+
+### From Old to New Architecture
+
+**Old approach:**
+```bash
+# run_full_suite.sh contained inline Python one-liners
+ddev exec "python3 -c 'from race_safety import ...'"
+ddev exec "python3 -c 'from test_isolation import ...'"
+```
+
+**New approach:**
+```bash
+# Simple bash wrapper delegates to Python orchestrator
+ddev exec "bash scripts/run_full_suite.sh"
+
+# Or customize via CLI flags
+ddev exec "bash scripts/run_full_suite.sh --exit-policy LENIENT"
+```
+
+### Breaking Changes
+
+- **Exit codes**: Now follows standard convention (0=success, 1=failure, 2=error)
+- **Report format**: Restructured with per-module audit sections
+- **Default behavior**: Audits ALL modules (was only core/qa implicitly)
+
+### Migration Steps
+
+1. Replace `run_full_suite.sh` content with new thin wrapper
+2. Update CI/CD pipelines to use new CLI options if needed
+3. Review report format changes for existing dashboards/reports
+4. Test with `--verbose` flag before full rollout
