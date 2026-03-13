@@ -7,7 +7,11 @@ import pytest
 
 @pytest.mark.slow
 class TestEndToEndRealExecution:
-    """Test with actual pytest runs (use sparingly in CI)."""
+    """Test with actual pytest runs (use sparingly in CI).
+
+    These tests execute real pytest subprocesses via PytestOrchestrator.
+    They are marked as slow to avoid blocking default test runs.
+    """
 
     def test_real_pytest_execution(self, temp_project: Path) -> None:
         """AC-01.B/E: Run actual pytest on temporary project."""
@@ -30,3 +34,4 @@ class TestEndToEndRealExecution:
 
         for result in results:
             assert result.output is not None
+            assert len(result.output) > 0
