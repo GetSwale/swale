@@ -253,3 +253,78 @@ def test_function(path: Path):
         assert "test.py" in report
         assert "Line 10" in report or "| 10 |" in report
         assert "**Status: VIOLATIONS DETECTED**" in report
+
+    def test_scan_file_unicode_decode_error(self, tmp_path: Path) -> None:
+        """Test handling of files with encoding errors."""
+        # Create a file with invalid UTF-8 sequence
+        unsafe_code = b'\xff\xfeif not path.exists():\n    return path.read_text()'
+        
+        test_file = tmp_path / "unsafe.py"
+        test_file.write_bytes(unsafe_code)
+        
+        # Create minimal pipelines dir for detector initialization
+        test_pipelines_dir = tmp_path / "opencode_pipelines"
+        test_pipelines_dir.mkdir()
+        
+        detector = RaceConditionDetector(pipelines_dir=test_pipelines_dir)
+        patterns = detector.scan_file(test_file)
+        
+        # Should handle gracefully and return empty list
+        assert len(patterns) == 0
+
+    def test_scan_file_relative_path_error(self, tmp_path: Path) -> None:
+        """Test handling when file is outside project root."""
+        unsafe_code = '''
+from pathlib import Path
+
+def read_file(path: Path):
+    if not path.exists():
+        return path.read_text()
+'''
+        
+        # Create test file in different location than pipelines dir
+        external_dir = tmp_path / "external"
+        external_dir.mkdir()
+        test_file = external_dir / "unsafe.py"
+        test_file.write_text(unsafe_code)
+        
+        # Pipelines dir is separate from test file location
+        test_pipelines_dir = tmp_path / "opencode_pipelines"
+        test_pipelines_dir.mkdir()
+        
+        detector = RaceConditionDetector(pipelines_dir=test_pipelines_dir)
+        patterns = detector.scan_file(test_file)
+        
+        assert len(patterns) == 1
+
+    def test_generate_report_multiple_files(self) -> None:
+        """Test report generation with violations across multiple files."""
+        pattern1 = LBYLPattern(
+            file_path="file1.py",
+            line_number=5,
+            pattern_type="negative_exists_check",
+            code_snippet="if not path.exists():",
+            description="Negative check"
+        )
+        
+        pattern2 = LBYLPattern(
+            file_path="file2.py",
+            line_number=10,
+            pattern_type="positive_exists_check",
+            code_snippet="if path.exists():",
+            description="Positive check"
+        )
+        
+        detector = RaceConditionDetector()
+        result = DetectionResult(
+            total_files_scanned=3, 
+            total_patterns_found=2,
+            patterns=[pattern1, pattern2]
+        )
+        
+        report = detector.generate_report(result)
+        
+        assert "file1.py" in report
+        assert "file2.py" in report
+        assert "| 5 |" in report
+        assert "| 10 |" in report

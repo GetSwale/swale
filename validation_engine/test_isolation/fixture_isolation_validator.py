@@ -65,11 +65,13 @@ class FixtureIsolationValidator(ast.NodeVisitor):
     
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         """Check function definitions for fixture violations."""
-        # Check if this is a pytest fixture
+        # Check if this is a pytest fixture (with or without parentheses)
         is_fixture = any(
-            isinstance(dec, ast.Call) and 
-            ((isinstance(dec.func, ast.Name) and dec.func.id == 'fixture') or 
-             (isinstance(dec.func, ast.Attribute) and dec.func.attr == 'fixture'))
+            (isinstance(dec, ast.Call) and 
+             ((isinstance(dec.func, ast.Name) and dec.func.id == 'fixture') or 
+              (isinstance(dec.func, ast.Attribute) and dec.func.attr == 'fixture'))) or
+            (isinstance(dec, ast.Name) and dec.id == 'fixture') or
+            (isinstance(dec, ast.Attribute) and dec.attr == 'fixture')
             for dec in node.decorator_list
         )
         
