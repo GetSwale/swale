@@ -12,14 +12,20 @@ The validation engine provides production-grade testing and validation tools for
 
 ## Architecture Overview
 
-The validation engine is organized into four submodules plus shared base abstractions:
+The validation engine is organized into six submodules plus shared base abstractions:
 
 ```
 validation_engine/
 │
-├── base.py                    # Core abstractions (shared across all modules)
-│   ├── AbstractValidator      # ABC for validator interface
-│   └── ValidationResult       # Dataclass for structured results
+├── race_safety/               # LBYL pattern detection for TOCTOU vulnerabilities
+│   ├── RaceConditionDetector  # Main scanner class
+│   ├── LBYLPattern            # Dataclass for detected patterns
+│   └── DetectionResult        # Aggregated scan results
+│
+├── test_isolation/            # Fixture isolation validation via AST analysis
+│   ├── FixtureIsolationValidator  # AST visitor for unsafe patterns
+│   ├── FixtureViolation       # Dataclass for violations
+│   └── ValidationResult       # Aggregated validation results
 │
 ├── audit/                     # Spec compliance auditing with joint detection pattern
 │   ├── ComplianceAuditor      # Main orchestrator for all compliance checks
@@ -57,15 +63,19 @@ validation_engine/
 │       ├── TestIssue          # NamedTuple: file_path, line_number, description, pattern_type
 │       └── DetectionResult    # NamedTuple: passed, total_issues, issues[]
 │
-└── utils/                     # Shared utilities for path resolution
-    └── path_resolver.py
-        └── WorkspacePathResolver (class)
-            ├── HOST_WORKSPACE = "/workspace"
-            ├── DDEV_CONTAINER_PATH = "/var/www/html"
-            ├── get_workspace_path(relative) → Path
-            ├── get_ddev_path(relative) → Path
-            ├── is_in_ddev() → bool
-            └── get_project_root() → Path (auto-detects environment)
+├── utils/                     # Shared utilities for path resolution
+│   └── path_resolver.py
+│       └── WorkspacePathResolver (class)
+│           ├── HOST_WORKSPACE = "/workspace"
+│           ├── DDEV_CONTAINER_PATH = "/var/www/html"
+│           ├── get_workspace_path(relative) → Path
+│           ├── get_ddev_path(relative) → Path
+│           ├── is_in_ddev() → bool
+│           └── get_project_root() → Path (auto-detects environment)
+│
+└── base.py                    # Core abstractions (shared across all modules)
+    ├── AbstractValidator      # ABC for validator interface
+    └── ValidationResult       # Dataclass for structured results
 ```
 
 Each submodule has its own comprehensive README with:
@@ -119,11 +129,12 @@ Detectors operate independently but contribute to a unified violation list. See 
 
 | Module | Purpose | Key Classes/Functions | Tests | CLI Entry Point |
 |--------|---------|----------------------|-------|-----------------|
+| `race_safety/` | LBYL pattern detection for TOCTOU vulnerabilities | `RaceConditionDetector`, `DetectionResult` | - | `race_condition_detector.py:main()` |
+| `test_isolation/` | Fixture isolation validation via AST analysis | `FixtureIsolationValidatorCLI`, `ValidationResult` | - | `fixture_isolation_validator.py:main()` |
 | `audit/` | Spec compliance auditing with pluggable detectors | `ComplianceAuditor`, `CoreModuleScanner`, 7 `ViolationDetector` subclasses | 10 files | - |
 | `mypy/` | MyPy error tracking and acceptance criteria (AC-4.5.A-T) | `MypyErrorTracker`, `MyPyAcceptanceCriteria` | 3 files | `acceptance_criteria.py:main()` |
 | `test_quality/` | Test anti-pattern detection via AST analysis | `detect_in_directory()`, `analyze_test_function()`, `validate_test_file()` | 2 files | - |
 | `utils/` | Workspace/DDEV path resolution utilities | `WorkspacePathResolver` | 1 file | - |
-| `base.py` | Core abstractions (ABC, dataclasses) | `AbstractValidator`, `ValidationResult` | - | - |
 
 ## Agent Instructions
 
@@ -162,6 +173,8 @@ cd .opencode/pipelines && python -m pytest src/opencode_pipelines/validation_eng
 ### Test Coverage by Submodule
 | Module | Test Files | Key Coverage Areas |
 |--------|------------|-------------------|
+| `race_safety/tests/` | 1 file | LBYL pattern detection, EAFY vs LBYL patterns |
+| `test_isolation/tests/` | 1 file | Fixture isolation violations, AST visitor tests |
 | `audit/tests/` | 10 files | Core scanner, compliance auditor, all detectors, spec parsers, API resilience |
 | `mypy/tests/` | 3 files | Error parsing, run_mypy execution, report generation |
 | `test_quality/tests/` | 2 files | Lazy pattern detection (10 patterns), import validation |
@@ -190,10 +203,11 @@ Each submodule has more specific fixture patterns documented in its own README. 
 
 Each submodule has its own comprehensive README with detailed architecture diagrams, component reference tables, and Quick Start examples:
 
+- **[race_safety/README.md](./race_safety/README.md)** - LBYL pattern detection for TOCTOU vulnerabilities, EAFY vs LBYL patterns
+- **[test_isolation/README.md](./test_isolation/README.md)** - Fixture isolation validation, safe pytest fixture patterns
 - **[audit/README.md](./audit/README.md)** - Spec compliance auditing with 7 pluggable detectors, joint detection pipeline architecture
 - **[mypy/README.md](./mypy/README.md)** - MyPy error tracking and all 20 acceptance criteria (AC-4.5.A-T) listed explicitly  
 - **[test_quality/README.md](./test_quality/README.md)** - Test anti-pattern detection via AST analysis, 10 lazy patterns documented
-- **[utils/README.md](./utils/README.md)** - Workspace/DDEV path resolution utilities with usage patterns
 
 ## Integration Points
 
@@ -212,5 +226,7 @@ The validation tools are designed for CI/CD integration:
 - **Mypy AC checks** - Return exit code 0 on success, non-zero on failure
 - **Audit violations** - Can be configured to fail builds on CRITICAL/HIGH severity
 - **Test quality** - Report mode only (doesn't block) but provides visibility
+- **Race Safety** - `race_safety` module integrated into `run_full_suite.sh` for pre-merge checks
+- **Fixture Isolation** - `test_isolation` module integrated into `run_full_suite.sh` for test safety validation
 
-See individual module READMEs for specific CI/CD integration examples.
+See individual module READMEs and [scripts/run_full_suite.sh](../../../scripts/run_full_suite.sh) for specific CI/CD integration examples.

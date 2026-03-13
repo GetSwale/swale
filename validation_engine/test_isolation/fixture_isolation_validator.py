@@ -5,7 +5,8 @@ Fixture Isolation Validator
 Validates that test fixtures follow safe isolation patterns and don't introduce race conditions.
 
 Usage:
-    ddev exec "python3 /var/www/html/.opencode/pipelines/src/opencode_pipelines/core/fixture_isolation_validator.py --report /workspace/tmp/fixture_report.md"
+    ddev exec "python3 -m opencode_pipelines.validation_engine.test_isolation"
+    ddev exec "python3 src/opencode_pipelines/validation_engine/fixture_isolation_validator.py --report /workspace/tmp/fixture_report.md"
 """
 
 import ast
@@ -84,8 +85,13 @@ class FixtureIsolationValidator(ast.NodeVisitor):
                         yield_expr = ast.unparse(child.value) if hasattr(ast, 'unparse') else str(child.value)
                         
                         if 'TemporaryDirectory' in yield_expr or 'isolated_temp_dir' in yield_expr:
+                            try:
+                                rel_path = self.file_path.relative_to(Path("/workspace"))
+                            except ValueError:
+                                rel_path = self.file_path
+                            
                             self.violations.append(FixtureViolation(
-                                file_path=str(self.file_path.relative_to(Path("/var/www/html"))),
+                                file_path=str(rel_path),
                                 line_number=node.lineno,
                                 violation_type='yielding_temp_dir',
                                 fixture_name=self.fixture_name,
@@ -106,8 +112,13 @@ class FixtureIsolationValidator(ast.NodeVisitor):
                     
                     if func_name and 'patch' in func_name.lower():
                         # Check if it's a context manager (should be) or decorator (bad)
+                        try:
+                            rel_path = self.file_path.relative_to(Path("/workspace"))
+                        except ValueError:
+                            rel_path = self.file_path
+                        
                         self.violations.append(FixtureViolation(
-                            file_path=str(self.file_path.relative_to(Path("/var/www/html"))),
+                            file_path=str(rel_path),
                             line_number=node.lineno,
                             violation_type='module_level_patch',
                             fixture_name=None,
@@ -115,18 +126,38 @@ class FixtureIsolationValidator(ast.NodeVisitor):
                             description=self.UNSAFE_PATTERNS['module_level_patch'][0],
                             recommendation=self.UNSAFE_PATTERNS['module_level_patch'][1]
                         ))
-        
-
 
 
 class FixtureIsolationValidatorCLI:
     """Command-line interface for fixture isolation validation."""
     
-    def __init__(self, project_root: str = "/var/www/html") -> None:
-        self.project_root = Path(project_root)
-        self.pipelines_dir = (
-            self.project_root / ".opencode/pipelines/src/opencode_pipelines"
-        )
+    def __init__(self, project_root: str | None = None, pipelines_dir: Path | None = None) -> None:
+        # If pipelines_dir is explicitly provided (for testing), derive project_root from it
+        if pipelines_dir:
+            self.pipelines_dir = pipelines_dir
+            # For tests, use the parent of pipelines_dir as project_root
+            self.project_root = pipelines_dir.parent
+        else:
+            # Auto-detect based on PYTHONPATH or default locations
+            if Path("/workspace").exists() and (Path("/workspace") / "web").exists():
+                self.project_root = Path("/workspace")
+            elif Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists():
+                self.project_root = Path("/var/www/html")
+            else:
+                self.project_root = Path.cwd()
+            
+            # Find pipelines directory - could be in .opencode or src directly
+            possible_dirs = [
+                self.project_root / ".opencode/pipelines/src/opencode_pipelines",
+                self.project_root / "src/opencode_pipelines",
+            ]
+            
+            for potential_dir in possible_dirs:
+                if potential_dir.exists():
+                    self.pipelines_dir = potential_dir
+                    return
+            
+            raise RuntimeError(f"Could not find opencode_pipelines directory under {self.project_root}")
     
     def validate_file(self, file_path: Path) -> list[FixtureViolation]:
         """Validate a single test file."""

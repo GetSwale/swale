@@ -5,7 +5,8 @@ Race Condition Detector for LBYL Patterns
 Scans codebase for Look-Before-You-Leap patterns that could cause TOCTOU bugs.
 
 Usage:
-    ddev exec "python3 /var/www/html/.opencode/pipelines/src/opencode_pipelines/core/race_condition_detector.py --report /workspace/tmp/race_report.md"
+    ddev exec "python3 -m opencode_pipelines.validation_engine.race_safety"
+    ddev exec "python3 src/opencode_pipelines/validation_engine/race_condition_detector.py --report /workspace/tmp/race_report.md"
 """
 
 import argparse
@@ -78,11 +79,33 @@ class RaceConditionDetector:
         r'rmdir\s*\(',
     ]
     
-    def __init__(self, project_root: str = "/var/www/html") -> None:
-        self.project_root = Path(project_root)
-        self.pipelines_dir = (
-            self.project_root / ".opencode/pipelines/src/opencode_pipelines"
-        )
+    def __init__(self, project_root: str | None = None, pipelines_dir: Path | None = None) -> None:
+        # If pipelines_dir is explicitly provided (for testing), derive project_root from it
+        if pipelines_dir:
+            self.pipelines_dir = pipelines_dir
+            # For tests, use the parent of pipelines_dir as project_root
+            self.project_root = pipelines_dir.parent
+        else:
+            # Auto-detect based on PYTHONPATH or default locations
+            if Path("/workspace").exists() and (Path("/workspace") / "web").exists():
+                self.project_root = Path("/workspace")
+            elif Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists():
+                self.project_root = Path("/var/www/html")
+            else:
+                self.project_root = Path.cwd()
+            
+            # Find pipelines directory - could be in .opencode or src directly
+            possible_dirs = [
+                self.project_root / ".opencode/pipelines/src/opencode_pipelines",
+                self.project_root / "src/opencode_pipelines",
+            ]
+            
+            for potential_dir in possible_dirs:
+                if potential_dir.exists():
+                    self.pipelines_dir = potential_dir
+                    return
+            
+            raise RuntimeError(f"Could not find opencode_pipelines directory under {self.project_root}")
     
     def scan_file(self, file_path: Path) -> list[LBYLPattern]:
         """Scan a single file for LBYL patterns."""
@@ -108,8 +131,13 @@ class RaceConditionDetector:
                     )
                     
                     if has_io_operation:
+                        try:
+                            rel_path = file_path.relative_to(self.project_root)
+                        except ValueError:
+                            rel_path = file_path
+                        
                         patterns_found.append(LBYLPattern(
-                            file_path=str(file_path.relative_to(self.project_root)),
+                            file_path=str(rel_path),
                             line_number=i,
                             pattern_type=pattern_type,
                             code_snippet=line.strip(),
@@ -215,9 +243,8 @@ def main() -> None:
     print(f"Found {result.total_patterns_found} LBYL patterns")
     
     if args.report:
-        # Use /tmp for reports since /workspace may not be accessible in DDEV
-        import tempfile
-        report_path = Path(tempfile.gettempdir()) / f"race_report_{os.getpid()}.md"
+        report_path = Path(args.report)
+        report_path.parent.mkdir(parents=True, exist_ok=True)
         
         try:
             report_content = detector.generate_report(result)
