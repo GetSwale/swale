@@ -35,7 +35,10 @@ def test_step_sequence_start_at() -> None:
     seq.add_step(SimpleStep(name="Step 3", slug="step3", fn=step3))
 
     ctx: MockPipelineContext[MetadataFixture] = MockPipelineContext(
-        runner=runner, plan=tmp_path / "plan.md", run_dir=tmp_path / "run"
+        runner=runner, 
+        plan=tmp_path / "plan.md", 
+        run_dir=tmp_path / "run",
+        metadata=MetadataFixture()
     )
     seq._execute(ctx)
     assert executed == ["step1", "step2", "step3"], (
@@ -49,6 +52,7 @@ def test_step_sequence_start_at() -> None:
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
         start_at="step2",
+        metadata=MetadataFixture(),
     )
     seq2: StepSequence[Any] = StepSequence()
     seq2.add_step(SimpleStep(name="Step 1", slug="step1", fn=step1))
@@ -96,6 +100,7 @@ def test_nested_step_sequence_start_at() -> None:
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
         start_at="step2_2",
+        metadata=MetadataFixture(),
     )
     seq._execute(ctx)
 

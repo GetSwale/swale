@@ -1,6 +1,6 @@
 """Test fixtures with explicit dependency injection patterns."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -63,13 +63,8 @@ class MetadataFixture(PipelineMetadata):
     test_exit_code: int | None = None
     
     # Phase 0: Error tracking fields (inherited from Metadata)
-    error_history: list["Error"] = None  # type: ignore[assignment]
+    error_history: list["Error"] = field(default_factory=list)
     last_error: "Error | None" = None
-
-    def __post_init__(self) -> None:
-        """Initialize mutable default for error_history."""
-        if self.error_history is None:
-            object.__setattr__(self, "error_history", [])
 
     def rehydrate_from_dict(self, data: dict[str, str]) -> None:
         """Restore domain-specific fields from checkpoint data.
@@ -100,15 +95,7 @@ class MetadataFixture(PipelineMetadata):
             data.get("validation_status", ValidationStatus.NOT_STARTED)
         )
         
-        # Phase 0: Rehydrate error tracking fields if present
-        if "error_history" in data and isinstance(data["error_history"], list):
-            object.__setattr__(self, "error_history", [])
-        else:
-            object.__setattr__(self, "error_history", [])
-            
-        if "last_error" in data and data["last_error"] is not None:
-            # Error deserialization would go here when needed
-            pass
+
 
 
 class MockCommandRunner:
