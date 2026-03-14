@@ -258,6 +258,36 @@ class PipelineExecutor(Generic[T]):
 
             raise
 
+    def _validate_metadata_protocol(self, metadata: object) -> None:
+        """Validate that metadata implements required protocol methods.
+
+        This runtime check enforces structural reliability by ensuring all metadata
+        objects support the interface expected by the executor, particularly for
+        error tracking via .error_history, .last_error, and .replace().
+
+        Args:
+            metadata: Metadata object to validate
+
+        Raises:
+            TypeError: If required methods/attributes are missing
+        """
+        required_attrs = ("error_history", "last_error")
+        required_methods = ("replace",)
+
+        for attr in required_attrs:
+            if not hasattr(metadata, attr):
+                raise TypeError(
+                    f"Metadata object must have '{attr}' attribute. "
+                    f"Got {type(metadata).__name__} from {type(metadata).__module__}"
+                )
+
+        for method in required_methods:
+            if not callable(getattr(metadata, method)):
+                raise TypeError(
+                    f"Metadata object must have '{method}()' method. "
+                    f"Got {type(metadata).__name__} from {type(metadata).__module__}"
+                )
+
     def _handle_result(
         self, ctx: PipelineContext[T], result: object
     ) -> PipelineContext[T]:
@@ -279,21 +309,23 @@ class PipelineExecutor(Generic[T]):
 
         Returns:
             Updated PipelineContext with errors tracked in metadata
+        
+        Raises:
+            TypeError: If ctx.metadata doesn't implement required protocol methods
         """
+        # Enforce MetadataProtocol contract at runtime for structural reliability
+        self._validate_metadata_protocol(ctx.metadata)
+        
         from opencode_pipelines.core.models import PipelineContext, StepResult
         from opencode_pipelines.core.models.execution_result import ExecutionResult
-
-        # Note: MetadataProtocol exists in interfaces/metadata.py for documentation
-        # and testing purposes. All concrete metadata classes (Metadata, 
-        # PipelineMetadata, QAMetadata) implement the required .replace() method.
 
         # NEW: Check ExecutionResult FIRST (before PipelineContext/StepResult)
         if isinstance(result, ExecutionResult):
             if not result.success:
                 # Store error in context metadata for pipeline inspection
-                new_error_history = ctx.metadata.error_history + ([result.error] if result.error else [])  # type: ignore[attr-defined]
+                new_error_history = ctx.metadata.error_history + ([result.error] if result.error else [])
                 return ctx.replace(
-                    metadata=ctx.metadata.replace(  # type: ignore[call-arg, attr-defined]
+                    metadata=ctx.metadata.replace(
                         error_history=new_error_history,
                         last_error=result.error
                     )

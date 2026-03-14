@@ -69,7 +69,7 @@ class TestExecutionResultShouldRetry:
         """AC-01.01.B: should_retry returns True when metadata.retryable=True."""
         from opencode_pipelines.core.models.execution_result import ExecutionResult
 
-        metadata = Metadata.from_dict({"retryable": True})
+        metadata = ResultMetadata.from_dict({"retryable": True})
         result = ExecutionResult(success=False, error="test_error", metadata=metadata)
         assert result.should_retry is True
 
@@ -77,6 +77,6 @@ class TestExecutionResultShouldRetry:
         """should_retry returns False when metadata.retryable=False."""
         from opencode_pipelines.core.models.execution_result import ExecutionResult
 
-        metadata = Metadata.from_dict({"retryable": False})
+        metadata = ResultMetadata.from_dict({"retryable": False})
         result = ExecutionResult(success=False, error="test_error", metadata=metadata)
         assert result.should_retry is False

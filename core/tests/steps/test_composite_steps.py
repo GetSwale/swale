@@ -78,10 +78,10 @@ class TestContainsSlug:
     def test_contains_slug_nested_sequence(self) -> None:
         """Test recursive slug detection across nested sequences."""
         inner: StepSequence[TestMetadata] = StepSequence()
-        inner.add_step("inner_1", "inner-1", lambda c: c)
+        inner.add_step(SimpleStep("inner_1", "inner-1", lambda c: c))
 
         outer: StepSequence[TestMetadata] = StepSequence()
-        outer.add_step("outer", "outer", lambda c: c)
+        outer.add_step(SimpleStep("outer", "outer", lambda c: c))
         outer.add_sequence(inner)
 
         assert outer.contains_slug("inner-1") is True
@@ -101,7 +101,7 @@ class TestStepSequence:
         ) -> PipelineContext[TestMetadata]:
             return ctx
 
-        result: StepSequence[TestMetadata] = seq.add_step("Name", "slug", step_fn)
+        result: StepSequence[TestMetadata] = seq.add_step(SimpleStep("Name", "slug", step_fn))
 
         assert len(seq.steps) == 1, "Should have one step"
         assert isinstance(seq.steps[0], SimpleStep), "Added step should be SimpleStep"
@@ -112,7 +112,7 @@ class TestStepSequence:
     ) -> None:
         """Test adding nested sequence to sequence."""
         inner: StepSequence[TestMetadata] = StepSequence()
-        inner.add_step("inner", "inner-slug", lambda c: c)
+        inner.add_step(SimpleStep("inner", "inner-slug", lambda c: c))
 
         outer: StepSequence[TestMetadata] = StepSequence()
         result: StepSequence[TestMetadata] = outer.add_sequence(inner)
@@ -126,8 +126,8 @@ class TestStepSequence:
     ) -> None:
         """Test that StepSequence contains slugs from child steps."""
         seq: StepSequence[TestMetadata] = StepSequence()
-        seq.add_step("step1", "slug-1", lambda c: c)
-        seq.add_step("step2", "slug-2", lambda c: c)
+        seq.add_step(SimpleStep("step1", "slug-1", lambda c: c))
+        seq.add_step(SimpleStep("step2", "slug-2", lambda c: c))
 
         assert seq.contains_slug("slug-1") is True
         assert seq.contains_slug("slug-2") is True
@@ -153,8 +153,8 @@ class TestStepSequenceExecution:
             return step_fn
 
         seq: StepSequence[TestMetadata] = StepSequence()
-        seq.add_step("step1", "s1", make_step("step1"))
-        seq.add_step("step2", "s2", make_step("step2"))
+        seq.add_step(SimpleStep("step1", "s1", make_step("step1")))
+        seq.add_step(SimpleStep("step2", "s2", make_step("step2")))
 
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
             runner=fake_runner, metadata=TestMetadata()
@@ -183,8 +183,8 @@ class TestStepSequenceExecution:
             return step_fn
 
         seq: StepSequence[TestMetadata] = StepSequence()
-        seq.add_step("step1", "s1", make_step("step1"))
-        seq.add_step("step2", "s2", make_step("step2"))
+        seq.add_step(SimpleStep("step1", "s1", make_step("step1")))
+        seq.add_step(SimpleStep("step2", "s2", make_step("step2")))
 
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
             start_at="s2", runner=fake_runner, metadata=TestMetadata()
@@ -212,7 +212,7 @@ class TestLoopSequenceBasic:
             return ctx
 
         inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
-            "increment", "inc", increment_loop
+            SimpleStep("increment", "inc", increment_loop)
         )
 
         seq: LoopSequence[TestMetadata] = LoopSequence(
@@ -244,7 +244,7 @@ class TestLoopSequenceBasic:
             return ctx
 
         inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
-            "increment", "inc", increment_loop
+            SimpleStep("increment", "inc", increment_loop)
         )
 
         seq: LoopSequence[TestMetadata] = LoopSequence(
@@ -281,7 +281,7 @@ class TestLoopSequenceBasic:
             return ctx
 
         inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
-            "inner", "i", run_inner
+            SimpleStep("inner", "i", run_inner)
         )
 
         seq: LoopSequence[TestMetadata] = LoopSequence(
@@ -318,7 +318,7 @@ class TestLoopSequenceBasic:
             return ctx
 
         inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
-            "once", "o", run_once
+            SimpleStep("once", "o", run_once)
         )
 
         seq: LoopSequence[TestMetadata] = LoopSequence(

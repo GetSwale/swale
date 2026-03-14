@@ -84,7 +84,7 @@ class TestLoopSlugConvention:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Generic Test Loop",
@@ -124,7 +124,7 @@ class TestLoopSlugConvention:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Custom Loop",
@@ -294,7 +294,7 @@ class TestLoopSequenceIntegration:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Custom Loop",
@@ -336,7 +336,7 @@ class TestLoopSequenceIntegration:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Max Retry Loop",
@@ -379,7 +379,7 @@ class TestLoopSequenceIntegration:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         # Condition stops after 2 iterations
         loop: LoopSequence[MetadataFixture] = LoopSequence(
@@ -419,7 +419,7 @@ class TestLoopSequenceIntegration:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Start At Test Loop",
@@ -480,7 +480,7 @@ class TestLoopSequenceIntegration:
             condition=lambda c: True,
         )
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=inner_step, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", inner_step))
         inner_loop.add(inner_seq)
 
         outer_loop: LoopSequence[MetadataFixture] = LoopSequence(
@@ -522,7 +522,7 @@ class TestLoopSequenceIntegration:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Counter Test Loop",
@@ -560,7 +560,7 @@ class TestLoopGating:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Skip Test Loop",
@@ -603,7 +603,7 @@ class TestLoopIterationContextInjection:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Dynamic Iteration Loop",
@@ -642,7 +642,7 @@ class TestLoopEdgeCases:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         # Force max_loops to 1 (minimum) via constructor default
         loop: LoopSequence[MetadataFixture] = LoopSequence(
@@ -688,7 +688,7 @@ class TestLoopEdgeCases:
             return ctx
 
         outer_seq: StepSequence[MetadataFixture] = StepSequence()
-        outer_seq.add_step(fn=outer_step, name="Outer", slug="outer-step")
+        outer_seq.add_step(SimpleStep("Outer", "outer-step", outer_step))
 
         inner_loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Inner",
@@ -697,7 +697,7 @@ class TestLoopEdgeCases:
             condition=lambda c: True,
         )
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=inner_step, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", inner_step))
         inner_loop.add(inner_seq)
 
         outer_loop: LoopSequence[MetadataFixture] = LoopSequence(
@@ -736,7 +736,7 @@ class TestLoopEdgeCases:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Start At Custom",
@@ -780,7 +780,7 @@ class TestLoopEdgeCases:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         # Condition stops at 2 iterations (len >= 2 returns False), max_loops is 5
         loop: LoopSequence[MetadataFixture] = LoopSequence(
@@ -823,7 +823,7 @@ class TestLoopEdgeCases:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         # Condition would allow unlimited (always True), but max_loops is 2
         loop: LoopSequence[MetadataFixture] = LoopSequence(
@@ -862,7 +862,7 @@ class TestLoopEdgeCases:
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step(fn=step_fn, name="Step", slug="step")
+        inner_seq.add_step(SimpleStep("Step", "step", step_fn))
 
         loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Total Loops Test",

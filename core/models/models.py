@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from functools import total_ordering
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 T = TypeVar("T", covariant=True)
 
@@ -19,6 +19,8 @@ if TYPE_CHECKING:
         GatingManagerProtocol,
     )
     from opencode_pipelines.core.models.error import Error
+
+T = TypeVar("T")  # Bound checked at runtime in executor via MetadataProtocol
 from opencode_pipelines.core.domain_types import (
     ImplementationStatus,
     PlanStatus,

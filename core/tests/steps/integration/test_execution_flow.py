@@ -88,13 +88,13 @@ class TestFullHierarchyExecution:
 
         # Create nested structure: outer -> [outer-1, inner_seq, outer-2]
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step("inner-1", "i1", make_step("inner-1"))
-        inner_seq.add_step("inner-2", "i2", make_step("inner-2"))
+        inner_seq.add_step(SimpleStep("inner-1", "i1", make_step("inner-1")))
+        inner_seq.add_step(SimpleStep("inner-2", "i2", make_step("inner-2")))
 
         outer_seq: StepSequence[MetadataFixture] = StepSequence()
-        outer_seq.add_step("outer-1", "o1", make_step("outer-1"))
+        outer_seq.add_step(SimpleStep("outer-1", "o1", make_step("outer-1")))
         outer_seq.add_sequence(inner_seq)
-        outer_seq.add_step("outer-2", "o2", make_step("outer-2"))
+        outer_seq.add_step(SimpleStep("outer-2", "o2", make_step("outer-2")))
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             metadata=MetadataFixture(
@@ -133,13 +133,13 @@ class TestFullHierarchyExecution:
             return step_fn
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
-        inner_seq.add_step("inner-1", "i1", make_step("inner-1"))
-        inner_seq.add_step("inner-2", "i2", make_step("inner-2"))
+        inner_seq.add_step(SimpleStep("inner-1", "i1", make_step("inner-1")))
+        inner_seq.add_step(SimpleStep("inner-2", "i2", make_step("inner-2")))
 
         outer_seq: StepSequence[MetadataFixture] = StepSequence(start_at="i2")
-        outer_seq.add_step("outer-1", "o1", make_step("outer-1"))
+        outer_seq.add_step(SimpleStep("outer-1", "o1", make_step("outer-1")))
         outer_seq.add_sequence(inner_seq)
-        outer_seq.add_step("outer-2", "o2", make_step("outer-2"))
+        outer_seq.add_step(SimpleStep("outer-2", "o2", make_step("outer-2")))
 
         from opencode_pipelines.core.gating import create_gating_manager_from_context
 
@@ -176,7 +176,7 @@ class TestFullHierarchyExecution:
             return ctx.replace(total_loops=ctx.total_loops + 1)
 
         inner: StepSequence[MetadataFixture] = StepSequence().add_step(
-            "increment", "inc", increment_loops
+            SimpleStep("increment", "inc", increment_loops)
         )
 
         # Loop until we've done 3 iterations (Double-Gating: exits when condition is False)
@@ -220,7 +220,7 @@ class TestFullHierarchyExecution:
 
         # Level 1: Outer loop (2 iterations)
         level_1_inner: StepSequence[MetadataFixture] = StepSequence()
-        level_1_inner.add_step("l1-step", "l1s", make_step("l1-step"))
+        level_1_inner.add_step(SimpleStep("l1-step", "l1s", make_step("l1-step")))
 
         def check_loop(ctx: PipelineContext[MetadataFixture]) -> bool:
             return ctx.total_loops < 2
@@ -235,9 +235,9 @@ class TestFullHierarchyExecution:
 
         # Level 2: Outer sequence containing loop and standalone step
         outer_seq: StepSequence[MetadataFixture] = StepSequence()
-        outer_seq.add_step("start", "s", make_step("start"))
+        outer_seq.add_step(SimpleStep("start", "s", make_step("start")))
         outer_seq.add(level_1_loop)
-        outer_seq.add_step("end", "e", make_step("end"))
+        outer_seq.add_step(SimpleStep("end", "e", make_step("end")))
 
         ctx = ExecutionContext(total_loops=0)
         from opencode_pipelines.core.executor import PipelineExecutor
@@ -277,7 +277,7 @@ class TestExecutionFlowWithConditionals:
             executed.append("always")
             return ctx
 
-        seq.add_step("always", "a", step_always)
+        seq.add_step(SimpleStep("always", "a", step_always))
 
         # Manually create a step that returns its context
         class SkipStep(SimpleStep[Any]):
@@ -297,7 +297,7 @@ class TestExecutionFlowWithConditionals:
             executed.append("also_always")
             return ctx
 
-        seq.add_step("also_always", "aa", step_also_always)
+        seq.add_step(SimpleStep("also_always", "aa", step_also_always))
 
         ctx = ExecutionContext()
         from opencode_pipelines.core.executor import PipelineExecutor
@@ -328,20 +328,21 @@ class TestExecutionFlowWithConditionals:
 
         # Create sequence where tactical is a child of parent
         seq: StepSequence[MetadataFixture] = StepSequence()
-        seq.add_step("plan", "plan", make_step("plan"))
-        seq.add_step("review", "review", make_step("review"))
+        seq.add_step(SimpleStep("plan", "plan", make_step("plan")))
+        seq.add_step(SimpleStep("review", "review", make_step("review")))
 
         tactical_seq: StepSequence[MetadataFixture] = StepSequence()
-        tactical_seq.add_step("implement", "impl", make_step("implement"))
-        tactical_seq.add_step("run_tests", "tests", make_step("run_tests"))
+        tactical_seq.add_step(SimpleStep("implement", "impl", make_step("implement")))
+        tactical_seq.add_step(SimpleStep("run_tests", "tests", make_step("run_tests")))
 
-        # Wrap with parent that has child_slugs
-        seq.add_step(
-            "tactical",
-            "tactical",
-            lambda c: tactical_seq._execute(c),
-            child_slugs=["impl", "tests"],
-        )
+        # Wrap with parent that has child_slugs - use a wrapper step
+        def run_tactical(c: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
+            result = tactical_seq._execute(c)
+            if result.success and result.data is not None:
+                return result.data
+            return c
+
+        seq.add_step(SimpleStep("tactical", "tactical", run_tactical, child_slugs=["impl", "tests"]))
 
         # Start from implement (child of tactical)
         from opencode_pipelines.core.gating import create_gating_manager_from_context
@@ -372,7 +373,9 @@ class TestExecutionFlowEdgeCases:
         ctx = ExecutionContext()
         result = seq._execute(ctx)
 
-        assert result.start_at == ctx.start_at, (
+        assert result.success is True, "Empty sequence should succeed"
+        assert result.data is not None, "ExecutionResult should have data for successful execution"
+        assert result.data.start_at == ctx.start_at, (
             "Empty sequence should preserve context properties"
         )
 
@@ -388,7 +391,7 @@ class TestExecutionFlowEdgeCases:
             executed.append("single")
             return ctx
 
-        seq.add_step("single", "s", single_step)
+        seq.add_step(SimpleStep("single", "s", single_step))
 
         ctx = ExecutionContext()
         seq._execute(ctx)
@@ -414,7 +417,7 @@ class TestExecutionFlowEdgeCases:
 
         # Level 5 (deepest)
         l5: StepSequence[Any] = StepSequence().add_step(
-            "step", "l5s", make_step("step", 5)
+            SimpleStep("step", "l5s", make_step("step", 5))
         )
 
         # Level 4
@@ -428,9 +431,9 @@ class TestExecutionFlowEdgeCases:
 
         # Level 1 (outermost)
         l1: StepSequence[Any] = StepSequence()
-        l1.add_step("start", "l1s", make_step("start", 1))
+        l1.add_step(SimpleStep("start", "l1s", make_step("start", 1)))
         l1.add_sequence(l2)
-        l1.add_step("end", "l1e", make_step("end", 1))
+        l1.add_step(SimpleStep("end", "l1e", make_step("end", 1)))
 
         ctx = ExecutionContext()
         l1._execute(ctx)
@@ -483,8 +486,8 @@ class TestExecutionFlowEdgeCases:
             return ctx
 
         seq: StepSequence[MetadataFixture] = StepSequence()
-        seq.add_step("step1", "dup", step1_fn)
-        seq.add_step("step2", "dup", step2_fn)  # Same slug
+        seq.add_step(SimpleStep("step1", "dup", step1_fn))
+        seq.add_step(SimpleStep("step2", "dup", step2_fn))  # Same slug
 
         ctx = ExecutionContext()
         seq._execute(ctx)

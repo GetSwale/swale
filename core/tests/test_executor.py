@@ -13,6 +13,7 @@ from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.steps import StepSequence
+from opencode_pipelines.core.steps.simple import SimpleStep
 from opencode_pipelines.core.tests.conftest import MetadataFixture
 
 
@@ -68,8 +69,8 @@ def test_executor_basic_execution() -> None:
         return ctx
 
     seq: StepSequence[Any] = StepSequence()
-    seq.add_step("step1", "Step 1", step1)
-    seq.add_step("step2", "Step 2", step2)
+    seq.add_step(SimpleStep("step1", "Step 1", step1))
+    seq.add_step(SimpleStep("step2", "Step 2", step2))
 
     runner: MockCommandRunner = _get_mock_runner()
     ctx: PipelineContext[MetadataFixture] = PipelineContext[MetadataFixture](
@@ -99,8 +100,8 @@ def test_executor_skips_before_start_at() -> None:
         return ctx
 
     seq: StepSequence[Any] = StepSequence()
-    seq.add_step("Step 1", "step1", step1)
-    seq.add_step("Step 2", "step2", step2)
+    seq.add_step(SimpleStep("Step 1", "step1", step1))
+    seq.add_step(SimpleStep("Step 2", "step2", step2))
 
     runner: MockCommandRunner = _get_mock_runner()
     ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(
@@ -129,14 +130,15 @@ def test_executor_nested_sequence_gating() -> None:
         return ctx
 
     outer_seq: StepSequence[Any] = StepSequence()
-    outer_seq.add_step("outer-before", "outer_before", lambda c: c)
+    outer_seq.add_step(SimpleStep("outer-before", "outer_before", lambda c: c))
 
     inner_seq: StepSequence[Any] = StepSequence()
-    inner_seq.add_step("inner", "inner", inner_step)
+    inner_seq.add_step(SimpleStep("inner", "inner", inner_step))
 
-    # Use add() method with proper signature for nested sequences
-    outer_seq.add(inner_seq.slug, "Inner Sequence", inner_seq, child_slugs=["inner"])
-    outer_seq.add_step("outer-after", "outer_after", lambda c: c)
+    # Note: The old `add()` method has been removed from StepSequence.
+    # Nested sequences should be added via add_sequence() instead.
+    outer_seq.add_sequence(inner_seq)
+    outer_seq.add_step(SimpleStep("outer-after", "outer_after", lambda c: c))
 
     runner: MockCommandRunner = _get_mock_runner()
     ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(

@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any
 
-from opencode_pipelines.core.steps import StepSequence
+from opencode_pipelines.core.steps import SimpleStep, StepSequence
 from opencode_pipelines.core.tests.conftest import (
     MetadataFixture,
     MockCommandRunner,
@@ -30,9 +30,9 @@ def test_step_sequence_start_at() -> None:
     # Case 1: Start at the beginning
     runner = MockCommandRunner()
     seq: StepSequence[Any] = StepSequence(start_at=None)
-    seq.add("step1", "Step 1", step1)
-    seq.add("step2", "Step 2", step2)
-    seq.add("step3", "Step 3", step3)
+    seq.add_step(SimpleStep(name="Step 1", slug="step1", fn=step1))
+    seq.add_step(SimpleStep(name="Step 2", slug="step2", fn=step2))
+    seq.add_step(SimpleStep(name="Step 3", slug="step3", fn=step3))
 
     ctx: MockPipelineContext[MetadataFixture] = MockPipelineContext(
         runner=runner, plan=tmp_path / "plan.md", run_dir=tmp_path / "run"
@@ -51,9 +51,9 @@ def test_step_sequence_start_at() -> None:
         start_at="step2",
     )
     seq2: StepSequence[Any] = StepSequence()
-    seq2.add("step1", "Step 1", step1)
-    seq2.add("step2", "Step 2", step2)
-    seq2.add("step3", "Step 3", step3)
+    seq2.add_step(SimpleStep(name="Step 1", slug="step1", fn=step1))
+    seq2.add_step(SimpleStep(name="Step 2", slug="step2", fn=step2))
+    seq2.add_step(SimpleStep(name="Step 3", slug="step3", fn=step3))
     seq2._execute(ctx2)
     assert executed == ["step2", "step3"], f"Expected [step2, step3], got {executed}"
 
@@ -83,13 +83,13 @@ def test_nested_step_sequence_start_at() -> None:
 
     # Nested sequence
     sub_seq: StepSequence[Any] = StepSequence()
-    sub_seq.add("step2_1", "Step 2.1", step2_1)
-    sub_seq.add("step2_2", "Step 2.2", step2_2)
+    sub_seq.add_step(SimpleStep(name="Step 2.1", slug="step2_1", fn=step2_1))
+    sub_seq.add_step(SimpleStep(name="Step 2.2", slug="step2_2", fn=step2_2))
 
     seq: StepSequence[Any] = StepSequence()
-    seq.add("step1", "Step 1", step1)
-    seq.add("step2", "Step 2", sub_seq)
-    seq.add("step3", "Step 3", step3)
+    seq.add_step(SimpleStep(name="Step 1", slug="step1", fn=step1))
+    seq.add_sequence(sub_seq)
+    seq.add_step(SimpleStep(name="Step 3", slug="step3", fn=step3))
 
     ctx: MockPipelineContext[MetadataFixture] = MockPipelineContext(
         runner=runner,
@@ -120,12 +120,10 @@ def test_full_qa_sim() -> None:
 
     # Tactical sequence
     def get_tactical_sequence(ctx: object) -> StepSequence[Any]:
-        seq: StepSequence[Any] = (
-            StepSequence()
-            .add("implement", "Implement", step_fn("implement"))
-            .add("run_tests", "Run Tests", step_fn("run_tests"))
-            .add("validate", "Validate", step_fn("validate"))
-        )
+        seq: StepSequence[Any] = StepSequence()
+        seq.add_step(SimpleStep(name="Implement", slug="implement", fn=step_fn("implement")))
+        seq.add_step(SimpleStep(name="Run Tests", slug="run_tests", fn=step_fn("run_tests")))
+        seq.add_step(SimpleStep(name="Validate", slug="validate", fn=step_fn("validate")))
         return seq
 
     def tactical_iteration(ctx: object) -> None:
@@ -133,18 +131,14 @@ def test_full_qa_sim() -> None:
 
     # Strategic sequence
     def get_strategic_sequence(ctx: object) -> StepSequence[Any]:
-        seq: StepSequence[Any] = (
-            StepSequence()
-            .add("analyze", "Analyze", step_fn("analyze"))
-            .add("plan", "Plan", step_fn("plan"))
-            .add("review", "Review", step_fn("review"))
-            .add(
-                "tactical",
-                "Tactical Loop",
-                tactical_iteration,
-                child_slugs=["implement", "run_tests", "validate"],
-            )
-        )
+        seq: StepSequence[Any] = StepSequence()
+        seq.add_step(SimpleStep(name="Analyze", slug="analyze", fn=step_fn("analyze")))
+        seq.add_step(SimpleStep(name="Plan", slug="plan", fn=step_fn("plan")))
+        seq.add_step(SimpleStep(name="Review", slug="review", fn=step_fn("review")))
+        
+        tactical_seq = get_tactical_sequence(ctx)
+        seq.add_sequence(tactical_seq)
+
         return seq
 
     # Case: start-at="implement" but from strategic level
