@@ -15,7 +15,7 @@ Example Usage:
         slug="my-custom-loop",  # Becomes "my_custom_loop_iteration" attribute in context
     )
     inner_seq.add_step(...)
-    loop.add(inner_seq)
+    loop.add_step(inner_seq)
 
 The executor will track iterations using ctx.dynamic_fields.get('my_custom_loop_iteration'), which is dynamically created
 on the PipelineContext dataclass via replace() pattern with object.__setattr__().
@@ -91,7 +91,7 @@ class TestLoopSlugConvention:
             slug="custom-loop",
             condition=lambda c: len(iterations) < 3,
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -132,7 +132,7 @@ class TestLoopSlugConvention:
             max_loops=3,
             condition=lambda c: len(iterations) < 10,  # Allow more than max_loops
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -177,7 +177,7 @@ class TestLoopSequenceBasic:
             slug="test-loop",
             condition=lambda c: True,
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         assert loop.contains_slug("test-loop") is True
 
@@ -193,7 +193,7 @@ class TestLoopSequenceBasic:
         step: SimpleStep[MetadataFixture] = SimpleStep(
             name="Test Step", slug="test-step", fn=lambda c: c
         )
-        result = loop.add(step)
+        result = loop.add_step(step)
 
         assert result is loop
         assert len(loop.steps) == 1
@@ -302,7 +302,7 @@ class TestLoopSequenceIntegration:
             max_loops=3,
             condition=lambda c: len(iterations) < 10,  # Allow more than max
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -344,7 +344,7 @@ class TestLoopSequenceIntegration:
             max_loops=2,
             condition=lambda c: True,  # Always continue (will hit max first)
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -388,7 +388,7 @@ class TestLoopSequenceIntegration:
             max_loops=10,
             condition=lambda c: len(iterations) < 2,
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -427,7 +427,7 @@ class TestLoopSequenceIntegration:
             max_loops=3,
             condition=lambda c: True,
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -481,7 +481,7 @@ class TestLoopSequenceIntegration:
         )
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
         inner_seq.add_step(SimpleStep("Step", "step", inner_step))
-        inner_loop.add(inner_seq)
+        inner_loop.add_step(inner_seq)
 
         outer_loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Outer Loop",
@@ -489,8 +489,8 @@ class TestLoopSequenceIntegration:
             max_loops=2,
             condition=lambda c: True,
         )
-        outer_loop.add(outer_step_obj)
-        outer_loop.add(inner_loop)
+        outer_loop.add_step(outer_step_obj)
+        outer_loop.add_step(inner_loop)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -530,7 +530,7 @@ class TestLoopSequenceIntegration:
             max_loops=3,
             condition=lambda c: True,
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -567,7 +567,7 @@ class TestLoopGating:
             slug="skip-test-loop",
             condition=lambda c: True,
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -611,7 +611,7 @@ class TestLoopIterationContextInjection:
             max_loops=3,
             condition=lambda c: True,
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -650,7 +650,7 @@ class TestLoopEdgeCases:
             slug="zero-max-loop",
             condition=lambda c: True,
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -698,7 +698,7 @@ class TestLoopEdgeCases:
         )
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
         inner_seq.add_step(SimpleStep("Step", "step", inner_step))
-        inner_loop.add(inner_seq)
+        inner_loop.add_step(inner_seq)
 
         outer_loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Outer",
@@ -706,8 +706,8 @@ class TestLoopEdgeCases:
             max_loops=2,
             condition=lambda c: True,
         )
-        outer_loop.add(outer_seq)
-        outer_loop.add(inner_loop)
+        outer_loop.add_step(outer_seq)
+        outer_loop.add_step(inner_loop)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -744,7 +744,7 @@ class TestLoopEdgeCases:
             max_loops=3,
             condition=lambda c: True,
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -789,7 +789,7 @@ class TestLoopEdgeCases:
             max_loops=10,
             condition=lambda c: len(iterations) < 2,
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -832,7 +832,7 @@ class TestLoopEdgeCases:
             max_loops=2,
             condition=lambda c: True,  # Always continue (will hit max first)
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
@@ -870,7 +870,7 @@ class TestLoopEdgeCases:
             max_loops=5,
             condition=lambda c: True,
         )
-        loop.add(inner_seq)
+        loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),

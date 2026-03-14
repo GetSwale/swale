@@ -17,7 +17,7 @@ class TestLoopSequenceConstructor:
         """
         # Create a simple StepSequence to pass as steps
         inner_seq: StepSequence[Any] = StepSequence()
-        inner_seq.add("test_step", "Test Step", lambda c: c)
+        inner_seq.add_step(SimpleStep(name="test_step", slug="test_step", fn=lambda c: c))
 
         # This should not raise TypeError about unexpected keyword argument
         loop: LoopSequence[Any] = LoopSequence(
@@ -67,7 +67,7 @@ class TestLoopSequenceConstructor:
         step: SimpleStep[Any] = SimpleStep(
             name="Dynamic Step", slug="dynamic", fn=lambda c: c
         )
-        loop.add(step)
+        loop.add_step(step)
 
         assert len(loop.steps) == 1
         assert loop.steps[0].slug == "dynamic"

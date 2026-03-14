@@ -236,7 +236,7 @@ class TestFullHierarchyExecution:
         # Level 2: Outer sequence containing loop and standalone step
         outer_seq: StepSequence[MetadataFixture] = StepSequence()
         outer_seq.add_step(SimpleStep("start", "s", make_step("start")))
-        outer_seq.add(level_1_loop)
+        outer_seq.add_step(level_1_loop)
         outer_seq.add_step(SimpleStep("end", "e", make_step("end")))
 
         ctx = ExecutionContext(total_loops=0)
@@ -289,7 +289,7 @@ class TestExecutionFlowWithConditionals:
             return ctx
 
         cond_step = SkipStep(name="conditional", slug="c", fn=step_conditional)
-        seq.add(cond_step)
+        seq.add_step(cond_step)
 
         def step_also_always(
             ctx: PipelineContext[MetadataFixture],

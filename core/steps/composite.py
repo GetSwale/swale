@@ -59,8 +59,7 @@ class CompositeStep(BaseStep[T], Generic[T]):
     treated uniformly with simple steps. This enables nested structures
     where complex workflows can be built from simpler components.
 
-    Concrete implementations must define their own add() method signature
-    appropriate for their use case (e.g., LoopSequence.add() vs StepSequence.add_step()).
+    Concrete implementations must define their own add_step() method signature.
 
     Attributes:
         name: Human-readable name for the composite step
@@ -72,14 +71,7 @@ class CompositeStep(BaseStep[T], Generic[T]):
         super().__init__(name=name, slug=slug)
         self.steps: list[BaseStep[T]] = []
 
-    # Note: Concrete implementations must provide their own add() method signature
-    # The abstract marker is kept for documentation but not enforced via ABC
-    def add(self, step: BaseStep[T]) -> CompositeStep[T]:
-        """Add a child step to this composite.
 
-        Must be implemented by subclasses with appropriate return type for chaining.
-        """
-        raise NotImplementedError("Subclasses must implement add()")
 
     def contains_slug(self, slug: str) -> bool:
         """Recursively check all child steps for the slug."""
@@ -166,10 +158,10 @@ class LoopSequence(CompositeStep[T], Generic[T]):
         if init_steps is not None:
             if isinstance(init_steps, StepSequence):
                 for step in init_steps.steps:
-                    self.add(step)
+                    self.add_step(step)
             elif isinstance(init_steps, list):
                 for step in init_steps:
-                    self.add(step)
+                    self.add_step(step)
 
     def should_run(self, ctx: PipelineContext[T]) -> bool:
         """Determine if this loop should execute based on current state.
@@ -199,7 +191,7 @@ class LoopSequence(CompositeStep[T], Generic[T]):
 
         return current_iteration < configured_max
 
-    def add(self, step: BaseStep[T]) -> LoopSequence[T]:
+    def add_step(self, step: BaseStep[T]) -> LoopSequence[T]:
         """Add a step to this loop's sequence.
 
         Args:
@@ -273,16 +265,6 @@ class StepSequence(CompositeStep[T], Generic[T]):
         super().__init__(name="StepSequence", slug="sequence")
         self.start_at = start_at
         self.steps: list[BaseStep[T]] = []
-
-    def add(self, step: object) -> StepSequence[T]:
-        """Deprecated method - removed. Use add_step() instead.
-
-        Raises:
-            NotImplementedError: This method has been removed from the API
-        """
-        raise NotImplementedError(
-            "add() has been removed. Use add_step(step) or add_sequence(sequence) instead."
-        )
 
     def add_step(self, step: BaseStep[T]) -> StepSequence[T]:
         """Add a BaseStep instance to the sequence.

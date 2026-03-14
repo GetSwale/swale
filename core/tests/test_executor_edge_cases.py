@@ -169,7 +169,7 @@ class TestIndexBasedStartAt:
 
         sequence: StepSequence[MetadataFixture] = StepSequence()
         for step in steps:
-            sequence.add(step)
+            sequence.add_step(step)
 
         executor.execute(sequence, ctx)
 
@@ -198,7 +198,7 @@ class TestIndexBasedStartAt:
 
         sequence: StepSequence[MetadataFixture] = StepSequence()
         for step in steps:
-            sequence.add(step)
+            sequence.add_step(step)
 
         # Should not raise, should execute all steps
         executor.execute(sequence, ctx)
@@ -225,7 +225,7 @@ class TestIndexBasedStartAt:
 
         sequence: StepSequence[MetadataFixture] = StepSequence()
         for step in steps:
-            sequence.add(step)
+            sequence.add_step(step)
 
         executor.execute(sequence, ctx)
 
@@ -253,7 +253,7 @@ class TestIndexBasedStartAt:
         # Context already has start_at="step_b" from fixture
         sequence: StepSequence[MetadataFixture] = StepSequence()
         for step in steps:
-            sequence.add(step)
+            sequence.add_step(step)
 
         executor.execute(sequence, pipeline_context_with_slug_start)
 
@@ -278,7 +278,7 @@ class TestIndexBasedStartAt:
 
         outer_sequence: StepSequence[MetadataFixture] = StepSequence()
         for step in inner_steps:
-            outer_sequence.add(step)
+            outer_sequence.add_step(step)
 
         ctx = pipeline_context_with_gating.replace(start_at=1)
 
@@ -304,7 +304,7 @@ class TestIndexBasedStartAt:
 
         sequence: StepSequence[MetadataFixture] = StepSequence()
         for step in steps:
-            sequence.add(step)
+            sequence.add_step(step)
 
         executor.execute(sequence, ctx)
 
@@ -327,7 +327,7 @@ class TestIndexBasedStartAt:
         ctx = pipeline_context_with_gating.replace(start_at=0)
 
         sequence: StepSequence[MetadataFixture] = StepSequence()
-        sequence.add(step)
+        sequence.add_step(step)
 
         executor.execute(sequence, ctx)
         assert executor._trace is not None
@@ -368,7 +368,7 @@ class TestGatingIntegrationFailures:
         )
 
         sequence: StepSequence[MetadataFixture] = StepSequence()
-        sequence.add(step)
+        sequence.add_step(step)
 
         # Should not raise, should auto-initialize gating
         executor.execute(sequence, ctx)
@@ -401,7 +401,7 @@ class TestGatingIntegrationFailures:
         step: SimpleStep[MetadataFixture] = SimpleStep(
             name="Inside Loop", slug="inside_loop", fn=lambda c: c
         )
-        loop.add(step)
+        loop.add_step(step)
 
         # Should not raise, should use fallback iteration tracking
         executor.execute(loop, ctx)
@@ -432,7 +432,7 @@ class TestGatingIntegrationFailures:
         step: SimpleStep[MetadataFixture] = SimpleStep(
             name="Inside Loop", slug="inside_undefined", fn=lambda c: c
         )
-        loop.add(step)
+        loop.add_step(step)
 
         # Should handle gracefully without crashing
         executor.execute(loop, pipeline_context_with_gating)
@@ -453,7 +453,7 @@ class TestGatingIntegrationFailures:
         # Context has start_at="step_b" from fixture
         sequence: StepSequence[MetadataFixture] = StepSequence()
         for step in steps:
-            sequence.add(step)
+            sequence.add_step(step)
 
         executor.execute(sequence, pipeline_context_with_slug_start)
 
@@ -489,7 +489,7 @@ class TestGatingIntegrationFailures:
         step: SimpleStep[MetadataFixture] = SimpleStep(
             name="Inside", slug="inside_type", fn=lambda c: c
         )
-        loop.add(step)
+        loop.add_step(step)
 
         # Should handle string-to-int conversion gracefully
         executor.execute(loop, ctx)
@@ -531,7 +531,7 @@ class TestLoopBoundaryConditions:
             condition=None,  # Always continue
             steps=[],
         )
-        loop.add(step)
+        loop.add_step(step)
 
         executor.execute(loop, pipeline_context_with_gating)
 
@@ -572,7 +572,7 @@ class TestLoopBoundaryConditions:
         inner_loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Inner Loop", slug="inner_loop", max_loops=2, condition=None, steps=[]
         )
-        inner_loop.add(inner_step)
+        inner_loop.add_step(inner_step)
 
         outer_loop: LoopSequence[MetadataFixture] = LoopSequence(
             name="Outer Loop",
@@ -581,7 +581,7 @@ class TestLoopBoundaryConditions:
             condition=None,
             steps=[inner_loop],  # Nested loop as step
         )
-        outer_loop.add(outer_step)
+        outer_loop.add_step(outer_step)
 
         executor.execute(outer_loop, pipeline_context_with_gating)
 
@@ -617,7 +617,7 @@ class TestLoopBoundaryConditions:
             condition=failing_condition,
             steps=[],
         )
-        loop.add(step)
+        loop.add_step(step)
 
         executor.execute(loop, pipeline_context_with_gating)
 
@@ -659,7 +659,7 @@ class TestLoopBoundaryConditions:
             condition=None,
             steps=[],
         )
-        loop.add(step)
+        loop.add_step(step)
 
         executor.execute(loop, pipeline_context_with_gating)
 
@@ -899,7 +899,7 @@ class TestGenericStepHandling:
             condition=None,
             steps=[],
         )
-        loop.add(step)
+        loop.add_step(step)
 
         # Should execute via fallback path
         result = loop._execute(pipeline_context_with_gating)
@@ -964,13 +964,13 @@ class TestEdgeCaseScenarios:
         """
         # Create 3 levels of nesting
         level3: StepSequence[MetadataFixture] = StepSequence()
-        level3.add(SimpleStep(name="L3", slug="l3_step", fn=lambda c: c))
+        level3.add_step(SimpleStep(name="L3", slug="l3_step", fn=lambda c: c))
 
         level2: StepSequence[MetadataFixture] = StepSequence()
-        level2.add(level3)
+        level2.add_step(level3)
 
         level1: StepSequence[MetadataFixture] = StepSequence()
-        level1.add(level2)
+        level1.add_step(level2)
 
         executor.execute(level1, pipeline_context_with_gating)
         assert executor._trace is not None
@@ -1074,7 +1074,7 @@ class TestPerformanceScenarios:
             condition=None,
             steps=[],
         )
-        loop.add(step)
+        loop.add_step(step)
 
         executor.execute(loop, pipeline_context_with_gating)
 
