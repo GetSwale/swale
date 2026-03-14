@@ -2,7 +2,7 @@
 
 from abc import ABC
 from pathlib import Path
-from typing import Any, Generic, TypeVar
+from typing import Generic, TypeVar
 
 from opencode_pipelines.core.checkpoint import (
     StateCheckpoint,
@@ -217,6 +217,57 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
         """Initialize checkpoint middleware."""
         pass
 
+    def before_step(self, step: BaseStep[T] | None, ctx: PipelineContext[T]) -> None:
+        """Sync plan status from checkpoint before step execution.
+
+        Args:
+            step: The step about to be executed (or None for before_all)
+            ctx: Current pipeline context
+
+        Implementation Details:
+            - Reads StateCheckpoint from run directory
+            - Updates context metadata with latest plan statuses
+            - Enables state synchronization at middleware layer instead of pipeline layer
+        """
+        if step is None:
+            return
+
+        try:
+            from dataclasses import replace
+
+            from opencode_pipelines.core.checkpoint import StateCheckpoint
+
+            run_dir_raw = getattr(ctx, "run_dir", None)
+            if not run_dir_raw:
+                return
+
+            run_dir_path = Path(run_dir_raw)
+            checkpoint = StateCheckpoint.load_latest(run_dir_path)
+
+            if checkpoint is None:
+                return
+
+            current_metadata = getattr(ctx, "metadata", None)
+            if current_metadata is None:
+                return
+
+            new_metadata = replace(
+                current_metadata,
+                plan_status=checkpoint.plan_status,
+                implementation_status=checkpoint.implementation_status,
+                validation_status=checkpoint.validation_status,
+            )
+
+            object.__setattr__(ctx, "metadata", new_metadata)
+
+        except Exception as e:
+            import traceback
+
+            print(
+                f"⚠️  Status sync failed for step '{step.slug if step else 'all'}': {e}"
+            )
+            print(f"     Traceback: {traceback.format_exc()}")
+
     def after_step(self, step: BaseStep[T] | None, ctx: PipelineContext[T]) -> None:
         """Create checkpoint after step execution if applicable.
 
@@ -251,7 +302,7 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
             )
 
             # Extract domain-specific fields from metadata container (lines 691-703)
-            test_exit_code: Any = None
+            test_exit_code: int | None = None
             plan_status = PlanStatus.DRAFT
             implementation_status = ImplementationStatus.NOT_STARTED
             validation_status = ValidationStatus.NOT_STARTED
@@ -259,7 +310,8 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
 
             if hasattr(ctx, "metadata") and ctx.metadata is not None:
                 # New pattern: extract from metadata container
-                test_exit_code = getattr(ctx.metadata, "test_exit_code", None)
+                test_exit_code_raw = getattr(ctx.metadata, "test_exit_code", None)
+                test_exit_code = int(test_exit_code_raw) if test_exit_code_raw else None
                 plan_status = getattr(ctx.metadata, "plan_status", PlanStatus.DRAFT)
                 implementation_status = getattr(
                     ctx.metadata,
@@ -273,7 +325,8 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
 
             # Fallback to direct context attributes (lines 706-718)
             if test_exit_code is None:
-                test_exit_code = getattr(ctx, "test_exit_code", None)
+                test_exit_code_raw = getattr(ctx, "test_exit_code", None)
+                test_exit_code = int(test_exit_code_raw) if test_exit_code_raw else None
             if plan_status == PlanStatus.DRAFT:
                 plan_status = getattr(ctx, "plan_status", PlanStatus.DRAFT)
             if implementation_status == ImplementationStatus.NOT_STARTED:

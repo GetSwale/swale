@@ -1,5 +1,10 @@
 """Core protocols and interfaces for pipeline type safety."""
 
+from opencode_pipelines.core.interfaces.loop import (
+    DefaultLoopStrategy,
+    DrupalPlanLoopStrategy,
+    LoopStrategyProtocol,
+)
 from opencode_pipelines.core.interfaces.runner import (
     AuditEntryProtocol,
     CommandArgs,
@@ -20,8 +25,11 @@ __all__ = [
     "BaseStep",  # For backward compatibility
     "CommandArgs",
     "CommandRunnerProtocol",
+    "DefaultLoopStrategy",
+    "DrupalPlanLoopStrategy",
     "GatingManagerProtocol",
     "GenericStepStateManagerProtocol",
+    "LoopStrategyProtocol",
     "RetryStrategyProtocol",
     "StepExecutionProtocol",
     "StepStateManagerProtocol",
