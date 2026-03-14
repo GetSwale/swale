@@ -25,7 +25,7 @@ import sys
 from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.metadata import Metadata
+from opencode_pipelines.core.models.metadata import ResultMetadata
 
 ROOT = Path(__file__).resolve().parent
 
@@ -266,7 +266,7 @@ class RunTestsStep(BaseStep[QAMetadata]):
                     category=ErrorCategory.STEP_EXECUTION_ERROR,
                     message=f"Tests failed with exit code {total_ec}",
                 ),
-                metadata=Metadata(_data={"retryable": True}),
+                metadata=ResultMetadata(_data={"retryable": True}),
             )
 
 
@@ -318,7 +318,7 @@ def main(runner: CommandRunner | None = None) -> None:
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
 
-    metadata = QAMetadata(
+    metadata = QAResultMetadata(
         php_file=php_file,
         rel_path=str(php_file),
         rel_noext=str(php_file.with_suffix("")),

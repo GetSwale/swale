@@ -26,7 +26,7 @@ from opencode_pipelines.core.exceptions import PipelineStop
 # NEW imports - ADD THESE:
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.metadata import Metadata
+from opencode_pipelines.core.models.metadata import ResultMetadata
 from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.qa.models import QACtx, QAMetadata
@@ -279,7 +279,7 @@ def main(runner: CommandRunner | None = None) -> None:
         # We don't have a specific run_dir, so we'll use the plan's directory
         # as a fallback run_dir for logs if needed, but run() will try to
         # read tests.exitcode from it.
-        metadata = QAMetadata(
+        metadata = QAResultMetadata(
             php_file=Path("unknown.php"),  # Not used by run()
             rel_path="unknown.php",
             rel_noext="unknown",

@@ -1,18 +1,22 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models.error import Error
 
 
 @dataclass(frozen=True, kw_only=True)
-class Metadata:
-    """Type-safe metadata container with optional type guards.
+class ResultMetadata:
+    """Type-safe metadata container for ExecutionResult data storage.
 
     This class provides a wrapper around dict[str, object] with typed accessors
-    to prevent runtime errors and enable mypy validation. It's designed for
-    use in ExecutionResult, PipelineContext, and domain-specific metadata.
+    to prevent runtime errors and enable mypy validation. It's specifically designed
+    for storing additional context in ExecutionResult objects during step execution.
 
     Usage:
-        >>> meta = Metadata()
+        >>> meta = ResultMetadata()
         >>> meta = meta.replace(_data={**meta._data, "key": "value"})
         >>> value = meta.get_str("key")  # Type-safe string access
 
@@ -25,6 +29,15 @@ class Metadata:
 
     Attributes:
         _data: Internal dict storage (protected, use accessors)
+        error_history: List of errors encountered during execution (for inspection)
+        last_error: Most recent error from step execution (if any)
+
+    Relationship to PipelineMetadata:
+    ---------------------------------
+    - ResultMetadata: Lightweight dict wrapper for ExecutionResult data
+    - PipelineMetadata: Base class for domain metadata (QA, Blueprint extend this)
+    
+    They serve different purposes and should NOT be consolidated.
 
     Future Expansion:
     -----------------
@@ -35,6 +48,8 @@ class Metadata:
     """
 
     _data: dict[str, object] = field(default_factory=dict, repr=False)
+    error_history: list["Error"] = field(default_factory=list, repr=False)
+    last_error: "Error | None" = None
 
     def get(self, key: str, default: object | None = None) -> object | None:
         """Get value by key with optional default.
@@ -77,7 +92,7 @@ class Metadata:
             Integer value associated with key, or default
 
         Raises:
-            TypeError: If value exists but is not an integer
+            TypeError: If value exists but is not a integer
         """
         value = self._data.get(key, default)
         if not isinstance(value, int):
@@ -111,35 +126,45 @@ class Metadata:
         return dict(self._data)
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> Metadata:
-        """Create Metadata instance from dictionary.
+    def from_dict(cls, data: dict[str, object]) -> ResultMetadata:
+        """Create ResultMetadata instance from dictionary.
 
         Args:
             data: Dictionary to convert
 
         Returns:
-            New Metadata instance
+            New ResultMetadata instance
         """
         return cls(_data=data)
 
     def replace(
-        self, _data: dict[str, object] | None = None, **additional: object
-    ) -> Metadata:
-        """Create a new Metadata instance with changes applied.
+        self, 
+        _data: dict[str, object] | None = None, 
+        error_history: list["Error"] | None = None,
+        last_error: "Error | None" = None,
+        **additional: object
+    ) -> ResultMetadata:
+        """Create a new instance with changes applied.
 
         Args:
             _data: Complete replacement for internal data (optional)
+            error_history: Replace entire error history list (optional)
+            last_error: Set most recent error (optional)
             **additional: Additional key-value pairs to merge into _data
 
         Returns:
-            New Metadata instance with updated data
+            New ResultMetadata instance with updated data
         """
         new_data = dict(_data) if _data is not None else dict(self._data)
 
         for key, value in additional.items():
             new_data[key] = value
 
-        return type(self)(_data=new_data)
+        return type(self)(
+            _data=new_data,
+            error_history=error_history if error_history is not None else self.error_history,
+            last_error=last_error if last_error is not None else self.last_error
+        )
 
 
-__all__ = ["Metadata"]
+__all__ = ["ResultMetadata"]

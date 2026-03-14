@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from functools import total_ordering
 from pathlib import Path
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
         CommandRunnerProtocol,
         GatingManagerProtocol,
     )
+    from opencode_pipelines.core.models.error import Error
 from opencode_pipelines.core.domain_types import (
     ImplementationStatus,
     PlanStatus,
@@ -167,6 +168,8 @@ class PipelineMetadata:
         tactical_iteration: Current tactical loop number
         strategic_max_loops: Maximum strategic iterations allowed
         tactical_max_loops: Maximum tactical iterations allowed
+        error_history: List of errors encountered during execution (Phase 0 addition)
+        last_error: Most recent error from step execution (Phase 0 addition)
     """
 
     plan_status: PlanStatus = PlanStatus.DRAFT
@@ -176,6 +179,56 @@ class PipelineMetadata:
     tactical_iteration: int = 0
     strategic_max_loops: int = 10
     tactical_max_loops: int = 5
+    
+    # Phase 0: Error tracking fields for functional result pattern
+    error_history: list["Error"] = field(default_factory=list)
+    last_error: "Error | None" = None
+
+    def replace(
+        self,
+        plan_status: PlanStatus | None = None,
+        implementation_status: ImplementationStatus | None = None,
+        validation_status: ValidationStatus | None = None,
+        strategic_iteration: int | None = None,
+        tactical_iteration: int | None = None,
+        strategic_max_loops: int | None = None,
+        tactical_max_loops: int | None = None,
+        error_history: list["Error"] | None = None,
+        last_error: "Error | None" = None,
+    ) -> PipelineMetadata:
+        """Create a new instance with specified fields updated.
+
+        Args:
+            plan_status: Plan approval status (use None to keep current)
+            implementation_status: Implementation progress status (use None to keep current)
+            validation_status: Test validation progress status (use None to keep current)
+            strategic_iteration: Strategic loop number (use None to keep current)
+            tactical_iteration: Tactical loop number (use None to keep current)
+            strategic_max_loops: Max strategic iterations (use None to keep current)
+            tactical_max_loops: Max tactical iterations (use None to keep current)
+            error_history: Error history list (use None to keep current)
+            last_error: Most recent error (use None to keep current)
+
+        Returns:
+            New PipelineMetadata instance with updated fields
+        """
+        return type(self)(
+            plan_status=plan_status if plan_status is not None else self.plan_status,
+            implementation_status=implementation_status 
+                if implementation_status is not None else self.implementation_status,
+            validation_status=validation_status 
+                if validation_status is not None else self.validation_status,
+            strategic_iteration=strategic_iteration 
+                if strategic_iteration is not None else self.strategic_iteration,
+            tactical_iteration=tactical_iteration 
+                if tactical_iteration is not None else self.tactical_iteration,
+            strategic_max_loops=strategic_max_loops 
+                if strategic_max_loops is not None else self.strategic_max_loops,
+            tactical_max_loops=tactical_max_loops 
+                if tactical_max_loops is not None else self.tactical_max_loops,
+            error_history=error_history if error_history is not None else self.error_history,
+            last_error=last_error if last_error is not None else self.last_error,
+        )
 
 
 @dataclass(frozen=True)

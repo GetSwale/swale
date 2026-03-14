@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Generic, TypeVar
 
-from opencode_pipelines.core.models.metadata import Metadata
+from opencode_pipelines.core.models.metadata import ResultMetadata
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.models.error import Error
@@ -37,7 +37,7 @@ class ExecutionResult(Generic[T]):
         success: True if step completed successfully, False otherwise
         data: The result data (PipelineContext[T] for steps, or domain-specific data)
         error: Optional Error instance (base class), can be StepError or other domain types
-        metadata: Type-safe Metadata container for additional context
+        metadata: Type-safe ResultMetadata container for additional context
 
     Future expansion fields (add as needed via refactor):
         - warnings: list[str]  # Non-fatal issues that don't affect success
@@ -48,7 +48,7 @@ class ExecutionResult(Generic[T]):
     success: bool
     data: T | None = None
     error: Error | None = None
-    metadata: Metadata = field(default_factory=Metadata)
+    metadata: ResultMetadata = field(default_factory=ResultMetadata)
 
     @property
     def should_retry(self) -> bool:

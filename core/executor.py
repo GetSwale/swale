@@ -263,14 +263,47 @@ class PipelineExecutor(Generic[T]):
     ) -> PipelineContext[T]:
         """Normalize various step result types into a PipelineContext.
 
+        NEW PATTERN (Functional Results):
+        ----------------------------------
+        ExecutionResult is checked FIRST and passed through without raising exceptions.
+        This enables pipelines to inspect success/failure state via metadata inspection
+        rather than exception handling, supporting the "pipelines control their destiny" principle.
+
+        Error tracking:
+            - On failure: error stored in ctx.metadata.error_history for pipeline inspection
+            - On success: data field returned if present, otherwise context unchanged
+
         Args:
             ctx: Original context before step execution
-            result: Result from step execution (StepResult, PipelineContext, or None)
+            result: Result from step execution (ExecutionResult, StepResult, PipelineContext, or None)
 
         Returns:
-            Updated PipelineContext
+            Updated PipelineContext with errors tracked in metadata
         """
         from opencode_pipelines.core.models import PipelineContext, StepResult
+        from opencode_pipelines.core.models.execution_result import ExecutionResult
+
+        # Note: MetadataProtocol exists in interfaces/metadata.py for documentation
+        # and testing purposes. All concrete metadata classes (Metadata, 
+        # PipelineMetadata, QAMetadata) implement the required .replace() method.
+
+        # NEW: Check ExecutionResult FIRST (before PipelineContext/StepResult)
+        if isinstance(result, ExecutionResult):
+            if not result.success:
+                # Store error in context metadata for pipeline inspection
+                new_error_history = ctx.metadata.error_history + ([result.error] if result.error else [])  # type: ignore[attr-defined]
+                return ctx.replace(
+                    metadata=ctx.metadata.replace(  # type: ignore[call-arg, attr-defined]
+                        error_history=new_error_history,
+                        last_error=result.error
+                    )
+                )
+
+            # Success case - return data field if present
+            if result.data is not None:
+                return result.data
+
+            return ctx
 
         if isinstance(result, PipelineContext):
             return result

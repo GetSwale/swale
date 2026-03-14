@@ -29,7 +29,7 @@ from opencode_pipelines.core.exceptions import NonTestEditsDetected, PipelineSto
 from opencode_pipelines.core.gating import create_gating_manager_from_context
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.metadata import Metadata
+from opencode_pipelines.core.models.metadata import ResultMetadata
 from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
 from opencode_pipelines.core.runner import CommandRunner, translate_args
 from opencode_pipelines.core.steps.base import BaseStep
@@ -260,7 +260,7 @@ def main(runner: CommandRunner | None = None) -> None:
 
         gating = create_gating_manager_from_context(None)
 
-        metadata = QAMetadata(
+        metadata = QAResultMetadata(
             php_file=Path("unknown.php"),
             rel_path="unknown.php",
             rel_noext="unknown",

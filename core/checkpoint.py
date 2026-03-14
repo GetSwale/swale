@@ -18,7 +18,7 @@ from opencode_pipelines.core.interfaces import (
     StepStateManagerProtocol,
 )
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.metadata import Metadata
+from opencode_pipelines.core.models.metadata import ResultMetadata
 from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
 
 
@@ -538,7 +538,7 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
                         "state_status": str(state.status),
                     },
                 ),
-                metadata=Metadata(_data={"attempts": state.retry_count}),
+                metadata=ResultMetadata(_data={"attempts": state.retry_count}),
             )
 
         # For new states, we allow the first attempt (no prior failures)
@@ -553,7 +553,7 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
                     message=f"Step {step_id} failed (attempt 1): {error}",
                     details={"attempts": 1},
                 ),
-                metadata=Metadata(_data={"attempts": 1}),
+                metadata=ResultMetadata(_data={"attempts": 1}),
             )
 
         # For existing FAILED states, check should_retry()
@@ -571,7 +571,7 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
                         "state_status": str(state.status),
                     },
                 ),
-                metadata=Metadata(_data={"attempts": state.retry_count}),
+                metadata=ResultMetadata(_data={"attempts": state.retry_count}),
             )
 
         # Retry allowed - record failure and return ExecutionResult for retry logic
@@ -584,7 +584,7 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
                 message=f"Step {step_id} failed (attempt {state.retry_count}): {error}",
                 details={"attempts": state.retry_count},
             ),
-            metadata=Metadata(_data={"attempts": state.retry_count}),
+            metadata=ResultMetadata(_data={"attempts": state.retry_count}),
         )
 
 
@@ -766,9 +766,9 @@ class StateCheckpoint:
             else None,
             ignored_paths=cast("list[str]", ctx_data.get("ignored_paths", [])),
             metadata=(
-                CheckpointMetadata(**metadata_data)
+                CheckpointResultMetadata(**metadata_data)
                 if isinstance(metadata_data, dict)
-                else CheckpointMetadata()
+                else CheckpointResultMetadata()
             ),
         )
 
