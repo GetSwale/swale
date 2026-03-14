@@ -10,7 +10,7 @@ from functools import total_ordering
 from pathlib import Path
 from typing import TYPE_CHECKING, Generic, TypeVar
 
-T = TypeVar("T")
+T = TypeVar("T", covariant=True)
 
 # Protocol imports for type checking
 if TYPE_CHECKING:

@@ -25,10 +25,10 @@ from opencode_pipelines.qa.steps import (
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.executor import PipelineExecutor
-    from opencode_pipelines.core.interfaces.loop import LoopStrategyProtocol
     from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
     from opencode_pipelines.core.pipeline_registry import PipelineRegistry
     from opencode_pipelines.core.steps.base import BaseStep
+    from opencode_pipelines.qa.loop import LoopStrategyProtocol
     from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 logger = logging.getLogger(__name__)
@@ -54,7 +54,7 @@ class QAPipeline(BasePipeline["QAMetadata"]):
         loop_strategy: LoopStrategyProtocol | None = None,
     ) -> None:
         from opencode_pipelines.core.executor import PipelineExecutor
-        from opencode_pipelines.core.interfaces.loop import DefaultLoopStrategy
+        from opencode_pipelines.qa.loop import DefaultLoopStrategy
 
         self.executor = executor or PipelineExecutor()
 
@@ -208,10 +208,8 @@ class QAPipeline(BasePipeline["QAMetadata"]):
         self, context: QACtx, config: PipelineConfiguration
     ) -> None:
         """Run the pipeline with a specific configuration."""
-        orchestrator: PipelineOrchestrator[QAMetadata] = PipelineOrchestrator(
-            self.registry, config
-        )
-        orchestrator.run_pipeline_with_config(context, config)  # type: ignore[arg-type]
+        orchestrator = PipelineOrchestrator(self.registry, config)
+        orchestrator.run_pipeline_with_config(context, config)
 
     def get_step_sequence(self) -> list[str]:
         """Get the default step sequence for QA pipeline, derived from registered steps."""

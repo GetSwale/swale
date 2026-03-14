@@ -22,6 +22,19 @@ def test_imports() -> None:
     assert validate.main is not None
 
 
+def test_loop_strategy_imports() -> None:
+    """Verify loop strategies are importable from qa package."""
+    from opencode_pipelines.qa import (
+        DefaultLoopStrategy,
+        DrupalPlanLoopStrategy,
+        LoopStrategyProtocol,
+    )
+
+    assert DefaultLoopStrategy is not None
+    assert DrupalPlanLoopStrategy is not None
+    assert LoopStrategyProtocol is not None
+
+
 if __name__ == "__main__":
     import sys
 

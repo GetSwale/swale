@@ -593,14 +593,14 @@ Required operations should return structured Error via ExecutionResult.
 
 def test_loop_strategy_protocol_importable_ac_e_01_a() -> None:
     """AC-E-01.A: Verify LoopStrategyProtocol is importable."""
-    from opencode_pipelines.core.interfaces.loop import LoopStrategyProtocol
+    from opencode_pipelines.qa.loop import LoopStrategyProtocol
 
     assert LoopStrategyProtocol is not None
 
 
 def test_default_loop_strategy_implements_protocol_ac_e_02_b() -> None:
     """AC-E-02.B: Verify DefaultLoopStrategy implements protocol correctly."""
-    from opencode_pipelines.core.interfaces.loop import (
+    from opencode_pipelines.qa.loop import (
         DefaultLoopStrategy,
         LoopStrategyProtocol,
     )
@@ -611,7 +611,7 @@ def test_default_loop_strategy_implements_protocol_ac_e_02_b() -> None:
 
 def test_default_loop_strategy_correct_defaults_ac_e_02_b() -> None:
     """AC-E-02.B: Verify default values are backward-compatible."""
-    from opencode_pipelines.core.interfaces.loop import DefaultLoopStrategy
+    from opencode_pipelines.qa.loop import DefaultLoopStrategy
 
     strategy = DefaultLoopStrategy()
     assert strategy.get_tactical_max_loops(None) == 3, "Default tactical max should be 3"
@@ -620,7 +620,7 @@ def test_default_loop_strategy_correct_defaults_ac_e_02_b() -> None:
 
 def test_qapipeline_accepts_loop_strategy_ac_e_03_c() -> None:
     """AC-E-03.C: Verify QAPipeline accepts loop_strategy parameter."""
-    from opencode_pipelines.core.interfaces.loop import DefaultLoopStrategy
+    from opencode_pipelines.qa.loop import DefaultLoopStrategy
     from opencode_pipelines.qa.pipeline import QAPipeline
 
     pipeline = QAPipeline(loop_strategy=DefaultLoopStrategy())
@@ -629,7 +629,7 @@ def test_qapipeline_accepts_loop_strategy_ac_e_03_c() -> None:
 
 def test_qapipeline_uses_injected_strategy_ac_e_03_c() -> None:
     """AC-E-03.C: Verify injected strategy is used."""
-    from opencode_pipelines.core.interfaces.loop import DefaultLoopStrategy
+    from opencode_pipelines.qa.loop import DefaultLoopStrategy
 
     class MockStrategy(DefaultLoopStrategy):
         def get_tactical_max_loops(self, ctx: object) -> int:
@@ -686,7 +686,7 @@ def test_type_checking_import_exists_ac_e_05_e() -> None:
 
     assert "if TYPE_CHECKING:" in content, "TYPE_CHECKING block missing!"
     assert (
-        "from opencode_pipelines.core.interfaces.loop import LoopStrategyProtocol"
+        "from opencode_pipelines.qa.loop import LoopStrategyProtocol"
         in content
     ), "LoopStrategyProtocol import missing!"
 
@@ -702,7 +702,7 @@ def test_mypy_passes_ac_e_07_g() -> None:
             "python3",
             "-m",
             "mypy",
-            "src/opencode_pipelines/core/interfaces/loop.py",
+            "src/opencode_pipelines/qa/loop.py",
             "--strict",
         ],
         capture_output=True,
@@ -744,7 +744,7 @@ def test_ruff_check_passes_ac_e_07_g() -> None:
     import subprocess
 
     result = subprocess.run(
-        ["ddev", "exec", "python3", "-m", "ruff", "check", "src/opencode_pipelines/core/interfaces/loop.py"],
+        ["ddev", "exec", "python3", "-m", "ruff", "check", "src/opencode_pipelines/qa/loop.py"],
         capture_output=True,
         text=True,
         cwd="/var/www/html",
@@ -775,7 +775,7 @@ def test_ruff_format_passes_ac_e_07_g() -> None:
             "ruff",
             "format",
             "--check",
-            "src/opencode_pipelines/core/interfaces/loop.py",
+            "src/opencode_pipelines/qa/loop.py",
         ],
         capture_output=True,
         text=True,
@@ -805,7 +805,7 @@ def test_ruff_format_passes_ac_e_07_g() -> None:
 
 def test_drupal_plan_loop_strategy_example_ac_e_06_f() -> None:
     """AC-E-06.F: Verify example custom strategy implementation exists."""
-    from opencode_pipelines.core.interfaces.loop import DrupalPlanLoopStrategy
+    from opencode_pipelines.qa.loop import DrupalPlanLoopStrategy
 
     strategy = DrupalPlanLoopStrategy()
     assert strategy is not None
@@ -815,15 +815,13 @@ def test_drupal_plan_loop_strategy_example_ac_e_06_f() -> None:
     assert strategy.get_strategic_max_loops(None) == 2
     
     # Test custom behavior for drupal_large plan
-    mock_metadata = type("MockMetadata", (), {})()
-    mock_metadata.plan_type = "drupal_large"
-    mock_ctx = type("MockCtx", (), {"metadata": mock_metadata})()
+    mock_ctx = type("MockCtx", (), {"metadata": type("M", (), {"plan_type": "drupal_large"})()})()
     assert strategy.get_tactical_max_loops(mock_ctx) == 5
 
 
 def test_loop_strategy_protocol_in_package_reexports() -> None:
-    """Verify LoopStrategyProtocol is re-exported from package level."""
-    from opencode_pipelines.core.interfaces import (
+    """Verify loop strategies are re-exported from qa package level."""
+    from opencode_pipelines.qa.loop import (
         DefaultLoopStrategy,
         DrupalPlanLoopStrategy,
         LoopStrategyProtocol,

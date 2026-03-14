@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Generic, Optional, TypeVar
 if TYPE_CHECKING:
     from opencode_pipelines.core.steps.base import BaseStep
 
-T = TypeVar("T")
+T = TypeVar("T", covariant=True)
 
 
 class PipelineRegistry(Generic[T]):
