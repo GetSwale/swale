@@ -311,7 +311,7 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
             if hasattr(ctx, "metadata") and ctx.metadata is not None:
                 # New pattern: extract from metadata container
                 test_exit_code_raw = getattr(ctx.metadata, "test_exit_code", None)
-                test_exit_code = int(test_exit_code_raw) if test_exit_code_raw else None
+                test_exit_code = int(test_exit_code_raw) if test_exit_code_raw is not None else None
                 plan_status = getattr(ctx.metadata, "plan_status", PlanStatus.DRAFT)
                 implementation_status = getattr(
                     ctx.metadata,
@@ -326,7 +326,7 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
             # Fallback to direct context attributes (lines 706-718)
             if test_exit_code is None:
                 test_exit_code_raw = getattr(ctx, "test_exit_code", None)
-                test_exit_code = int(test_exit_code_raw) if test_exit_code_raw else None
+                test_exit_code = int(test_exit_code_raw) if test_exit_code_raw is not None else None
             if plan_status == PlanStatus.DRAFT:
                 plan_status = getattr(ctx, "plan_status", PlanStatus.DRAFT)
             if implementation_status == ImplementationStatus.NOT_STARTED:

@@ -766,9 +766,9 @@ class StateCheckpoint:
             else None,
             ignored_paths=cast("list[str]", ctx_data.get("ignored_paths", [])),
             metadata=(
-                CheckpointResultMetadata(**metadata_data)
+                CheckpointMetadata(**metadata_data)
                 if isinstance(metadata_data, dict)
-                else CheckpointResultMetadata()
+                else CheckpointMetadata()
             ),
         )
 
