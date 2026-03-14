@@ -8,4 +8,9 @@ from .fixture_isolation_validator import (
     main as test_isolation_main
 )
 
-__all__ = ['FixtureIsolationValidator', 'ValidationResult', 'main']
+__all__ = [
+    'FixtureIsolationValidator',
+    'ValidationResult',
+    'FixtureIsolationValidatorCLI',
+    'main'
+]

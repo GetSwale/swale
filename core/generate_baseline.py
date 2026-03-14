@@ -3,14 +3,15 @@
 Baseline Generator for pytest, mypy, and ruff
 
 Generates comprehensive baseline reports capturing both summary statistics
-and full error details across all three tools.
+and full error details across all three tools. Automatically handles path translation
+between host (/workspace) and DDEV container (/var/www/html).
 
 Usage:
-    # From DDEV container
-    ddev exec python3 /var/www/html/.opencode/pipelines/src/opencode_pipelines/core/generate_baseline.py --output /workspace/tmp/baseline.md
+    # From host (auto-detects environment):
+    python3 /workspace/src/opencode_pipelines/core/generate_baseline.py --output /workspace/tmp/baseline.md
 
-    # Or from host with proper paths
-    python3 .opencode/pipelines/src/opencode_pipelines/core/generate_baseline.py --output baseline.md
+    # From DDEV container (also works):
+    ddev exec python3 /var/www/html/src/opencode_pipelines/core/generate_baseline.py --output /workspace/tmp/baseline.md
 """
 
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from typing import Any
 
 
 @dataclass(frozen=False)
@@ -28,7 +30,7 @@ class MypyResult:
     exit_code: int = 0
     total_errors: int = 0
     errors_by_type: dict[str, int] = field(default_factory=dict)
-    errors_by_file: dict[str, list[dict]] = field(default_factory=dict)
+    errors_by_file: dict[str, list[dict[str, str | int]]] = field(default_factory=dict)
 
 
 @dataclass(frozen=False)
@@ -38,7 +40,9 @@ class RuffResult:
     exit_code: int = 0
     total_violations: int = 0
     violations_by_rule: dict[str, int] = field(default_factory=dict)
-    violations_by_file: dict[str, list[dict]] = field(default_factory=dict)
+    violations_by_file: dict[str, list[dict[str, str | int]]] = field(
+        default_factory=dict
+    )
 
 
 @dataclass(frozen=False)
@@ -50,18 +54,37 @@ class PytestResult:
     passed: int = 0
     failed: int = 0
     skipped: int = 0
-    error_details: list[dict] = field(default_factory=list)
-    failures: list[dict] = field(default_factory=list)
+    error_details: list[dict[str, str]] = field(default_factory=list)
+    failures: list[dict[str, str | int]] = field(default_factory=list)
 
 
 class BaselineGenerator:
     """Generates baseline reports for pytest, mypy, and ruff."""
 
-    def __init__(self, project_root: str = "/var/www/html") -> None:
-        self.project_root = Path(project_root)
-        self.pipelines_dir = (
-            self.project_root / ".opencode/pipelines/src/opencode_pipelines"
-        )
+    def __init__(self) -> None:
+        is_in_ddev = os.environ.get("IS_DDEV_PROJECT") == "true"
+        if is_in_ddev:
+            self.project_root = Path("/var/www/html")
+            self.pipelines_dir = (
+                self.project_root / ".opencode/pipelines/src/opencode_pipelines"
+            )
+        else:
+            self.project_root = Path("/workspace")
+            self.pipelines_dir = (
+                self.project_root / ".opencode/pipelines/src/opencode_pipelines"
+            )
+
+    def _translate_to_container_path(self, path_str: str | Path) -> Path:
+        """Translate a path to container format if running on host."""
+        is_in_ddev = os.environ.get("IS_DDEV_PROJECT") == "true"
+        path = Path(path_str)
+
+        if not is_in_ddev and str(path).startswith("/workspace"):
+            return Path(str(path).replace("/workspace", "/var/www/html", 1))
+        elif is_in_ddev and str(path).startswith("/workspace"):
+            return Path(str(path).replace("/workspace", "/var/www/html", 1))
+
+        return path
 
     def _run_command(self, cmd: list[str], cwd: str | None = None) -> tuple[int, str]:
         """Run a command and return exit code and output."""
@@ -95,7 +118,7 @@ class BaselineGenerator:
         exit_code, output = self._run_command(cmd)
         result.exit_code = exit_code
 
-        errors: list[dict] = []
+        errors: list[dict[str, str | int]] = []
         lines = output.strip().split("\n")
         i = 0
         while i < len(lines):
@@ -131,9 +154,9 @@ class BaselineGenerator:
 
                 result.errors_by_file.setdefault(file_path, []).append(
                     {
-                        "line": int(line_num),
-                        "type": error_type,
-                        "message": message.strip(),
+                        "line": str(int(line_num)),
+                        "type": str(error_type),
+                        "message": str(message.strip()),
                     }
                 )
 
@@ -177,12 +200,12 @@ class BaselineGenerator:
             return result
         result.exit_code = exit_code
 
-        violations: list[dict] = []
+        violations: list[dict[str, str | int]] = []
         for line in output.strip().split("\n"):
             if not line or "All checks passed" in line:
                 continue
 
-            match = re.match(r'^(.+?):(\d+):(\d+):\s+(\w+)\s+(.*)$', line)
+            match = re.match(r"^(.+?):(\d+):(\d+):\s+(\w+)\s+(.*)$", line)
             if match:
                 file_path, line_num, col_num, code, message = match.groups()
 
@@ -231,7 +254,9 @@ class BaselineGenerator:
         result.exit_code = exit_code
 
         # Parse collected count - handles "collected X items", "X tests collected" formats
-        collected_match = re.search(r"(?i)(?:collected|found)\s+(\d+)\s+(?:items|tests?)", output)
+        collected_match = re.search(
+            r"(?i)(?:collected|found)\s+(\d+)\s+(?:items|tests?)", output
+        )
         if collected_match:
             result.collected = int(collected_match.group(1))
 
@@ -240,8 +265,8 @@ class BaselineGenerator:
         # Match only lines with comma after "passed" or ending with "in Xs" to avoid matching test names
         for pattern in [
             r"(?i)(\d+)\s+passed,\s*(\d+)\s+skipped",  # "638 passed, 1 skipped"
-            r"(?i)(\d+)\s+passed,\s*(\d+)\s+failed",    # "X passed, Y failed"
-            r"(?i)(\d+)\s+passed in \d+[.,]\d+s",       # "638 passed in 3.06s"
+            r"(?i)(\d+)\s+passed,\s*(\d+)\s+failed",  # "X passed, Y failed"
+            r"(?i)(\d+)\s+passed in \d+[.,]\d+s",  # "638 passed in 3.06s"
         ]:
             match = re.search(pattern, output)
             if match:
@@ -249,9 +274,11 @@ class BaselineGenerator:
                 if len(match.groups()) > 1 and match.group(2):
                     second_num_str = match.group(2)
                     # Check context to determine if it's skipped or failed
-                    line_context = output[match.start():match.end()+50]
+                    line_context = output[match.start() : match.end() + 50]
                     if "skipped" in line_context.lower()[:30]:
-                        result.skipped = int(second_num_str.replace(",", ".").split()[0])
+                        result.skipped = int(
+                            second_num_str.replace(",", ".").split()[0]
+                        )
                     elif "failed" in line_context.lower()[:30]:
                         result.failed = int(second_num_str)
                 break  # Use first match found (most specific patterns first)
@@ -304,16 +331,23 @@ class BaselineGenerator:
 
         if mypy_result.errors_by_file:
             report_lines.append("\n### Errors by File\n")
-            for file_path, errors in sorted(
+            for file_path, error_list in sorted(
                 mypy_result.errors_by_file.items(), key=lambda x: -len(x[1])
             ):
                 report_lines.append(f"\n#### {file_path}\n")
-                for error in errors[:20]:
-                    report_lines.append(
-                        f"- Line {error['line']}: [{error['type']}] {error['message'][:80]}"
-                    )
-                if len(errors) > 20:
-                    report_lines.append(f"... and {len(errors) - 20} more errors\n")
+                for err_item in error_list:
+                    line_str: str = ""
+                    type_str: str = ""
+                    msg_str: str = ""
+                    if "line" in err_item:
+                        line_str = str(err_item["line"])
+                    if "type" in err_item:
+                        type_str = str(err_item["type"])
+                    if "message" in err_item:
+                        msg_str = str(err_item["message"])[:80]
+                    report_lines.append(f"- Line {line_str}: [{type_str}] {msg_str}")
+                if len(error_list) > 20:
+                    report_lines.append(f"... and {len(error_list) - 20} more errors\n")
 
         # Ruff Section
         report_lines.append("\n---\n\n## Ruff Results\n")
@@ -334,12 +368,21 @@ class BaselineGenerator:
                 ruff_result.violations_by_file.items(), key=lambda x: -len(x[1])
             ):
                 report_lines.append(f"\n#### {file_path}\n")
-                for violation in violations[:20]:
-                    report_lines.append(
-                        f"- Line {violation['line']}: [{violation['code']}] {violation['message'][:80]}"
-                    )
+                for viol_item in violations:
+                    line_s: str = ""
+                    code_s: str = ""
+                    msg_s: str = ""
+                    if "line" in viol_item:
+                        line_s = str(viol_item["line"])
+                    if "code" in viol_item:
+                        code_s = str(viol_item["code"])
+                    if "message" in viol_item:
+                        msg_s = str(viol_item["message"])[:80]
+                    report_lines.append(f"- Line {line_s}: [{code_s}] {msg_s}")
                 if len(violations) > 20:
-                    report_lines.append(f"... and {len(violations) - 20} more violations\n")
+                    report_lines.append(
+                        f"... and {len(violations) - 20} more violations\n"
+                    )
 
         # Pytest Section
         report_lines.append("\n---\n\n## Pytest Results\n")
@@ -353,16 +396,20 @@ class BaselineGenerator:
         if pytest_result.failures:
             report_lines.append("\n### Failures\n")
             for failure in pytest_result.failures[:20]:
-                report_lines.append(
-                    f"- **{failure['file']}** (line {failure['line']}): {failure['reason']}"
-                )
+                file_val = str(failure.get("file", ""))
+                line_val = str(failure.get("line", ""))
+                reason_val = str(failure.get("reason", ""))
+                report_lines.append(f"- **{file_val}** (line {line_val}): {reason_val}")
             if len(pytest_result.failures) > 20:
-                report_lines.append(f"... and {len(pytest_result.failures) - 20} more failures\n")
+                report_lines.append(
+                    f"... and {len(pytest_result.failures) - 20} more failures\n"
+                )
 
         if pytest_result.error_details:
             report_lines.append("\n### Errors\n")
-            for error in pytest_result.error_details[:10]:
-                report_lines.append(f"- {error.get('detail', 'Unknown')}\n")
+            for error_detail in pytest_result.error_details[:10]:
+                detail_val = str(error_detail.get("detail", "Unknown"))
+                report_lines.append(f"- {detail_val}\n")
 
         # Summary Section
         report_lines.append("\n---\n\n## Summary\n")
@@ -376,32 +423,36 @@ class BaselineGenerator:
 
         return "\n".join(report_lines)
 
-    def generate(self, output_path: str | Path) -> None:
-        """Generate baseline and write to file."""
+    def generate(self, output_path: str | Path) -> tuple[str, str]:
+        """Generate baseline and write to file. Returns (host_path, container_path)."""
         report = self.generate_markdown_report()
-        output_file = Path(output_path)
+
+        is_in_ddev = os.environ.get("IS_DDEV_PROJECT") == "true"
+
+        user_input_is_host = str(output_path).startswith("/workspace")
+
+        if is_in_ddev and user_input_is_host:
+            output_file = Path(
+                str(output_path).replace("/workspace", "/var/www/html", 1)
+            )
+        elif not is_in_ddev and user_input_is_host:
+            output_file = Path(output_path)
+        else:
+            output_file = self._translate_to_container_path(output_path)
+
         output_file.parent.mkdir(parents=True, exist_ok=True)
         output_file.write_text(report)
 
+        if str(output_file).startswith("/var/www/html"):
+            host_path = str(
+                Path(str(output_file).replace("/var/www/html", "/workspace", 1))
+            )
+            container_path = str(output_file)
+        else:
+            host_path = str(output_file)
+            container_path = str(self._translate_to_container_path(output_file))
 
-def translate_path(path_str: str | Path) -> tuple[str, str]:
-    """Translate between host (/workspace) and DDEV container (/var/www/html) paths.
-    
-    Returns a tuple of (host_path, ddev_container_path).
-    """
-    path = Path(path_str)
-    
-    if str(path).startswith("/workspace"):
-        return str(path), str(path).replace("/workspace", "/var/www/html", 1)
-    elif str(path).startswith("/var/www/html"):
-        return str(path).replace("/var/www/html", "/workspace", 1), str(path)
-    
-    # Assume relative to workspace or absolute path not starting with /workspace
-    abs_path = Path.cwd() / path if not path.is_absolute() else path
-    if str(abs_path).startswith("/workspace"):
-        return translate_path(str(abs_path))
-    
-    raise ValueError(f"Cannot determine host/container mapping for path: {path}")
+        return (host_path, container_path)
 
 
 def main() -> None:
@@ -412,18 +463,23 @@ def main() -> None:
         description="Generate baseline reports for pytest, mypy, and ruff"
     )
     parser.add_argument(
-        "--output", "-o", required=True, help="Output file path (e.g., /workspace/tmp/baseline.md)"
+        "--output",
+        "-o",
+        required=True,
+        help="Output file path (e.g., /workspace/tmp/baseline.md)",
     )
 
     args = parser.parse_args()
 
-    host_path, ddev_path = translate_path(args.output)
-
     generator: BaselineGenerator = BaselineGenerator()
-    generator.generate(ddev_path)
-    
-    print(f"\nHost output location: {host_path}")
-    print(f"DDEV container location: {ddev_path}")
+    host_path, container_path = generator.generate(args.output)
+
+    print(f"\n{'=' * 60}")
+    print("Baseline Report Generated Successfully")
+    print(f"{'=' * 60}")
+    print(f"Host path:       {host_path}")
+    print(f"DDEV path:       {container_path}")
+    print(f"{'=' * 60}\n")
 
 
 if __name__ == "__main__":
