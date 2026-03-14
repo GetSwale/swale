@@ -1,11 +1,12 @@
 """Checkpoint infrastructure for pipeline state persistence and rehydration."""
 
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 import json
 from pathlib import Path
-from typing import Any, Generic, Optional, Sequence, TypeVar, cast
+from typing import Generic, Optional, TypeVar, cast
 
 from opencode_pipelines.core.domain_types import (
     ImplementationStatus,
@@ -15,11 +16,10 @@ from opencode_pipelines.core.domain_types import (
 from opencode_pipelines.core.interfaces import (
     RetryStrategyProtocol,
     StepStateManagerProtocol,
-    StepStateProtocol,
 )
+from opencode_pipelines.core.models.execution_result import ExecutionResult
+from opencode_pipelines.core.models.metadata import Metadata
 from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
-
-
 
 
 @dataclass(frozen=False)
@@ -147,7 +147,7 @@ class StepState:
                 current_status = StepStatus(current_status)
             except ValueError:
                 pass  # Invalid status value, skip timestamp logic
-        
+
         if current_status == StepStatus.IN_PROGRESS and not self.started_at:
             object.__setattr__(
                 self, "started_at", datetime.now(timezone.utc).isoformat()
@@ -160,15 +160,17 @@ class StepState:
             new_status: The new status (StepStatus enum or string value for backward compatibility)
         """
         old_status = self.status
-        
+
         # Convert string to enum if needed for backward compatibility
         if isinstance(new_status, str):
             try:
                 new_status_enum: StepStatus = StepStatus(new_status)
             except ValueError:
-                raise ValueError(f"Invalid status value: {new_status}. Valid values: {[s.value for s in StepStatus]}")
+                raise ValueError(
+                    f"Invalid status value: {new_status}. Valid values: {[s.value for s in StepStatus]}"
+                )
         else:
-            new_status_enum = cast(StepStatus, new_status)
+            new_status_enum = cast("StepStatus", new_status)
 
         if new_status_enum == StepStatus.IN_PROGRESS and not self.started_at:
             object.__setattr__(
@@ -183,7 +185,7 @@ class StepState:
         object.__setattr__(self, "status", new_status_enum)
 
         if hasattr(old_status, "value"):
-            old_status_str = getattr(old_status, "value")
+            old_status_str = old_status.value
         else:
             old_status_str = str(old_status)
 
@@ -230,7 +232,9 @@ class StepState:
                 current_status = StepStatus(current_status)
             except ValueError:
                 return False
-        return self.retry_count < self.max_retries and current_status == StepStatus.FAILED
+        return (
+            self.retry_count < self.max_retries and current_status == StepStatus.FAILED
+        )
 
     def to_dict(self) -> dict[str, object]:
         """Convert step state to dictionary for JSON serialization.
@@ -247,7 +251,9 @@ class StepState:
         """
         return {
             "step_id": self.step_id,
-            "status": self.status.value if isinstance(self.status, StepStatus) else str(self.status),
+            "status": self.status.value
+            if isinstance(self.status, StepStatus)
+            else str(self.status),
             "retry_count": self.retry_count,
             "max_retries": self.max_retries,
             "audit_entries": [
@@ -313,13 +319,14 @@ class StepState:
         )
 
 
-
 # Generic type variable for domain-specific StepStateManager implementations
 T = TypeVar("T", bound=StepState)
+
 
 @dataclass(frozen=False)
 class StepStateManager(StepStateManagerProtocol, Generic[T]):
     """Generic base class for managing multiple step states with type-safe returns. T defaults to StepState but can be overridden by domain subclasses."""
+
     """Base implementation of StepStateManagerProtocol for managing multiple step states.
 
     This provides orchestration logic for tracking sequential steps, including:
@@ -340,6 +347,10 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
     def __post_init__(self) -> None:
         if self.retry_strategy is None:
             object.__setattr__(self, "retry_strategy", DefaultRetryStrategy())
+
+    def _get_state(self, step_id: str) -> T:
+        """Get existing state or raise KeyError."""
+        return self._states[step_id]
 
     def get_or_create(self, step_id: str) -> T:
         """Get existing step state or create new one.
@@ -391,9 +402,15 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
 
         # Check for hard stops (max retries exceeded on any step)
         for state in self._states.values():
-            if status_matches_enum(state.status) and "max_retries_exceeded" in completed_statuses:
+            if (
+                status_matches_enum(state.status)
+                and "max_retries_exceeded" in completed_statuses
+            ):
                 return []  # Hard stop - no further retries allowed
-            if isinstance(state.status, StepStatus) and state.status == StepStatus.FAILED:
+            if (
+                isinstance(state.status, StepStatus)
+                and state.status == StepStatus.FAILED
+            ):
                 if state.retry_count >= state.max_retries:
                     return []  # Hard stop - no further retries allowed
 
@@ -407,7 +424,10 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
 
             # Include PENDING or FAILED steps where should_retry() is True
             if isinstance(state.status, StepStatus):
-                if state.status in (StepStatus.PENDING, StepStatus.FAILED) and state.should_retry():
+                if (
+                    state.status in (StepStatus.PENDING, StepStatus.FAILED)
+                    and state.should_retry()
+                ):
                     to_resume.append(step_id)
                 elif state.status == StepStatus.PENDING:
                     # Pending steps need execution even without retries
@@ -418,11 +438,11 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
             else:
                 # Fallback for string status values (backward compatibility)
                 if isinstance(state.status, str):
-                    if state.status in ("pending", "failed") and state.should_retry():
-                        to_resume.append(step_id)
-                    elif state.status == "pending":
-                        to_resume.append(step_id)
-                    elif state.status == "in_progress":
+                    if (
+                        (state.status in ("pending", "failed") and state.should_retry())
+                        or state.status == "pending"
+                        or state.status == "in_progress"
+                    ):
                         to_resume.append(step_id)
 
         return to_resume
@@ -476,6 +496,59 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
         StepStateManager.__setattr__(manager, "_order", list(order))
 
         return manager
+
+    def fail_step(
+        self, step_id: str, error: str, max_retries: int
+    ) -> ExecutionResult[None]:
+        """Record a failure with retry support at manager level.
+
+        Args:
+            step_id: The step identifier
+            error: Error message
+            max_retries: Maximum number of retries allowed (0 = no retries)
+
+        Returns:
+            ExecutionResult(success=False, error=Error instance, metadata={"attempts": ...})
+            if retry is allowed OR if max retries exceeded
+
+        Raises:
+            MaxRetriesExceeded: NEVER RAISED - converted to ExecutionResult per Phase 0!
+        """
+        from opencode_pipelines.core.models.error import Error, ErrorCategory
+
+        state = self._get_state(step_id)
+
+        # Check if retries are allowed (explicit check of max_retries parameter)
+        if not state.should_retry() or max_retries == 0:
+            # MAX RETRIES EXCEEDED - return ExecutionResult, DO NOT RAISE EXCEPTION!
+            state.status = StepStatus.MAX_RETRIES_EXCEEDED
+
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.MAX_RETRIES_EXCEEDED,
+                    message=f"Step {step_id} cannot be retried (max_retries={max_retries})",
+                    details={
+                        "attempts": state.retry_count,
+                        "state_status": str(state.status),
+                    },
+                ),
+                metadata=Metadata(_data={"attempts": state.retry_count}),
+            )
+
+        # Retry allowed - record failure and return ExecutionResult for retry logic
+        state.retry_count += 1
+        state.record_failure(error)  # Call existing StepState method at line 200
+
+        return ExecutionResult(
+            success=False,
+            error=Error(
+                category=ErrorCategory.STEP_EXECUTION_ERROR,
+                message=f"Step {step_id} failed (attempt {state.retry_count}): {error}",
+                details={"attempts": state.retry_count},
+            ),
+            metadata=Metadata(_data={"attempts": state.retry_count}),
+        )
 
 
 @dataclass(frozen=False)

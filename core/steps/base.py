@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.models.execution_result import ExecutionResult
 
 T = TypeVar("T")
 
@@ -21,6 +22,26 @@ class BaseStep(ABC, Generic[T]):
 
     All concrete step implementations must inherit from this class and implement
     the abstract methods: _execute() and contains_slug().
+
+    NEW PATTERN (Functional Results):
+    ----------------------------------
+    The _execute() method returns ExecutionResult[PipelineContext[T]] instead of
+    raising exceptions for normal error flow. This enables:
+
+    1. Explicit failure states that can be inspected without try/except
+    2. Cleaner retry logic via ExecutionResult.should_retry property
+    3. Language-agnostic serialization (Phase 6) - JSON serialization works naturally
+    4. Consistent pattern across all primitives (Retry, Catch, Branch, etc.)
+
+    When to use exceptions:
+    -----------------------
+    Exceptions should only be raised for truly unexpected errors:
+    - Programming bugs (assertion failures)
+    - Resource exhaustion (OutOfMemoryError)
+    - System-level failures (OSError for disk full)
+
+    For domain-specific failures (validation failed, agent timeout, etc.),
+    return ExecutionResult(success=False, error=StepError(...)) instead.
 
     Attributes:
         name: Human-readable name for the step
@@ -38,14 +59,21 @@ class BaseStep(ABC, Generic[T]):
         self.slug = slug
 
     @abstractmethod
-    def _execute(self, ctx: PipelineContext[T]) -> PipelineContext[T]:
-        """Internal execution method. Called by executor or standalone runners.
+    def _execute(self, ctx: PipelineContext[T]) -> ExecutionResult[PipelineContext[T]]:
+        """Execute step and return functional result.
+
+        NEW PATTERN (replaces exception-based):
+        - Return ExecutionResult(success=True, data=updated_ctx) on success
+        - Return ExecutionResult(success=False, error=StepError(...)) on failure
+
+        OPTIONAL: Steps can still raise exceptions for fatal errors,
+        but functional results are preferred for retryable failures.
 
         Args:
             ctx: The current pipeline context
 
         Returns:
-            PipelineContext: Updated context after execution
+            ExecutionResult containing updated context or error state
         """
         pass
 
