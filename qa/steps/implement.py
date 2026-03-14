@@ -14,9 +14,27 @@ Skips plans where Implementation status is COMPLETE or Requires human review is 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 from pathlib import Path
 import sys
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models.models import PipelineContext
+
+# Import core types
+from opencode_pipelines.core.domain_types import ImplementationStatus
+from opencode_pipelines.core.exceptions import NonTestEditsDetected, PipelineStop
+from opencode_pipelines.core.gating import create_gating_manager_from_context
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
+from opencode_pipelines.core.models.metadata import Metadata
+from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
+from opencode_pipelines.core.runner import CommandRunner, translate_args
+from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.core.utils import enforce_tests_only_diff
+from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 # Resolve OC_RUN
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -28,16 +46,6 @@ PROJECT_ROOT = (
 )
 OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
-# Import domain types for status checking
-from opencode_pipelines.core.domain_types import ImplementationStatus
-from opencode_pipelines.core.exceptions import NonTestEditsDetected, PipelineStop
-from opencode_pipelines.core.gating import create_gating_manager_from_context
-from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
-from opencode_pipelines.core.runner import CommandRunner
-from opencode_pipelines.core.steps.base import BaseStep
-from opencode_pipelines.core.utils import enforce_tests_only_diff
-from opencode_pipelines.qa.models import QACtx, QAMetadata
-
 
 class ImplementStep(BaseStep[QAMetadata]):
     """Implementation step that implements tests based on plans."""
@@ -45,14 +53,14 @@ class ImplementStep(BaseStep[QAMetadata]):
     def __init__(self) -> None:
         super().__init__(name="Implement", slug="implement")
 
-    def run(self, ctx: QACtx) -> QACtx:
+    def run(self, ctx: QACtx) -> ExecutionResult[QACtx]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             ctx: The current pipeline context
 
         Returns:
-            Updated context after execution
+            Updated context after execution wrapped in ExecutionResult
         """
         return self._execute(ctx)
 
@@ -71,8 +79,17 @@ class ImplementStep(BaseStep[QAMetadata]):
         """
         return self.slug == slug
 
-    def _execute(self, ctx: QACtx) -> QACtx:
-        """Execute implementation logic (standalone)."""
+    def _execute(self, ctx: QACtx) -> ExecutionResult[QACtx]:
+        """Execute implementation logic with explicit validation checks.
+
+        UPDATED PATTERN: Returns ExecutionResult with explicit validation checks
+
+        Args:
+            ctx: The current pipeline context
+
+        Returns:
+            ExecutionResult containing updated context or error state
+        """
         print("  ────────────────────────────────────")
         print("    Step 3: Implementing/Fixing")
         print("  ────────────────────────────────────")
@@ -86,19 +103,17 @@ class ImplementStep(BaseStep[QAMetadata]):
             test_logs = ""
             for log_name in ("phpunit-unit.log", "phpunit-kernel.log"):
                 log_path = ctx.run_dir / log_name
-                # Use EAFY pattern (try-except) instead of LBYL to prevent TOCTOU race conditions
-                try:
-                    test_logs += log_path.read_text(encoding="utf-8")
-                except FileNotFoundError:
-                    pass  # Log file doesn't exist yet, skip it
+                # Use EAFY pattern (contextlib.suppress) instead of LBYL to prevent TOCTOU race conditions
+                with contextlib.suppress(FileNotFoundError):
+                    test_logs += log_path.read_text(
+                        encoding="utf-8"
+                    )  # Log file doesn't exist yet, skip it
             prompt += f", fix mode: TRUE, error logs: {test_logs}"
 
         # Log implementation run
         log = ctx.run_dir / "implement.log.md"
 
         # run_oc logic (translated_prompt + oc-run.sh call)
-        from opencode_pipelines.core.runner import translate_args
-
         translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
 
         # Run the agent
@@ -118,15 +133,29 @@ class ImplementStep(BaseStep[QAMetadata]):
         )
 
         if ec != 0:
-            raise PipelineStop(f"Implementer failed with exit code {ec}")
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message=f"Implementer failed with exit code {ec}",
+                    details={"exit_code": ec, "log_path": str(log)},
+                ),
+                metadata=Metadata.from_dict(
+                    {"retryable": True}
+                ),  # Implementer can be retried on failure
+            )
 
-        # Post-agent validation
+        # Post-agent validation - explicit check, not exception
         ok, reasons = validate_plan_detailed(ctx.plan)
         if not ok:
-            print("    ⛔  Implementer corrupted the plan file:")
-            for r in reasons:
-                print(f"        - {r}")
-            raise PipelineStop("Implementer corrupted the plan file")
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_VALIDATION_ERROR,
+                    message="Implementer corrupted the plan file",
+                    details={"reasons": reasons},
+                ),
+            )
 
         # Success snapshot
         snapshot_plan(ctx.plan, ctx.run_dir, "implemented")
@@ -148,20 +177,41 @@ class ImplementStep(BaseStep[QAMetadata]):
 
         print(f"    ✅  Orchestrator updated plan state to {new_status.value}")
 
-        # Diff gate enforcement
-        if not enforce_tests_only_diff(ctx):
-            PlanFile(ctx.plan).record_action(
-                agent_slug="implementer",
-                log_message="Orchestrator: Non-test edits detected. Marked plan for human review.",
-                requires_human_review=True,
+        # Diff gate enforcement - explicit check
+        try:
+            if not enforce_tests_only_diff(cast("PipelineContext[object]", ctx)):
+                PlanFile(ctx.plan).record_action(
+                    agent_slug="implementer",
+                    log_message="Orchestrator: Non-test edits detected. Marked plan for human review.",
+                    requires_human_review=True,
+                )
+                print("⛔  Non-test edits detected. Marked plan for human review.")
+
+                return ExecutionResult(
+                    success=False,
+                    error=Error(
+                        category=ErrorCategory.STEP_VALIDATION_ERROR,
+                        message="Non-test edits detected",
+                        details={"requires_human_review": True},
+                    ),
+                    metadata=Metadata.from_dict(
+                        {"retryable": False}
+                    ),  # Non-test edits require human review, not retry
+                )
+        except Exception as e:
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.SYSTEM_ERROR,
+                    message=f"Unexpected error during diff check: {e}",
+                ),
             )
-            print("⛔  Non-test edits detected. Marked plan for human review.")
-            raise NonTestEditsDetected("Non-test edits detected in module root")
 
-        return ctx
+        # SUCCESS - wrap context in ExecutionResult
+        return ExecutionResult(success=True, data=ctx)
 
 
-def run(ctx: QACtx) -> QACtx:
+def run(ctx: QACtx) -> ExecutionResult[QACtx]:
     """Execute implementation logic (standalone)."""
     step = ImplementStep()
     return step._execute(ctx)

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import pathlib as pl
-from typing import Any
+from typing import TypeVar
 
-from opencode_pipelines.core.models import Step, StepResult
+from opencode_pipelines.core.models import ExecutionResult
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.steps.base import BaseStep
 
 Path = pl.Path
+T = TypeVar("T")
 
 
 def extract_subtask_prefix(filename: str) -> str:
@@ -32,7 +35,7 @@ def extract_subtask_prefix(filename: str) -> str:
     return ""
 
 
-class SortByDependencies(Step[Any]):
+class SortByDependencies(BaseStep[T]):
     """Topological sort subtasks by _NN prefix order.
 
     This step discovers all subtask files within blueprint directories,
@@ -55,31 +58,35 @@ class SortByDependencies(Step[Any]):
             name=name or "SortByDependencies", slug=slug or "sort_dependencies"
         )
 
-    def execute(
-        self, ctx: object, blueprints: list[Path] | None = None
-    ) -> StepResult[list[tuple[str, Path]]]:
+    def _execute(  # type: ignore[override]
+        self, ctx: T
+    ) -> ExecutionResult[list[tuple[str, Path]]]:
         """Execute the sorting logic.
 
         Args:
-            ctx: Pipeline context (not used directly, passed for consistency)
-            blueprints: List of blueprint.md paths to process
+            ctx: Pipeline context containing dynamic_fields with blueprint_files
 
         Returns:
-            StepResult with sorted list of (prefix, subtask_path) tuples on success,
-            or error message
+            ExecutionResult with sorted list of (prefix, subtask_path) tuples on success,
+            or error
         """
         from opencode_pipelines.core.models import PipelineContext
 
         typed_ctx = ctx if isinstance(ctx, PipelineContext) else None
 
         # Use blueprints from argument if provided, otherwise from context
-        if not blueprints and typed_ctx:
+        blueprints: list[Path] | None = None
+        if typed_ctx:
             blueprints = typed_ctx.dynamic_fields.get("blueprint_files")  # type: ignore[assignment]
 
         if not blueprints:
-            return StepResult(
+            return ExecutionResult(
                 success=False,
-                error="blueprints required (either as argument or in ctx.dynamic_fields['blueprint_files'])",
+                error=Error(
+                    category=ErrorCategory.STEP_VALIDATION_ERROR,
+                    message="blueprints required in ctx.dynamic_fields['blueprint_files']",
+                    details={"field": "blueprint_files"},
+                ),
                 data=None,
             )
 
@@ -107,4 +114,8 @@ class SortByDependencies(Step[Any]):
         if typed_ctx:
             typed_ctx.dynamic_fields["sorted_subtasks"] = sorted_subtasks
 
-        return StepResult(success=True, data=sorted_subtasks)
+        return ExecutionResult(success=True, data=sorted_subtasks)
+
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step's slug matches."""
+        return self.slug == slug

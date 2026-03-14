@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 from __future__ import annotations
 
 import contextlib
@@ -10,18 +11,10 @@ import sys
 from typing import Any
 
 from opencode_pipelines.core.gating import create_gating_manager_from_context
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.qa.models import QACtx, QAMetadata
-
-__all__ = [
-    "ResultRecord",
-    "extract_filename_from_test_name",
-    "extract_module_from_test_name",
-    "parse_json_result",
-    "parse_kernel_log",
-    "parse_unit_log",
-    "serialize_results",
-]
 
 
 @dataclass
@@ -40,8 +33,9 @@ class ResultRecord:
     status: str
 
 
-def parse_json_result(
-    json_data: dict[str, Any], category: str = "Unit"
+def parse_json_result(  # type: ignore[explicit-any]
+    json_data: dict[str, Any],
+    category: str = "Unit",
 ) -> tuple[int, int, int, list[ResultRecord]]:
     """Parse PHPUnit JSON result data into our ResultRecord format.
 
@@ -92,7 +86,7 @@ def parse_json_result(
         full_name = f"{class_part}::{method_name}" if method_name else class_name
 
         # Extract line number (supports both 'line_number' and legacy 'line')
-        line = None
+        line: int | None = None
         line_value = test.get("line_number") or test.get("line")
         if line_value is not None:
             with contextlib.suppress(ValueError, TypeError):
@@ -186,7 +180,7 @@ def extract_filename_from_test_name(test_name: str) -> str | None:
     return None
 
 
-def serialize_results(results: list[ResultRecord], exit_code: int) -> dict[str, Any]:
+def serialize_results(results: list[ResultRecord], exit_code: int) -> dict[str, object]:
     """Convert results to JSON-serializable dictionary."""
     class_name = "Unknown"
     if results:
@@ -212,17 +206,41 @@ def serialize_results(results: list[ResultRecord], exit_code: int) -> dict[str, 
     }
 
 
+def _to_test_result(record: ResultRecord) -> dict[str, object]:
+    """Convert ResultRecord to TestResult-compatible dictionary.
+
+    Args:
+        record: The ResultRecord to convert
+
+    Returns:
+        Dictionary with keys matching TestResult TypedDict
+    """
+    return {
+        "name": record.name,
+        "state": record.state,
+        "category": record.category,
+        "module": record.module,
+        "assertion_count": record.assertion_count,
+        "status": record.status,
+        "message": record.message,
+        "line": record.line,
+    }
+
+
 class EvaluateStep(BaseStep[QAMetadata]):
     """Step to evaluate the current state and identify improvements."""
 
     def __init__(self) -> None:
         super().__init__(name="Evaluate", slug="evaluate")
 
-    def run(self, context: QACtx) -> QACtx:
+    def run(self, context: QACtx) -> ExecutionResult[QACtx]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             context: The current pipeline context
+
+        Returns:
+            Updated context after execution wrapped in ExecutionResult
         """
         return self._execute(context)
 
@@ -241,14 +259,18 @@ class EvaluateStep(BaseStep[QAMetadata]):
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
-        """Parse PHPUnit JSON results and generate normalized output.
+    def _execute(
+        self, ctx: PipelineContext[QAMetadata]
+    ) -> ExecutionResult[PipelineContext[QAMetadata]]:
+        """Parse PHPUnit JSON results and generate normalized output with explicit validation checks.
+
+        UPDATED PATTERN: Returns ExecutionResult with explicit validation checks
 
         Args:
             context: QACtx containing runner, metadata, run_dir, etc.
 
         Returns:
-            QACtx
+            ExecutionResult containing updated context or error state
         """
         print("────────────────────────────────────────")
         print("     Evaluating Test Output")
@@ -261,8 +283,14 @@ class EvaluateStep(BaseStep[QAMetadata]):
 
         module_root = _module_root_from_php(php_file, project_root)
         if not module_root:
-            print(f"Error: Could not infer module root from {php_file}")
-            raise ValueError(f"Could not infer module root from {php_file}")
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_VALIDATION_ERROR,
+                    message=f"Could not infer module root from {php_file}",
+                    details={"php_file": str(php_file)},
+                ),
+            )
 
         run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -322,11 +350,16 @@ class EvaluateStep(BaseStep[QAMetadata]):
 
         # Also generate markdown version for validator
         from opencode_pipelines.core.utils.markdown_utils import (
-            serialize_results_to_markdown_bullets,
+            MarkdownParserUtility,
+            TestResult,
         )
 
-        markdown_output = serialize_results_to_markdown_bullets(
-            [asdict(result) for result in all_results], exit_code
+        def cast_to_test_result(results: list[dict[str, object]]) -> list[TestResult]:
+            return results  # type: ignore[return-value]
+
+        _results = [_to_test_result(result) for result in all_results]
+        markdown_output = MarkdownParserUtility.serialize_results_to_markdown_bullets(
+            cast_to_test_result(_results), exit_code
         )
         markdown_path = run_dir / "evaluate.md"
         markdown_path.write_text(markdown_output, encoding="utf-8")
@@ -334,16 +367,32 @@ class EvaluateStep(BaseStep[QAMetadata]):
         # Generate separate Unit markdown if unit tests exist
         unit_results = [r for r in all_results if r.category == "Unit"]
         if unit_results:
-            unit_markdown = serialize_results_to_markdown_bullets(
-                [asdict(r) for r in unit_results], exit_code
+
+            def cast_to_test_result(
+                results: list[dict[str, object]],
+            ) -> list[TestResult]:
+                return results  # type: ignore[return-value]
+
+            _unit_results = [_to_test_result(r) for r in unit_results]
+            unit_markdown = MarkdownParserUtility.serialize_results_to_markdown_bullets(
+                cast_to_test_result(_unit_results), exit_code
             )
             (run_dir / "evaluate-unit.md").write_text(unit_markdown, encoding="utf-8")
 
         # Generate separate Kernel markdown if kernel tests exist
         kernel_results = [r for r in all_results if r.category == "Kernel"]
         if kernel_results:
-            kernel_markdown = serialize_results_to_markdown_bullets(
-                [asdict(r) for r in kernel_results], exit_code
+
+            def cast_to_test_result(
+                results: list[dict[str, object]],
+            ) -> list[TestResult]:
+                return results  # type: ignore[return-value]
+
+            _kernel_results = [_to_test_result(r) for r in kernel_results]
+            kernel_markdown = (
+                MarkdownParserUtility.serialize_results_to_markdown_bullets(
+                    cast_to_test_result(_kernel_results), exit_code
+                )
             )
             (run_dir / "evaluate-kernel.md").write_text(
                 kernel_markdown, encoding="utf-8"
@@ -352,7 +401,7 @@ class EvaluateStep(BaseStep[QAMetadata]):
         print(f"  Output: {json_path}")
         print(f"  Markdown: {markdown_path}")
 
-        return ctx
+        return ExecutionResult(success=True, data=ctx)
 
 
 def _module_root_from_php(php_file: Path, project_root: Path) -> str | None:
@@ -421,5 +470,9 @@ if __name__ == "__main__":
 
     # Instantiate and run the class
     step = EvaluateStep()
-    step._execute(ctx)
+    result = step._execute(ctx)
+    if not result.success:
+        error_msg = result.error.message if result.error else "Evaluation failed"
+        print(f"❌ Evaluation failed: {error_msg}")
+        sys.exit(1)
     sys.exit(0)

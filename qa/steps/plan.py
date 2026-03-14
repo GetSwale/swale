@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 #!/usr/bin/env python3
 """
 Plan.py
@@ -8,10 +6,16 @@ Core plan generation step for the QA pipeline.
 Creates, validates, and executes the QA testing plan.
 """
 
+from __future__ import annotations
+
 from datetime import datetime
 from pathlib import Path
 import shutil
 import sys
+
+# NEW imports - ADD THESE:
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
 
 from opencode_pipelines.core.runner import (
     DATA_ROOT,
@@ -93,8 +97,19 @@ class PlanStep(BaseStep[QAMetadata]):
 
         Args:
             context: The current pipeline context
+
+        Returns:
+            The updated context from ExecutionResult
         """
-        return self._execute(context)
+        result = self._execute(context)
+        if result.success:
+            assert result.data is not None
+            return result.data
+        raise PipelineStop(
+            f"Plan step failed: {result.error.message}"
+            if result.error
+            else "Plan step failed"
+        )
 
     def contains_slug(self, slug: str) -> bool:
         """Check if this step contains the given slug.
@@ -117,13 +132,26 @@ class PlanStep(BaseStep[QAMetadata]):
         """
         return True
 
-    def _execute(self, ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
-        """Execute plan generation step with parity fix for strategic loops."""
+    def _execute(
+        self, ctx: PipelineContext[QAMetadata]
+    ) -> ExecutionResult[PipelineContext[QAMetadata]]:
+        """Execute plan generation logic with explicit validation checks.
+
+        Args:
+            ctx: The current pipeline context
+
+        Returns:
+            ExecutionResult containing updated context or error state
+        """
         print("──────────────────────────────────────")
         print("  Step 1: Planning")
         print("──────────────────────────────────────")
 
-        if ctx.plan.exists():
+        try:
+            _ = ctx.plan.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            pass
+        else:
             ok, reasons = validate_plan_detailed(
                 ctx.plan,
                 schema=QASchema(),
@@ -134,7 +162,7 @@ class PlanStep(BaseStep[QAMetadata]):
                     print("📋  Forcing re-plan because start_at == 'plan'")
                 else:
                     print("✅  Valid plan already exists, skipping.")
-                    return ctx
+                    return ExecutionResult(success=True, data=ctx)
             else:
                 print("⚠️  Existing plan file is invalid or corrupted:")
                 for r in reasons:
@@ -223,7 +251,7 @@ class PlanStep(BaseStep[QAMetadata]):
 
         print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")
         print()
-        return ctx
+        return ExecutionResult(success=True, data=ctx)
 
 
 def emit_plan_for_file(php_file: Path, runner: CommandRunner) -> None:

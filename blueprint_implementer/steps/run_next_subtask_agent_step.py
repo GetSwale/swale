@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
 
 from opencode_pipelines.blueprint_implementer.models import BlueprintImplementerMetadata
 from opencode_pipelines.blueprint_implementer.steps.step_states import (
+    BlueprintStepState,
     BlueprintStepStateManager,
     SubtaskCompletionStatus,
 )
 from opencode_pipelines.core.checkpoint import StepStateManager
 from opencode_pipelines.core.interfaces import CommandRunnerProtocol
-from opencode_pipelines.core.models import PipelineContext, Step, StepResult
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
+from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.core.utils.retry_strategies import (
     DefaultRetryStrategy,
     RetryStrategyProtocol,
@@ -28,8 +31,10 @@ PROJECT_ROOT: Path = (
 )
 OC_RUN: Path = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
+BlueprintImplementerCtx = PipelineContext[BlueprintImplementerMetadata]
 
-class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
+
+class RunNextSubtaskAgentStep(BaseStep[BlueprintImplementerMetadata]):
     """Execute agent for next pending subtask using StepStateManager.
 
     This step processes ONE pending/failed subtask per execution, enabling safe
@@ -49,36 +54,45 @@ class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
             retry_strategy: Optional RetryStrategyProtocol instance for backoff logic.
                 If not provided, uses DefaultRetryStrategy().
         """
-        self.step_manager: StepStateManager[Any] = StepStateManager(
+        super().__init__(name="run_next_subtask_agent", slug="run_next_subtask_agent")
+        self.step_manager: StepStateManager[BlueprintStepState] = StepStateManager(
             retry_strategy=retry_strategy or DefaultRetryStrategy()
         )
 
-    def execute(
-        self, ctx: PipelineContext[Any]
-    ) -> StepResult[BlueprintImplementerMetadata]:
+    def _execute(
+        self, ctx: BlueprintImplementerCtx
+    ) -> ExecutionResult[BlueprintImplementerCtx]:
         """Get next pending subtask and run agent for it only.
 
         Args:
             ctx: Pipeline context containing dynamic_fields with target_dir, runner, timeout, sorted_subtasks
 
         Returns:
-            StepResult with BlueprintImplementerMetadata on success, or error message
+            ExecutionResult with updated context on success, or error
         """
         # Use dynamic_fields instead of direct ctx attribute access (parent spec Section 2.4)
         target_dir_val = ctx.dynamic_fields.get("target_dir")
         if not isinstance(target_dir_val, Path):
-            return StepResult(
+            return ExecutionResult(
                 success=False,
-                error="target_dir required in dynamic_fields",
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message="target_dir required in dynamic_fields",
+                    details={"field": "target_dir"},
+                ),
                 data=None,
             )
 
         # Retrieve existing step manager instead of creating new one
         step_manager_val = ctx.dynamic_fields.get("step_manager")
         if not isinstance(step_manager_val, BlueprintStepStateManager):
-            return StepResult(
+            return ExecutionResult(
                 success=False,
-                error="step_manager required in dynamic_fields - run discover_blueprints first",
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message="step_manager required in dynamic_fields - run discover_blueprints first",
+                    details={"field": "step_manager"},
+                ),
                 data=None,
             )
 
@@ -87,9 +101,13 @@ class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
         # Get sorted subtasks from context (discovered and sorted by previous steps)
         sorted_subtasks_val = ctx.dynamic_fields.get("sorted_subtasks")
         if not isinstance(sorted_subtasks_val, list):
-            return StepResult(
+            return ExecutionResult(
                 success=False,
-                error="sorted_subtasks required in dynamic_fields",
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message="sorted_subtasks required in dynamic_fields",
+                    details={"field": "sorted_subtasks"},
+                ),
                 data=None,
             )
 
@@ -116,9 +134,13 @@ class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
                 # Execute agent via CommandRunnerProtocol
                 runner_val = ctx.dynamic_fields.get("runner")
                 if not isinstance(runner_val, CommandRunnerProtocol):
-                    return StepResult(
+                    return ExecutionResult(
                         success=False,
-                        error="runner required in dynamic_fields",
+                        error=Error(
+                            category=ErrorCategory.STEP_EXECUTION_ERROR,
+                            message="runner required in dynamic_fields",
+                            details={"field": "runner"},
+                        ),
                         data=None,
                     )
 
@@ -133,7 +155,15 @@ class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
                 )
 
                 if not agent_result.success:
-                    state.record_failure(agent_result.error or "Agent execution failed")
+                    error_msg = (
+                        agent_result.error.message
+                        if agent_result.error is not None
+                        and hasattr(agent_result.error, "message")
+                        else str(agent_result.error)
+                        if agent_result.error
+                        else "Agent execution failed"
+                    )
+                    state.record_failure(error_msg or "Agent execution failed")
                     failure_count += 1
                     continue
 
@@ -142,9 +172,15 @@ class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
                 gate_results = self._run_gates(blueprint_path, agent_output)
 
                 if not all(g.success for g in gate_results):
-                    state.record_failure(
-                        gate_results[-1].error or "Gate validation failed"
+                    error_msg = (
+                        gate_results[-1].error.message
+                        if gate_results[-1].error is not None
+                        and hasattr(gate_results[-1].error, "message")
+                        else str(gate_results[-1].error)
+                        if gate_results[-1].error
+                        else "Gate validation failed"
                     )
+                    state.record_failure(error_msg or "Gate validation failed")
                     failure_count += 1
                 else:
                     # All gates passed — mark complete using core method
@@ -154,13 +190,9 @@ class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
                 state.record_failure(f"IO error during execution: {e}")
                 failure_count += 1
 
-        return StepResult(
+        return ExecutionResult(
             success=failure_count == 0,
-            data=BlueprintImplementerMetadata(
-                total_subtasks=len(subtasks),
-                completed=len(subtasks) - failure_count,
-                failures=failure_count,
-            ),
+            data=ctx,
         )
 
     def _run_agent(
@@ -168,7 +200,7 @@ class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
         blueprint_path: Path,
         runner: CommandRunnerProtocol,
         timeout_seconds: int,
-    ) -> StepResult[str]:
+    ) -> ExecutionResult[str]:
         """Invoke _bp-imp agent via oc-run.
 
         Args:
@@ -177,7 +209,7 @@ class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
             timeout_seconds: Timeout in seconds for agent invocation
 
         Returns:
-            StepResult with log path on success, or error message
+            ExecutionResult with log path on success, or error
         """
         translated_prompt = blueprint_path.read_text(encoding="utf-8")
 
@@ -201,17 +233,21 @@ class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
         )
 
         if ec != 0:
-            return StepResult(
+            return ExecutionResult(
                 success=False,
-                error=f"Agent execution failed with exit code {ec}",
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message=f"Agent execution failed with exit code {ec}",
+                    details={"exit_code": ec, "blueprint_path": str(blueprint_path)},
+                ),
                 data=None,
             )
 
-        return StepResult(success=True, data=log_path.read_text())
+        return ExecutionResult(success=True, data=log_path.read_text())
 
     def _run_gates(
         self, blueprint_path: Path, agent_output: str
-    ) -> list[StepResult[Any]]:
+    ) -> list[ExecutionResult[object]]:
         """Run validation gates on the agent output.
 
         Args:
@@ -219,8 +255,12 @@ class RunNextSubtaskAgentStep(Step[BlueprintImplementerMetadata]):
             agent_output: Output from the agent execution
 
         Returns:
-            List of StepResult objects for each gate's result
+            List of ExecutionResult objects for each gate's result
         """
         # TODO: Implement actual gate logic based on BlueprintValidatorProtocol
         # For now, return a single passing gate as placeholder
-        return [StepResult[Any](success=True, data="Gate passed")]
+        return [ExecutionResult[object](success=True, data="Gate passed")]
+
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step's slug matches."""
+        return self.slug == slug

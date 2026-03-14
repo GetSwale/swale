@@ -20,18 +20,21 @@ import os
 from pathlib import Path
 import sys
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-_env_root = os.environ.get("QA_PROJECT_ROOT") or str(SCRIPT_DIR / "../../../../../..")
-PROJECT_ROOT = Path(_env_root).resolve()
-OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
-
-
+# NEW imports - ADD THESE:
 from opencode_pipelines.core.domain_types import PlanStatus
 from opencode_pipelines.core.exceptions import HumanReviewRequired, PipelineStop
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
+from opencode_pipelines.core.models.metadata import Metadata
 from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.qa.models import QACtx, QAMetadata
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+_env_root = os.environ.get("QA_PROJECT_ROOT") or str(SCRIPT_DIR / "../../../../../..")
+PROJECT_ROOT = Path(_env_root).resolve()
+OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 class ReviewStep(BaseStep[QAMetadata]):
@@ -40,14 +43,14 @@ class ReviewStep(BaseStep[QAMetadata]):
     def __init__(self) -> None:
         super().__init__(name="Review", slug="review")
 
-    def run(self, ctx: QACtx) -> QACtx:
+    def run(self, ctx: QACtx) -> ExecutionResult[QACtx]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             ctx: The current pipeline context
 
         Returns:
-            Updated context after execution
+            Updated context after execution wrapped in ExecutionResult
         """
         return self._execute(ctx)
 
@@ -66,8 +69,17 @@ class ReviewStep(BaseStep[QAMetadata]):
         """
         return self.slug == slug
 
-    def _execute(self, ctx: QACtx) -> QACtx:
-        """Execute review logic (standalone)."""
+    def _execute(self, ctx: QACtx) -> ExecutionResult[QACtx]:
+        """Execute review logic with explicit validation checks.
+
+        UPDATED PATTERN: Returns ExecutionResult with explicit validation checks
+
+        Args:
+            ctx: The current pipeline context
+
+        Returns:
+            ExecutionResult containing updated context or error state
+        """
         print("──────────────────────────────────────")
         print("    Step 2: Reviewing")
         print("──────────────────────────────────────")
@@ -76,7 +88,17 @@ class ReviewStep(BaseStep[QAMetadata]):
 
         # Check if human review is required
         if state.requires_human_review and ctx.start_at != "review":
-            raise HumanReviewRequired(ctx.plan, "Plan requires human review")
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_VALIDATION_ERROR,
+                    message="Plan requires human review",
+                    details={"plan": str(ctx.plan)},
+                ),
+                metadata=Metadata.from_dict(
+                    {"retryable": False}
+                ),  # Human review required - not retryable
+            )
 
         # Check if plan is already reviewed unless force is set
         if (
@@ -84,18 +106,43 @@ class ReviewStep(BaseStep[QAMetadata]):
             and not ctx.force
             and ctx.start_at != "review"
         ):
-            raise PipelineStop(
-                ctx.plan, "Plan already reviewed, use --force to re-review"
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_VALIDATION_ERROR,
+                    message="Plan already reviewed, use --force to re-review",
+                    details={"plan": str(ctx.plan)},
+                ),
+                metadata=Metadata.from_dict(
+                    {"retryable": False}
+                ),  # Already complete - not retryable
             )
 
         ec = ctx.runner.run_oc(
             "qa-reviewer", f"your file is: {ctx.plan}, plan is: {ctx.plan}"
         )
         if ec != 0:
-            raise PipelineStop("Reviewer failed")
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message="Reviewer failed",
+                    details={"exit_code": ec, "plan": str(ctx.plan)},
+                ),
+                metadata=Metadata.from_dict({"retryable": True}),  # Can retry reviewer
+            )
+
         is_valid, failures = validate_plan_detailed(ctx.plan)
         if not is_valid:
-            raise PipelineStop(f"Plan validation failed: {failures}")
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_VALIDATION_ERROR,
+                    message=f"Plan validation failed: {failures}",
+                    details={"plan": str(ctx.plan), "failures": failures},
+                ),
+            )
+
         snapshot_plan(ctx.plan, ctx.run_dir, "reviewed")
 
         # Programmatically update the Pipeline State after the reviewer finishes
@@ -106,11 +153,20 @@ class ReviewStep(BaseStep[QAMetadata]):
         )
 
         print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")
-        return ctx
+        return ExecutionResult(success=True, data=ctx)
 
 
-def run(ctx: QACtx) -> QACtx:
-    """Execute review logic (standalone)."""
+def run(ctx: QACtx) -> ExecutionResult[QACtx]:
+    """Execute review logic with explicit validation checks.
+
+    UPDATED PATTERN: Returns ExecutionResult
+
+    Args:
+        ctx: The current pipeline context
+
+    Returns:
+        Updated context after execution wrapped in ExecutionResult
+    """
     step = ReviewStep()
     return step._execute(ctx)
 
@@ -161,8 +217,13 @@ def main(runner: CommandRunner | None = None) -> None:
 
         try:
             step = ReviewStep()
-            step._execute(ctx)
-            reviewed += 1
+            result = step._execute(ctx)
+            if not result.success:
+                error_msg = result.error.message if result.error else "Review failed"
+                print(f"    ⚠️  {error_msg}")
+                errors += 1
+            else:
+                reviewed += 1
         except HumanReviewRequired:
             print(f"⛔  Skipping (requires human review): {ctx.plan}")
         except PipelineStop:

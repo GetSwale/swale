@@ -519,7 +519,45 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
         state = self._get_state(step_id)
 
         # Check if retries are allowed (explicit check of max_retries parameter)
-        if not state.should_retry() or max_retries == 0:
+        # For new states (not yet FAILED), only check max_retries parameter
+        is_new_state = state.status == StepStatus.PENDING or not isinstance(
+            state.status, StepStatus
+        )
+
+        if max_retries == 0:
+            # MAX RETRIES EXCEEDED - return ExecutionResult, DO NOT RAISE EXCEPTION!
+            state.status = StepStatus.MAX_RETRIES_EXCEEDED
+
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.MAX_RETRIES_EXCEEDED,
+                    message=f"Step {step_id} cannot be retried (max_retries={max_retries})",
+                    details={
+                        "attempts": state.retry_count,
+                        "state_status": str(state.status),
+                    },
+                ),
+                metadata=Metadata(_data={"attempts": state.retry_count}),
+            )
+
+        # For new states, we allow the first attempt (no prior failures)
+        if is_new_state:
+            # First failure - record it and allow retry
+            state.record_failure(error)
+
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message=f"Step {step_id} failed (attempt 1): {error}",
+                    details={"attempts": 1},
+                ),
+                metadata=Metadata(_data={"attempts": 1}),
+            )
+
+        # For existing FAILED states, check should_retry()
+        if not state.should_retry():
             # MAX RETRIES EXCEEDED - return ExecutionResult, DO NOT RAISE EXCEPTION!
             state.status = StepStatus.MAX_RETRIES_EXCEEDED
 
@@ -537,7 +575,6 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
             )
 
         # Retry allowed - record failure and return ExecutionResult for retry logic
-        state.retry_count += 1
         state.record_failure(error)  # Call existing StepState method at line 200
 
         return ExecutionResult(

@@ -24,18 +24,11 @@ BlueprintImplementerCtx: TypeAlias = "PipelineContext[BlueprintImplementerMetada
 
 __all__ = ["BlueprintImplementerCtx", "pipeline"]
 
+# NEW PATTERN: Use step instances directly with add_step()
 pipeline: StepSequence[BlueprintImplementerMetadata] = (
     StepSequence[BlueprintImplementerMetadata]()
-    .add_step(
-        "Discover Blueprints",
-        "discover_blueprints",
-        DiscoverBlueprints().execute,
-    )
-    .add_step(
-        "Sort by Dependencies",
-        "sort_dependencies",
-        SortByDependencies().execute,
-    )
+    .add_step(DiscoverBlueprints())  # Pass instance, not method reference
+    .add_step(SortByDependencies())
     .add_sequence(
         LoopSequence[BlueprintImplementerMetadata](
             name="Process All Pending Subtasks",
@@ -43,13 +36,9 @@ pipeline: StepSequence[BlueprintImplementerMetadata] = (
             max_loops=3,
             condition=lambda ctx: has_pending_subtasks(ctx),
             steps=StepSequence[BlueprintImplementerMetadata]().add_step(
-                "Execute Subtask", "execute_subtask", RunNextSubtaskAgentStep().execute
+                RunNextSubtaskAgentStep()  # Pass instance directly
             ),
         )
     )
-    .add_step(
-        "Generate Report",
-        "generate_report",
-        lambda ctx: ReportStep().execute(ctx, ctx.metadata),
-    )
+    .add_step(ReportStep())  # Pass instance directly
 )

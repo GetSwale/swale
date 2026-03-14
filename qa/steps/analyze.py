@@ -13,7 +13,9 @@ import argparse
 from pathlib import Path
 import sys
 
-from opencode_pipelines.core.exceptions import PipelineStop
+# NEW imports - ADD THESE:
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.runner import (
     DATA_ROOT,
     PROJECT_ROOT,
@@ -24,14 +26,14 @@ from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 
-def run(ctx: QACtx) -> QACtx:
+def run(ctx: QACtx) -> ExecutionResult[QACtx]:
     """Execute analysis step.
 
     Args:
         ctx: The current pipeline context
 
     Returns:
-        Updated context after execution
+        Updated context after execution wrapped in ExecutionResult
     """
     step = AnalyzeStep()
     return step._execute(ctx)
@@ -85,7 +87,11 @@ def main(runner: CommandRunner | None = None) -> None:
     )
 
     step = AnalyzeStep()
-    step._execute(ctx)
+    result = step._execute(ctx)
+    if not result.success:
+        error_msg = result.error.message if result.error else "Analysis failed"
+        print(f"❌ Analysis failed: {error_msg}")
+        sys.exit(1)
 
 
 class AnalyzeStep(BaseStep[QAMetadata]):
@@ -94,14 +100,14 @@ class AnalyzeStep(BaseStep[QAMetadata]):
     def __init__(self) -> None:
         super().__init__(name="Analysis", slug="analyze")
 
-    def run(self, ctx: QACtx) -> QACtx:
+    def run(self, ctx: QACtx) -> ExecutionResult[QACtx]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             ctx: The current pipeline context
 
         Returns:
-            Updated context after execution
+            Updated context after execution wrapped in ExecutionResult
         """
         return self._execute(ctx)
 
@@ -120,7 +126,17 @@ class AnalyzeStep(BaseStep[QAMetadata]):
         """
         return self.slug == slug
 
-    def _execute(self, ctx: QACtx) -> QACtx:
+    def _execute(self, ctx: QACtx) -> ExecutionResult[QACtx]:
+        """Execute step logic with explicit validation checks.
+
+        UPDATED PATTERN: Returns ExecutionResult with explicit validation checks
+
+        Args:
+            ctx: The current pipeline context
+
+        Returns:
+            ExecutionResult containing updated context or error state
+        """
         print("──────────────────────────────────────")
         print("  Step 0: Analysis")
         print("──────────────────────────────────────")
@@ -140,19 +156,31 @@ class AnalyzeStep(BaseStep[QAMetadata]):
         ctx.runner.run_oc("qa-analyzer", translated_prompt)
 
         if not ctx.metadata.analysis_file.exists():
-            msg = f"Analyzer produced no output at {ctx.metadata.analysis_file}"
-            raise PipelineStop(msg)
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message=f"Analyzer produced no output at {ctx.metadata.analysis_file}",
+                    details={"analysis_file": str(ctx.metadata.analysis_file)},
+                ),
+            )
 
         if ctx.metadata.analysis_file.stat().st_size < 100:
-            msg = f"Analyzer output appears empty or truncated: {ctx.metadata.analysis_file}"
-            raise PipelineStop(msg)
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message=f"Analyzer output appears empty or truncated: {ctx.metadata.analysis_file}",
+                    details={"analysis_file": str(ctx.metadata.analysis_file)},
+                ),
+            )
 
         print(
             f"✅  Analysis written: {ctx.metadata.analysis_file.relative_to(ctx.runner.project_root)}"
         )
         print()
 
-        return ctx
+        return ExecutionResult(success=True, data=ctx)
 
 
 if __name__ == "__main__":

@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+import pathlib as pl
+from typing import TypeVar
 
-if TYPE_CHECKING:
-    from opencode_pipelines.blueprint_implementer.models import (
-        BlueprintImplementerMetadata,
-    )
+from opencode_pipelines.blueprint_implementer.models import (
+    BlueprintImplementerMetadata,
+)
+from opencode_pipelines.core.models import ExecutionResult, PipelineContext
+from opencode_pipelines.core.steps.base import BaseStep
 
-from opencode_pipelines.core.models import Step, StepResult
+Path = pl.Path
+T = TypeVar("T")
 
 
-class ReportStep(Step[Any]):
+BlueprintImplementerCtx = PipelineContext[BlueprintImplementerMetadata]
+
+
+class ReportStep(BaseStep[BlueprintImplementerMetadata]):
     """Generate final markdown report of all subtask statuses.
 
     This step creates a summary report showing the completion status
@@ -33,31 +38,25 @@ class ReportStep(Step[Any]):
         """
         super().__init__(name=name or "Report", slug=slug or "report")
 
-    def execute(
-        self, ctx: object, metadata: BlueprintImplementerMetadata
-    ) -> StepResult[str]:
+    def _execute(
+        self, ctx: BlueprintImplementerCtx
+    ) -> ExecutionResult[BlueprintImplementerCtx]:
         """Execute the report generation logic.
 
         Args:
-            ctx: Pipeline context containing dynamic_fields with target_dir
-            metadata: BlueprintImplementerMetadata with completion statistics
+            ctx: Pipeline context containing metadata with completion stats and
+                dynamic_fields with target_dir
 
         Returns:
-            StepResult with generated markdown report on success, or error message
+            ExecutionResult with updated context on success, or error
         """
-        # Use dynamic_fields instead of direct ctx attribute access (parent spec Section 2.4)
-        from opencode_pipelines.core.models import PipelineContext
-
-        typed_ctx = ctx if isinstance(ctx, PipelineContext) else None
-        if not typed_ctx:
-            return StepResult(
-                success=False,
-                error="ctx must be a PipelineContext",
-                data=None,
-            )
-
-        target_dir_val = typed_ctx.dynamic_fields.get("target_dir")
         from typing import cast
+
+        metadata = ctx.metadata
+
+        target_dir_val = (
+            ctx.dynamic_fields.get("target_dir") if ctx.dynamic_fields else None
+        )
 
         report_lines: list[str] = [
             "# Blueprint Implementer Report",
@@ -78,4 +77,8 @@ class ReportStep(Step[Any]):
         report_content = "\n".join(report_lines)
         report_path.write_text(report_content, encoding="utf-8")
 
-        return StepResult(success=True, data=report_content)
+        return ExecutionResult(success=True, data=ctx)
+
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step's slug matches."""
+        return self.slug == slug

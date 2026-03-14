@@ -16,8 +16,13 @@ from datetime import datetime
 from pathlib import Path
 import re
 
+from typing import Any as TypingAny
+
 from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.step_base import BasePipelineStep
+from opencode_pipelines.qa.models import QACtx
 
 # ── Data classes ──────────────────────────────────────────────────────────────
 
@@ -489,9 +494,20 @@ class ReportStep(BasePipelineStep):
         """Determine if this step should run in the current context."""
         return True
 
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step or any child steps contain the given slug.
+
+        Args:
+            slug: The slug to search for
+
+        Returns:
+            True if the slug is found in this step or any children
+        """
+        return self.slug == slug
+
     def _execute(
-        self, context: PipelineContext[Any], pipeline_outcome: str = "complete"
-    ) -> Path:  # type: ignore[override]
+        self, ctx: QACtx, pipeline_outcome: str = "complete"
+    ) -> ExecutionResult[QACtx]:  # type: ignore[override]
         """
         Generate report.md in ctx.run_dir.
 
@@ -504,16 +520,16 @@ class ReportStep(BasePipelineStep):
         print("    Generating Report")
         print("──────────────────────────────────────")
 
-        plan_path: Path = context.plan
-        run_dir: Path = context.run_dir
-        project_root: Path = Path(context.runner.project_root)
+        plan_path: Path = ctx.plan
+        run_dir: Path = ctx.run_dir
+        project_root: Path = Path(ctx.runner.project_root)
 
         # Read plan - use EAFY pattern (try-except) instead of LBYL to prevent TOCTOU race conditions
         try:
             plan_text = plan_path.read_text(encoding="utf-8")
         except FileNotFoundError:
             print("  ⚠️  Plan file not found — skipping report.")
-            return run_dir / "report.md"
+            return ExecutionResult(success=True, data=ctx)
         gaps = _parse_gaps(plan_text)
         loop_count = _parse_loop_count(plan_text)
         source_rel = _parse_source_path(plan_text)
@@ -630,7 +646,7 @@ class ReportStep(BasePipelineStep):
         print(f"  ⏳ Pending: {pending}")
         print(f"  Report:    {report_path}")
 
-        return report_path
+        return ExecutionResult(success=True, data=ctx)
 
 
 # ── Main entry point ──────────────────────────────────────────────────────────
