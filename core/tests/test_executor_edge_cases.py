@@ -19,9 +19,6 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from opencode_pipelines.core.exceptions import (
-    HumanReviewRequired,
-)
 from opencode_pipelines.core.executor import ExecutionTrace, PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps.fn import FnStep
@@ -848,7 +845,7 @@ class TestGenericStepHandling:
         def raising_step(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            raise HumanReviewRequired("Human review required")
+            raise ValueError("Human review required")
 
         step: FnStep[MetadataFixture] = FnStep(
             name="Raising Step", slug="raising_step", fn=raising_step

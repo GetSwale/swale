@@ -5,12 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Generic, TypeVar
 
-from opencode_pipelines.core.exceptions import (
-    HumanReviewRequired,
-    MaxLoopsExceeded,
-    NonTestEditsDetected,
-    PipelineStop,
-)
 from opencode_pipelines.core.execution.base import (
     StrategyRegistry,
     get_strategy_registry,
@@ -170,21 +164,6 @@ class PipelineExecutor(Generic[T]):
             result = self._visit(blueprint, ctx)
             self._middleware_chain.after_all(result)
             return result
-        except (
-            PipelineStop,
-            MaxLoopsExceeded,
-            HumanReviewRequired,
-            NonTestEditsDetected,
-        ) as e:
-            try:
-                self._middleware_chain.on_exception(blueprint, ctx, e)
-            except (AttributeError, TypeError) as middleware_error:
-                import traceback
-
-                print(f"⚠️  Middleware on_exception failed: {middleware_error}")
-                print(traceback.format_exc())
-            raise
-
         except Exception as e:
             slug = getattr(blueprint, "slug", "unknown")
 

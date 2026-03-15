@@ -35,7 +35,6 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 PHP_EXCLUDE = {"tests", "Tests", "vendor", "node_modules", ".opencode"}
 from typing import TYPE_CHECKING
 
-from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.plan import (
     PlanFile,
     plan_is_complete,
@@ -92,24 +91,17 @@ class PlanStep(BaseStep[QAMetadata]):
     def __init__(self) -> None:
         super().__init__(name="Planning", slug="plan")
 
-    def run(self, context: QACtx) -> QACtx:
+    def run(self, context: QACtx) -> ExecutionResult[QACtx]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             context: The current pipeline context
 
         Returns:
-            The updated context from ExecutionResult
+            Updated context wrapped in ExecutionResult
         """
         result = self._execute(context)
-        if result.success:
-            assert result.data is not None
-            return result.data
-        raise PipelineStop(
-            f"Plan step failed: {result.error.message}"
-            if result.error
-            else "Plan step failed"
-        )
+        return result
 
     def contains_slug(self, slug: str) -> bool:
         """Check if this step contains the given slug.
@@ -224,8 +216,13 @@ class PlanStep(BaseStep[QAMetadata]):
                 PlanFile(ctx.plan, schema=QASchema()).append_activity(
                     f"Orchestrator: Plan validation failed after {max_retries} attempts — {failure_summary}",
                 )
-                raise PipelineStop(
-                    f"Planner produced an invalid plan after {max_retries} attempts: {failure_summary}"
+                return ExecutionResult(
+                    success=False,
+                    error=Error(
+                        category=ErrorCategory.STEP_EXECUTION_ERROR,
+                        message=f"Planner produced an invalid plan after {max_retries} attempts: {failure_summary}",
+                        details={"reasons": reasons},
+                    ),
                 )
 
         snapshot_plan(ctx.plan, ctx.run_dir, "planned")

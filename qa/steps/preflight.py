@@ -16,7 +16,6 @@ from pathlib import Path
 import shutil
 import sys
 
-from opencode_pipelines.core.exceptions import PreflightFailed
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.runner import CommandRunner
@@ -30,22 +29,17 @@ class PreflightStep(BaseStep[QAMetadata]):
     def __init__(self) -> None:
         super().__init__(name="Preflight", slug="preflight")
 
-    def run(self, ctx: QACtx) -> QACtx:
+    def run(self, ctx: QACtx) -> ExecutionResult[QACtx]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             ctx: The current pipeline context
 
         Returns:
-            The updated context from ExecutionResult
+            Updated context wrapped in ExecutionResult
         """
         result = self._execute(ctx)
-        if result.success:
-            assert result.data is not None
-            return result.data
-        raise PreflightFailed(
-            result.error.message if result.error else "Preflight check failed"
-        )
+        return result
 
     def should_run(self, ctx: QACtx) -> bool:
         """Determine if this step should run in the current context."""
@@ -148,21 +142,17 @@ class PreflightStep(BaseStep[QAMetadata]):
         return ExecutionResult(success=True, data=ctx)
 
 
-def run(ctx: QACtx) -> QACtx:
+def run(ctx: QACtx) -> ExecutionResult[QACtx]:
     """Execute preflight checks (standalone helper).
 
     Args:
         ctx: The current pipeline context
 
     Returns:
-        Updated context after execution
+        Updated context after execution wrapped in ExecutionResult
     """
     step = PreflightStep()
-    result = step._execute(ctx)
-    if result.success:
-        assert result.data is not None
-        return result.data
-    raise PreflightFailed(result.error.message if result.error else "Preflight check failed")
+    return step._execute(ctx)
 
 
 def main(runner: CommandRunner | None = None) -> None:
@@ -192,14 +182,11 @@ def main(runner: CommandRunner | None = None) -> None:
         data_root=Path(),
     )
 
-    try:
-        # Instantiate and run the class
-        step = PreflightStep()
-        result = step._execute(ctx)
-        if not result.success:
-            raise PreflightFailed(result.error.message if result.error else "Preflight check failed")
-    except PreflightFailed as e:
-        print(f"Preflight failed: {e}", file=sys.stderr)
+    # Instantiate and run the class
+    step = PreflightStep()
+    result = step._execute(ctx)
+    if not result.success:
+        print(f"Preflight failed: {result.error.message}", file=sys.stderr)
         sys.exit(1)
 
 

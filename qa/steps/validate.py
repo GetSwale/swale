@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING
 
 # Import domain types for status checking
 from opencode_pipelines.core.domain_types import ImplementationStatus, ValidationStatus
-from opencode_pipelines.core.exceptions import PipelineStop
 
 # NEW imports - ADD THESE:
 from opencode_pipelines.core.models.error import Error, ErrorCategory
@@ -279,7 +278,7 @@ def main(runner: CommandRunner | None = None) -> None:
         # We don't have a specific run_dir, so we'll use the plan's directory
         # as a fallback run_dir for logs if needed, but run() will try to
         # read tests.exitcode from it.
-        metadata = QAResultMetadata(
+        metadata = QAMetadata(
             php_file=Path("unknown.php"),  # Not used by run()
             rel_path="unknown.php",
             rel_noext="unknown",
@@ -314,8 +313,8 @@ def main(runner: CommandRunner | None = None) -> None:
                     needs_attention.append(
                         f"{plan} ({state_after.validation_status.value if state_after.validation_status else 'UNKNOWN'})"
                     )
-        except PipelineStop as e:
-            print(f"    ⚠️  {e}")
+        except Exception as e:
+            print(f"    ❌  Unexpected error: {e}")
             errors += 1
             exit_code = 1
         except Exception as e:

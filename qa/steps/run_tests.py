@@ -22,7 +22,6 @@ from pathlib import Path
 import sys
 
 # NEW imports - ADD THESE:
-from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.models.metadata import ResultMetadata
@@ -55,24 +54,16 @@ class RunTestsStep(BaseStep[QAMetadata]):
     def __init__(self) -> None:
         super().__init__(name="Run Tests", slug="run_tests")
 
-    def run(self, context: QACtx) -> QACtx:
+    def run(self, context: QACtx) -> ExecutionResult[QACtx]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             context: The current pipeline context
 
         Returns:
-            The updated context from ExecutionResult
+            Updated context wrapped in ExecutionResult
         """
-        result = self._execute(context)
-        if result.success:
-            assert result.data is not None
-            return result.data
-        raise PipelineStop(
-            f"Run tests failed: {result.error.message}"
-            if result.error
-            else "Run tests failed"
-        )
+        return self._execute(context)
 
     def contains_slug(self, slug: str) -> bool:
         """Check if this step contains the given slug.
@@ -270,25 +261,17 @@ class RunTestsStep(BaseStep[QAMetadata]):
             )
 
 
-def run(ctx: QACtx) -> QACtx:
+def run(ctx: QACtx) -> ExecutionResult[QACtx]:
     """Execute run tests logic (standalone).
 
     Args:
         ctx: The current pipeline context
 
     Returns:
-        Updated context after execution
+        Updated context after execution wrapped in ExecutionResult
     """
     step = RunTestsStep()
-    result = step._execute(ctx)
-    if result.success:
-        assert result.data is not None
-        return result.data
-    raise PipelineStop(
-        f"Run tests failed: {result.error.message}"
-        if result.error
-        else "Run tests failed"
-    )
+    return step._execute(ctx)
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -318,7 +301,7 @@ def main(runner: CommandRunner | None = None) -> None:
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
 
-    metadata = QAResultMetadata(
+    metadata = QAMetadata(
         php_file=php_file,
         rel_path=str(php_file),
         rel_noext=str(php_file.with_suffix("")),

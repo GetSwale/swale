@@ -22,10 +22,9 @@ import sys
 
 # NEW imports - ADD THESE:
 from opencode_pipelines.core.domain_types import PlanStatus
-from opencode_pipelines.core.exceptions import HumanReviewRequired, PipelineStop
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.metadata import ResultMetadata
+from opencode_pipelines.core.models.metadata import ResultMetadata as Metadata
 from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.steps.base import BaseStep
@@ -95,9 +94,7 @@ class ReviewStep(BaseStep[QAMetadata]):
                     message="Plan requires human review",
                     details={"plan": str(ctx.plan)},
                 ),
-                metadata=Metadata.from_dict(
-                    {"retryable": False}
-                ),  # Human review required - not retryable
+                # Retry info tracked via error details instead of ResultMetadata
             )
 
         # Check if plan is already reviewed unless force is set
@@ -198,7 +195,7 @@ def main(runner: CommandRunner | None = None) -> None:
     errors = 0
 
     for plan in plans:
-        metadata = QAResultMetadata(
+        metadata = QAMetadata(
             php_file=Path("unknown.php"),
             rel_path=str(plan).replace(".testing-plan.md", ".php"),
             rel_noext=str(plan).replace(".testing-plan.md", ""),
@@ -224,10 +221,8 @@ def main(runner: CommandRunner | None = None) -> None:
                 errors += 1
             else:
                 reviewed += 1
-        except HumanReviewRequired:
-            print(f"⛔  Skipping (requires human review): {ctx.plan}")
-        except PipelineStop:
-            print(f"    ⚠️  Pipeline stopped for {ctx.plan}")
+        except Exception as e:
+            print(f"    ❌  Unexpected error for {ctx.plan}: {e}")
             errors += 1
 
         print()

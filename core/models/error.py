@@ -106,18 +106,24 @@ __all__ = ["ErrorCategory"]
 class Error:
     """Base error type for ExecutionResult.
 
-    This is the ONLY error class in core that all domains can use.
-    Domain-specific errors extend this base class with additional fields.
+    Cross-language compatible via category string + details dict.
+    Python runtime has access to original_exception for isinstance() checks.
+    Excluded from JSON serialization via custom encoder.
 
     Attributes:
         category: Typed classification of the error (for filtering, logging)
         message: Human-readable error description
         details: Optional structured data about the failure
+        original_exception: Original exception object for Python runtime access (excluded from serialization)
     """
 
     category: ErrorCategory
     message: str
     details: dict[str, object] = field(default_factory=dict)
+    
+    # Python-only: Original exception object for isinstance() checks
+    # Excluded from JSON serialization via custom encoder
+    original_exception: Exception | None = None
 
 
 __all__.extend(["Error", "ErrorCategory"])
@@ -135,6 +141,7 @@ class StepError(Error):
         details: Inherited from Error
         step_slug: The slug of the step that failed (optional)
         attempt_count: How many attempts were made before failure (optional)
+        original_exception: Original exception object for Python runtime access (excluded from serialization)
     """
 
     step_slug: str | None = None

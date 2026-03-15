@@ -39,22 +39,28 @@ class FnStep(BaseStep[T], Generic[T]):
     def _execute(self, ctx: PipelineContext[T]) -> ExecutionResult[PipelineContext[T]]:
         """Execute the wrapped callable function.
 
-        Returns:
-            ExecutionResult with updated context on success
+        All exceptions are caught and stored as original_exception for Python runtime access.
+        The error is returned via ExecutionResult(success=False) for functional handling.
 
-        Raises:
-            Exception: Only for truly unexpected errors (programming bugs)
+        Returns:
+            ExecutionResult with updated context on success, or Error on failure
         """
         try:
             result = self.fn(ctx)
             return ExecutionResult(success=True, data=result)
         except Exception as e:
+            # Catch ALL exceptions and store original exception for Python runtime access
             return ExecutionResult(
                 success=False,
                 error=StepError(
                     category=ErrorCategory.STEP_EXECUTION_ERROR,
-                    message=f"FnStep execution failed: {e}",
+                    message="FnStep execution failed",  # Keep message descriptive
+                    details={
+                        "exception_type": f"{type(e).__module__}.{type(e).__name__}",
+                        "exception_message": str(e),
+                    },
                     step_slug=self.slug,
+                    original_exception=e,  # Store for Python isinstance() checks
                 ),
             )
 

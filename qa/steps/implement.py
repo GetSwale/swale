@@ -25,11 +25,9 @@ if TYPE_CHECKING:
 
 # Import core types
 from opencode_pipelines.core.domain_types import ImplementationStatus
-from opencode_pipelines.core.exceptions import NonTestEditsDetected, PipelineStop
 from opencode_pipelines.core.gating import create_gating_manager_from_context
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.metadata import ResultMetadata
 from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
 from opencode_pipelines.core.runner import CommandRunner, translate_args
 from opencode_pipelines.core.steps.base import BaseStep
@@ -140,9 +138,6 @@ class ImplementStep(BaseStep[QAMetadata]):
                     message=f"Implementer failed with exit code {ec}",
                     details={"exit_code": ec, "log_path": str(log)},
                 ),
-                metadata=Metadata.from_dict(
-                    {"retryable": True}
-                ),  # Implementer can be retried on failure
             )
 
         # Post-agent validation - explicit check, not exception
@@ -194,9 +189,6 @@ class ImplementStep(BaseStep[QAMetadata]):
                         message="Non-test edits detected",
                         details={"requires_human_review": True},
                     ),
-                    metadata=Metadata.from_dict(
-                        {"retryable": False}
-                    ),  # Non-test edits require human review, not retry
                 )
         except Exception as e:
             return ExecutionResult(
@@ -260,7 +252,7 @@ def main(runner: CommandRunner | None = None) -> None:
 
         gating = create_gating_manager_from_context(None)
 
-        metadata = QAResultMetadata(
+        metadata = QAMetadata(
             php_file=Path("unknown.php"),
             rel_path="unknown.php",
             rel_noext="unknown",
@@ -280,12 +272,13 @@ def main(runner: CommandRunner | None = None) -> None:
 
         try:
             step = ImplementStep()
-            step._execute(ctx)
-            implemented += 1
-        except (PipelineStop, NonTestEditsDetected) as e:
-            print(f"    ⚠️  Implementation failed for {plan}: {e}")
-            errors += 1
-            exit_code = 1
+            result = step._execute(ctx)
+            if not result.success:
+                print(f"    ⚠️  Implementation failed for {plan}: {result.error.message}")
+                errors += 1
+                exit_code = 1
+            else:
+                implemented += 1
         except Exception as e:
             print(f"    ❌  Unexpected error for {plan}: {e}")
             errors += 1

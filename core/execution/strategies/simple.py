@@ -9,12 +9,6 @@ if TYPE_CHECKING:
     from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.steps.base import BaseStep
 
-from opencode_pipelines.core.exceptions import (
-    HumanReviewRequired,
-    MaxLoopsExceeded,
-    NonTestEditsDetected,
-    PipelineStop,
-)
 from opencode_pipelines.core.execution.base import ExecutionStrategy
 from opencode_pipelines.core.steps.fn import FnStep
 
@@ -38,8 +32,8 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         step: BaseStep[T],
         context: PipelineContext[T],
         executor: PipelineExecutor[T],
-    ) -> PipelineContext[T]:
-        """Execute a simple step and return updated context.
+    ) -> object:  # Returns ExecutionResult[PipelineContext[T]] or raises RuntimeError
+        """Execute a simple step and return result.
 
         Args:
             step: The FnStep instance to execute (type-checked at runtime)
@@ -47,12 +41,12 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             executor: PipelineExecutor for trace recording and checkpoints
 
         Returns:
-            Updated PipelineContext after execution completes
+            ExecutionResult with updated context on success, or raises RuntimeError on unexpected failure
 
-        Raises:
-            RuntimeError: If step._execute() fails with unexpected exception
-            PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected:
-                Control-flow exceptions that propagate without wrapping
+        Note:
+            Exceptions from FnStep are now captured in ExecutionResult objects
+            rather than being re-raised. The functional error handling pattern is used.
+            The executor's _handle_result() will process the ExecutionResult.
         """
         if not isinstance(step, FnStep):
             raise TypeError(
@@ -73,12 +67,7 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
             return result
 
-        except (
-            PipelineStop,
-            MaxLoopsExceeded,
-            HumanReviewRequired,
-            NonTestEditsDetected,
-        ):
-            raise
         except Exception as e:
-            raise RuntimeError(f"Step '{fn_step.slug}' failed: {e}") from e
+            # Exceptions are now captured in ExecutionResult by FnStep, so this shouldn't happen
+            # If it does, wrap for debugging
+            raise RuntimeError(f"Step '{fn_step.slug}' failed unexpectedly: {e}") from e

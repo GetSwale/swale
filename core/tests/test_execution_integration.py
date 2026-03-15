@@ -1,24 +1,19 @@
-"""Integration tests for fixed exception handling in execution flow."""
+"""Integration tests for functional error handling in execution flow."""
 
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
-from opencode_pipelines.core.exceptions import (
-    HumanReviewRequired,
-    MaxLoopsExceeded,
-    NonTestEditsDetected,
-    PipelineStop,
-)
 from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.models.error import ErrorCategory, StepError
 from opencode_pipelines.core.models.models import PipelineMetadata
 from opencode_pipelines.core.steps.fn import FnStep
 
 
-class TestExecutionWithFixedExceptionHandling:
-    """Integration tests to verify exception handling fixes don't break execution."""
+class TestExecutionWithFunctionalErrorHandling:
+    """Integration tests to verify functional error handling works correctly."""
 
     @pytest.fixture
     def mock_context(self, tmp_path: Path) -> PipelineContext[object]:
@@ -32,19 +27,14 @@ class TestExecutionWithFixedExceptionHandling:
             dynamic_fields={},
         )
 
-    def test_executor_handles_pipeline_stop_correctly(self, tmp_path: Path) -> None:
-        """Verify PipelineStop exceptions are captured in ExecutionResult.
-
-        With FnStep's functional pattern, ALL exceptions (including control-flow ones)
-        are caught and returned as ExecutionResult(success=False). The executor then
-        processes these results appropriately.
-        """
-        from opencode_pipelines.core.models.error import ErrorCategory, StepError
+    def test_executor_handles_exception_with_original_exception(self, tmp_path: Path) -> None:
+        """Verify exceptions are captured with original_exception for isinstance() checks."""
+        from opencode_pipelines.core.steps.fn import FnStep
         
         executor = PipelineExecutor[object]()
 
         def failing_step(ctx: PipelineContext) -> PipelineContext:
-            raise PipelineStop("Test stop")
+            raise ValueError("Test error")
 
         ctx = PipelineContext(
             runner=MagicMock(),
@@ -55,19 +45,23 @@ class TestExecutionWithFixedExceptionHandling:
         )
 
         # FnStep catches the exception and returns ExecutionResult(success=False)
-        result = executor.execute(
-            FnStep(name="test", slug="test_step", fn=failing_step), ctx
-        )
+        step = FnStep(name="test", slug="test_step", fn=failing_step)
+        result = step._execute(ctx)
         
-        # Verify execution completed (didn't raise) but marked as failed via metadata error tracking
-        assert result is not None
+        # Verify execution captured error with original_exception
+        assert not result.success, "Result should be failed"
+        assert result.error is not None, "Error should be present"
+        assert result.error.original_exception is not None, "Original exception should be stored"
+        assert isinstance(result.error.original_exception, ValueError), "Should be ValueError"
 
-    def test_executor_handles_runtime_error_correctly(self, tmp_path: Path) -> None:
-        """Verify RuntimeError exceptions are captured in ExecutionResult."""
+    def test_executor_handles_runtime_error_with_metadata(self, tmp_path: Path) -> None:
+        """Verify exceptions include metadata for cross-language access."""
+        from opencode_pipelines.core.steps.fn import FnStep
+        
         executor = PipelineExecutor[object]()
 
         def failing_step(ctx: PipelineContext) -> PipelineContext:
-            raise ValueError("Original error")
+            raise TypeError("Original error")
 
         ctx = PipelineContext(
             runner=MagicMock(),
@@ -77,82 +71,16 @@ class TestExecutionWithFixedExceptionHandling:
             dynamic_fields={},
         )
 
-        # FnStep catches the exception and returns ExecutionResult(success=False)
-        result = executor.execute(
-            FnStep(name="test", slug="test_step", fn=failing_step), ctx
-        )
+        step = FnStep(name="test", slug="test_step", fn=failing_step)
+        result = step._execute(ctx)
         
-        # Verify execution completed (didn't raise) but marked as failed
-        assert result is not None
+        # Verify error has metadata for cross-language access
+        assert not result.success
+        assert result.error is not None
+        assert "exception_type" in result.error.details, "Exception type should be in details"
+        assert "exception_message" in result.error.details, "Exception message should be in details"
 
-    def test_executor_handles_max_loops_exceeded(self, tmp_path: Path) -> None:
-        """Verify MaxLoopsExceeded exceptions are captured in ExecutionResult."""
-        executor = PipelineExecutor[object]()
 
-        def failing_step(ctx: PipelineContext) -> PipelineContext:
-            raise MaxLoopsExceeded("Max loops reached")
-
-        ctx = PipelineContext(
-            runner=MagicMock(),
-            plan=tmp_path / "test.md",
-            run_dir=tmp_path / "run",
-            metadata=PipelineMetadata(),
-            dynamic_fields={},
-        )
-
-        # FnStep catches the exception and returns ExecutionResult(success=False)
-        result = executor.execute(
-            FnStep(name="test", slug="test_step", fn=failing_step), ctx
-        )
-        
-        # Verify execution completed (didn't raise) but marked as failed
-        assert result is not None
-
-    def test_executor_handles_human_review_required(self, tmp_path: Path) -> None:
-        """Verify HumanReviewRequired exceptions are captured in ExecutionResult."""
-        executor = PipelineExecutor[object]()
-
-        def failing_step(ctx: PipelineContext) -> PipelineContext:
-            raise HumanReviewRequired("Human review needed")
-
-        ctx = PipelineContext(
-            runner=MagicMock(),
-            plan=tmp_path / "test.md",
-            run_dir=tmp_path / "run",
-            metadata=PipelineMetadata(),
-            dynamic_fields={},
-        )
-
-        # FnStep catches the exception and returns ExecutionResult(success=False)
-        result = executor.execute(
-            FnStep(name="test", slug="test_step", fn=failing_step), ctx
-        )
-        
-        # Verify execution completed (didn't raise) but marked as failed
-        assert result is not None
-
-    def test_executor_handles_non_test_edits_detected(self, tmp_path: Path) -> None:
-        """Verify NonTestEditsDetected exceptions are captured in ExecutionResult."""
-        executor = PipelineExecutor[object]()
-
-        def failing_step(ctx: PipelineContext) -> PipelineContext:
-            raise NonTestEditsDetected("Unexpected edits detected")
-
-        ctx = PipelineContext(
-            runner=MagicMock(),
-            plan=tmp_path / "test.md",
-            run_dir=tmp_path / "run",
-            metadata=PipelineMetadata(),
-            dynamic_fields={},
-        )
-
-        # FnStep catches the exception and returns ExecutionResult(success=False)
-        result = executor.execute(
-            FnStep(name="test", slug="test_step", fn=failing_step), ctx
-        )
-        
-        # Verify execution completed (didn't raise) but marked as failed
-        assert result is not None
 
 
 class TestMiddlewareExceptionHandling:
