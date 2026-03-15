@@ -326,7 +326,7 @@ class TestExecutionFlowWithConditionals:
 
             return step_fn
 
-        # Create sequence where tactical is a child of parent
+        # Create sequence with tactical as a nested StepSequence (not wrapped in FnStep)
         seq: StepSequence[MetadataFixture] = StepSequence()
         seq.add_step(FnStep("plan", "plan", make_step("plan")))
         seq.add_step(FnStep("review", "review", make_step("review")))
@@ -335,14 +335,8 @@ class TestExecutionFlowWithConditionals:
         tactical_seq.add_step(FnStep("implement", "impl", make_step("implement")))
         tactical_seq.add_step(FnStep("run_tests", "tests", make_step("run_tests")))
 
-        # Wrap with parent that has child_slugs - use a wrapper step
-        def run_tactical(c: PipelineContext[MetadataFixture]) -> PipelineContext[MetadataFixture]:
-            result = tactical_seq._execute(c)
-            if result.success and result.data is not None:
-                return result.data
-            return c
-
-        seq.add_step(FnStep("tactical", "tactical", run_tactical))
+        # Add tactical sequence directly (not wrapped in FnStep) so gating can find impl slug
+        seq.add_sequence(tactical_seq)
 
         # Start from implement (child of tactical)
         from opencode_pipelines.core.gating import create_gating_manager_from_context
@@ -357,7 +351,7 @@ class TestExecutionFlowWithConditionals:
         executor: PipelineExecutor[Any] = PipelineExecutor()
         executor.execute(seq, ctx)
 
-        # Should skip plan, review; run tactical (because it contains implement)
+        # Should skip plan, review; run tactical (because it contains impl slug)
         assert executed == ["implement", "run_tests"], (
             f"Should start from child slug: {executed}"
         )
