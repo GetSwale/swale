@@ -24,7 +24,8 @@ from opencode_pipelines.core.exceptions import (
 )
 from opencode_pipelines.core.executor import ExecutionTrace, PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps import LoopSequence, SimpleStep, StepSequence
+from opencode_pipelines.core.steps.fn import FnStep
+from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
 from opencode_pipelines.core.tests.conftest import MetadataFixture
 
 if TYPE_CHECKING:
@@ -42,7 +43,7 @@ def executor() -> PipelineExecutor[MetadataFixture]:
 
 
 @pytest.fixture
-def basic_step() -> SimpleStep[MetadataFixture]:
+def basic_step() -> FnStep[MetadataFixture]:
     """Create a simple test step."""
 
     def dummy_fn(
@@ -50,7 +51,7 @@ def basic_step() -> SimpleStep[MetadataFixture]:
     ) -> PipelineContext[MetadataFixture]:
         return ctx
 
-    return SimpleStep(name="Dummy Step", slug="dummy_step", fn=dummy_fn)
+    return FnStep(name="Dummy Step", slug="dummy_step", fn=dummy_fn)
 
 
 @pytest.fixture
@@ -158,10 +159,10 @@ class TestIndexBasedStartAt:
 
         start_at=-1 should execute only the last step in a sequence.
         """
-        steps: list[SimpleStep[MetadataFixture]] = [
-            SimpleStep(name="Step A", slug="step_a", fn=lambda c: c),
-            SimpleStep(name="Step B", slug="step_b", fn=lambda c: c),
-            SimpleStep(name="Step C", slug="step_c", fn=lambda c: c),
+        steps: list[FnStep[MetadataFixture]] = [
+            FnStep(name="Step A", slug="step_a", fn=lambda c: c),
+            FnStep(name="Step B", slug="step_b", fn=lambda c: c),
+            FnStep(name="Step C", slug="step_c", fn=lambda c: c),
         ]
 
         # Set start_at to -1 (last step) using replace with valid slot key
@@ -188,10 +189,10 @@ class TestIndexBasedStartAt:
 
         start_at=-100 on a 3-step sequence should execute all steps.
         """
-        steps: list[SimpleStep[MetadataFixture]] = [
-            SimpleStep(name="Step A", slug="step_a", fn=lambda c: c),
-            SimpleStep(name="Step B", slug="step_b", fn=lambda c: c),
-            SimpleStep(name="Step C", slug="step_c", fn=lambda c: c),
+        steps: list[FnStep[MetadataFixture]] = [
+            FnStep(name="Step A", slug="step_a", fn=lambda c: c),
+            FnStep(name="Step B", slug="step_b", fn=lambda c: c),
+            FnStep(name="Step C", slug="step_c", fn=lambda c: c),
         ]
 
         ctx = pipeline_context_with_gating.replace(start_at=-100)  # Out of bounds
@@ -215,10 +216,10 @@ class TestIndexBasedStartAt:
 
         start_at=9999 on a 3-step sequence should skip all steps.
         """
-        steps: list[SimpleStep[MetadataFixture]] = [
-            SimpleStep(name="Step A", slug="step_a", fn=lambda c: c),
-            SimpleStep(name="Step B", slug="step_b", fn=lambda c: c),
-            SimpleStep(name="Step C", slug="step_c", fn=lambda c: c),
+        steps: list[FnStep[MetadataFixture]] = [
+            FnStep(name="Step A", slug="step_a", fn=lambda c: c),
+            FnStep(name="Step B", slug="step_b", fn=lambda c: c),
+            FnStep(name="Step C", slug="step_c", fn=lambda c: c),
         ]
 
         ctx = pipeline_context_with_gating.replace(start_at=9999)  # Out of bounds
@@ -244,10 +245,10 @@ class TestIndexBasedStartAt:
         When start_at points to a slug that doesn't exist in the sequence,
         all steps should be skipped gracefully.
         """
-        steps: list[SimpleStep[MetadataFixture]] = [
-            SimpleStep(name="Step A", slug="step_a", fn=lambda c: c),
-            SimpleStep(name="Step B", slug="step_b", fn=lambda c: c),
-            SimpleStep(name="Step C", slug="step_c", fn=lambda c: c),
+        steps: list[FnStep[MetadataFixture]] = [
+            FnStep(name="Step A", slug="step_a", fn=lambda c: c),
+            FnStep(name="Step B", slug="step_b", fn=lambda c: c),
+            FnStep(name="Step C", slug="step_c", fn=lambda c: c),
         ]
 
         # Context already has start_at="step_b" from fixture
@@ -271,9 +272,9 @@ class TestIndexBasedStartAt:
         """Test edge cases mixing index and slug resolution patterns."""
 
         # Test case 1: Index-based start with nested sequences
-        inner_steps: list[SimpleStep[MetadataFixture]] = [
-            SimpleStep(name="Inner A", slug="inner_a", fn=lambda c: c),
-            SimpleStep(name="Inner B", slug="inner_b", fn=lambda c: c),
+        inner_steps: list[FnStep[MetadataFixture]] = [
+            FnStep(name="Inner A", slug="inner_a", fn=lambda c: c),
+            FnStep(name="Inner B", slug="inner_b", fn=lambda c: c),
         ]
 
         outer_sequence: StepSequence[MetadataFixture] = StepSequence()
@@ -295,9 +296,9 @@ class TestIndexBasedStartAt:
         pipeline_context_with_gating: PipelineContext[MetadataFixture],
     ) -> None:
         """Test that start_at=0 executes all steps from beginning."""
-        steps: list[SimpleStep[MetadataFixture]] = [
-            SimpleStep(name="Step A", slug="step_a", fn=lambda c: c),
-            SimpleStep(name="Step B", slug="step_b", fn=lambda c: c),
+        steps: list[FnStep[MetadataFixture]] = [
+            FnStep(name="Step A", slug="step_a", fn=lambda c: c),
+            FnStep(name="Step B", slug="step_b", fn=lambda c: c),
         ]
 
         ctx = pipeline_context_with_gating.replace(start_at=0)
@@ -319,7 +320,7 @@ class TestIndexBasedStartAt:
         pipeline_context_with_gating: PipelineContext[MetadataFixture],
     ) -> None:
         """Test index gating with single-step sequences."""
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Only Step", slug="only", fn=lambda c: c
         )
 
@@ -363,7 +364,7 @@ class TestGatingIntegrationFailures:
         # Remove gating from context using replace with valid slot key
         ctx = pipeline_context_with_gating.replace(gating=None)
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Test Step", slug="test_step", fn=lambda c: c
         )
 
@@ -398,7 +399,7 @@ class TestGatingIntegrationFailures:
             steps=[],
         )
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Inside Loop", slug="inside_loop", fn=lambda c: c
         )
         loop.add_step(step)
@@ -429,7 +430,7 @@ class TestGatingIntegrationFailures:
             steps=[],
         )
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Inside Loop", slug="inside_undefined", fn=lambda c: c
         )
         loop.add_step(step)
@@ -445,9 +446,9 @@ class TestGatingIntegrationFailures:
         """Test scenarios where gating is bypassed intentionally."""
 
         # When start_at matches exact slug, step should execute regardless of gating state
-        steps: list[SimpleStep[MetadataFixture]] = [
-            SimpleStep(name="Step A", slug="step_a", fn=lambda c: c),
-            SimpleStep(name="Step B", slug="step_b", fn=lambda c: c),
+        steps: list[FnStep[MetadataFixture]] = [
+            FnStep(name="Step A", slug="step_a", fn=lambda c: c),
+            FnStep(name="Step B", slug="step_b", fn=lambda c: c),
         ]
 
         # Context has start_at="step_b" from fixture
@@ -486,7 +487,7 @@ class TestGatingIntegrationFailures:
             steps=[],
         )
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Inside", slug="inside_type", fn=lambda c: c
         )
         loop.add_step(step)
@@ -520,7 +521,7 @@ class TestLoopBoundaryConditions:
             iteration_count[0] += 1
             return ctx
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Counting Step", slug="counting_step", fn=counting_fn
         )
 
@@ -561,10 +562,10 @@ class TestLoopBoundaryConditions:
             inner_iterations[0] += 1
             return ctx
 
-        outer_step: SimpleStep[MetadataFixture] = SimpleStep(
+        outer_step: FnStep[MetadataFixture] = FnStep(
             name="Outer", slug="outer_loop", fn=outer_fn
         )
-        inner_step: SimpleStep[MetadataFixture] = SimpleStep(
+        inner_step: FnStep[MetadataFixture] = FnStep(
             name="Inner", slug="inner_loop", fn=inner_fn
         )
 
@@ -604,7 +605,7 @@ class TestLoopBoundaryConditions:
             # Exit after 2 iterations regardless of max_loops
             return iteration_count[0] < 2
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Conditioned Step",
             slug="conditioned_step",
             fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
@@ -648,7 +649,7 @@ class TestLoopBoundaryConditions:
             values.append(new_value)
             return ctx
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Accumulating Step", slug="accumulating_step", fn=accumulating_fn
         )
 
@@ -698,7 +699,7 @@ class TestCheckpointFailurePaths:
         with patch("os.mkdir", side_effect=PermissionError("Permission denied")):
             # Executor should catch and log, not crash
             result = executor.execute(
-                SimpleStep(name="Test", slug="test_perm", fn=lambda c: c),
+                FnStep(name="Test", slug="test_perm", fn=lambda c: c),
                 pipeline_context_with_gating,
             )
 
@@ -805,7 +806,7 @@ class TestGenericStepHandling:
         Callable functions should be wrapped and executed even without slug.
         """
         # Create a simple step (all steps have slug via SimpleStep)
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Callable Step", slug="callable_step", fn=lambda c: c
         )
 
@@ -824,7 +825,7 @@ class TestGenericStepHandling:
             trace_enabled=False
         )
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Test", slug="trace_test", fn=lambda c: c
         )
 
@@ -848,7 +849,7 @@ class TestGenericStepHandling:
         ) -> PipelineContext[MetadataFixture]:
             raise HumanReviewRequired("Human review required")
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Raising Step", slug="raising_step", fn=raising_step
         )
 
@@ -871,7 +872,7 @@ class TestGenericStepHandling:
         ) -> PipelineContext[MetadataFixture]:
             raise ValueError("Random crash")
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Crashing Step", slug="crash_test", fn=crashing_step
         )
 
@@ -889,7 +890,7 @@ class TestGenericStepHandling:
         # This is implicitly tested by LoopSequence._execute() fallback path
         # The fallback executes steps directly without executor
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Legacy Step", slug="legacy_step", fn=lambda c: c
         )
         loop: LoopSequence[MetadataFixture] = LoopSequence(
@@ -964,7 +965,7 @@ class TestEdgeCaseScenarios:
         """
         # Create 3 levels of nesting
         level3: StepSequence[MetadataFixture] = StepSequence()
-        level3.add_step(SimpleStep(name="L3", slug="l3_step", fn=lambda c: c))
+        level3.add_step(FnStep(name="L3", slug="l3_step", fn=lambda c: c))
 
         level2: StepSequence[MetadataFixture] = StepSequence()
         level2.add_step(level3)
@@ -1002,7 +1003,7 @@ class TestEdgeCaseScenarios:
         Steps with should_run=False should be skipped and recorded in trace.
         """
 
-        class SkipStep(SimpleStep[MetadataFixture]):
+        class SkipStep(FnStep[MetadataFixture]):
             def should_run(self, ctx: PipelineContext[MetadataFixture]) -> bool:
                 return False
 
@@ -1023,7 +1024,7 @@ class TestEdgeCaseScenarios:
 
         Hyphens should be sanitized to underscores for attribute access.
         """
-        step = SimpleStep[MetadataFixture](
+        step = FnStep[MetadataFixture](
             name="Hyphen Step", slug="my-custom-slug", fn=lambda c: c
         )
 
@@ -1063,7 +1064,7 @@ class TestPerformanceScenarios:
             iteration_count[0] += 1
             return ctx
 
-        step: SimpleStep[MetadataFixture] = SimpleStep(
+        step: FnStep[MetadataFixture] = FnStep(
             name="Counting", slug="high_iter", fn=counting_fn
         )
 

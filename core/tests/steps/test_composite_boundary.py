@@ -29,7 +29,8 @@ from opencode_pipelines.core.steps.composite import (
     LoopSequence,
     StepSequence,
 )
-from opencode_pipelines.core.steps.simple import SimpleStep
+from opencode_pipelines.core.steps.composite import CompositeStep
+from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.qa.models import QAMetadata
 
 # ============================================================================
@@ -99,7 +100,7 @@ class TestLoopBoundaryConditions:
             iteration_count[0] += 1
             return ctx
 
-        step: SimpleStep[QAMetadata] = SimpleStep(
+        step: FnStep[QAMetadata] = FnStep(
             name="Counting Step", slug="counting_step", fn=counting_fn
         )
 
@@ -124,7 +125,7 @@ class TestLoopBoundaryConditions:
         LoopSequence.should_run() uses dynamic_fields for iteration count storage.
         Direct attributes are not supported due to __slots__ on PipelineContext.
         """
-        step: SimpleStep[QAMetadata] = SimpleStep(
+        step: FnStep[QAMetadata] = FnStep(
             name="Test", slug="test_attr", fn=lambda c: c
         )
 
@@ -168,7 +169,7 @@ class TestLoopBoundaryConditions:
         def failing_condition(ctx: PipelineContext[QAMetadata]) -> bool:
             return iteration_count[0] < 2
 
-        step: SimpleStep[QAMetadata] = SimpleStep(
+        step: FnStep[QAMetadata] = FnStep(
             name="Conditioned Step",
             slug="conditioned_step",
             fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
@@ -206,10 +207,10 @@ class TestLoopBoundaryConditions:
             inner_iterations[0] += 1
             return ctx
 
-        outer_step: SimpleStep[QAMetadata] = SimpleStep(
+        outer_step: FnStep[QAMetadata] = FnStep(
             name="Outer", slug="outer_loop", fn=outer_fn
         )
-        inner_step: SimpleStep[QAMetadata] = SimpleStep(
+        inner_step: FnStep[QAMetadata] = FnStep(
             name="Inner", slug="inner_loop", fn=inner_fn
         )
 
@@ -261,7 +262,7 @@ class TestLoopBoundaryConditions:
         """
         iteration_count: list[int] = [0]
 
-        step: SimpleStep[QAMetadata] = SimpleStep(
+        step: FnStep[QAMetadata] = FnStep(
             name="Always Runs",
             slug="always_runs",
             fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
@@ -300,7 +301,7 @@ class TestLegacyAPIEdgeCases:
         CompositeStep.contains_slug() should recursively search through deeply nested structures.
         """
         # Create 4 levels of nesting
-        level4: SimpleStep[Any] = SimpleStep(
+        level4: FnStep[Any] = FnStep(
             name="L4", slug="level_4_step", fn=lambda c: c
         )
 
@@ -378,7 +379,7 @@ class TestFallbackPaths:
             dynamic_fields={},
         )
 
-        step: SimpleStep[QAMetadata] = SimpleStep(
+        step: FnStep[QAMetadata] = FnStep(
             name="Fallback Step", slug="fallback_step", fn=lambda c: c
         )
 
@@ -421,7 +422,7 @@ class TestFallbackPaths:
             return ctx
 
         sequence: StepSequence[Any] = StepSequence()
-        sequence.add_step(SimpleStep(name="Tracked", slug="tracked_step", fn=tracking_fn))
+        sequence.add_step(FnStep(name="Tracked", slug="tracked_step", fn=tracking_fn))
 
         from opencode_pipelines.core.gating import create_gating_manager_from_context
 
@@ -567,7 +568,7 @@ class TestCompositeStepBaseBehavior:
         Sequences should recursively find slugs in their children.
         """
         sequence: StepSequence[Any] = StepSequence()
-        step: SimpleStep[object] = SimpleStep(
+        step: FnStep[object] = FnStep(
             name="Child", slug="child_slug", fn=lambda c: c
         )
         sequence.add_step(step)
@@ -590,7 +591,7 @@ def test_performance_high_iteration_loop(
     """
     iteration_count = [0]
 
-    step: SimpleStep[QAMetadata] = SimpleStep(
+    step: FnStep[QAMetadata] = FnStep(
         name="High Iter",
         slug="high_iter_step",
         fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,

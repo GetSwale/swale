@@ -10,8 +10,14 @@ if TYPE_CHECKING:
 # Import here to avoid circular imports
 # Type alias for clarity when referencing standards enforcer-specific context
 from opencode_pipelines.core.models.models import PipelineContext
+from collections.abc import Callable
+from typing import TYPE_CHECKING, TypeAlias
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models.models import PipelineContext
+
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
-from opencode_pipelines.core.steps.simple import SimpleStep
+from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.standards_enforcer.models import StandardsEnforcerMetadata
 
 StandardsEnforcerCtx: TypeAlias = PipelineContext[StandardsEnforcerMetadata]
@@ -47,9 +53,9 @@ def _noop_step(ctx: PipelineContext[StandardsEnforcerMetadata]) -> PipelineConte
 # Main pipeline definition
 standards_enforcer_pipeline: StepSequence[StandardsEnforcerMetadata] = (
     StepSequence[StandardsEnforcerMetadata]()
-    .add_step(SimpleStep("Baseline Assessment", "baseline_assessment", _noop_step))
-    .add_step(SimpleStep("Ruff Autofix", "ruff_autofix", _noop_step))
-    .add_step(SimpleStep("Ruff Format", "ruff_format", _noop_step))
+    .add_step(FnStep("Baseline Assessment", "baseline_assessment", _noop_step))
+    .add_step(FnStep("Ruff Autofix", "ruff_autofix", _noop_step))
+    .add_step(FnStep("Ruff Format", "ruff_format", _noop_step))
     .add_sequence(
         LoopSequence[StandardsEnforcerMetadata](
             name="Type Fixes Loop",
@@ -57,9 +63,9 @@ standards_enforcer_pipeline: StepSequence[StandardsEnforcerMetadata] = (
             max_loops=5,
             condition=lambda c: should_continue_type_loop(c),
             steps=StepSequence[StandardsEnforcerMetadata]()
-            .add_step(SimpleStep("Discover Files", "discover_files", _noop_step))
+            .add_step(FnStep("Discover Files", "discover_files", _noop_step))
             .add_step(
-                SimpleStep(
+                FnStep(
                     "Process Files with Retry Queue",
                     "process_files_with_retry_queue",
                     _noop_step,
@@ -74,9 +80,9 @@ standards_enforcer_pipeline: StepSequence[StandardsEnforcerMetadata] = (
             max_loops=3,
             condition=lambda c: c.metadata.pytest_failed > 0,
             steps=StepSequence[StandardsEnforcerMetadata]()
-            .add_step(SimpleStep("Run Pytest", "run_pytest", _noop_step))
+            .add_step(FnStep("Run Pytest", "run_pytest", _noop_step))
             .add_step(
-                SimpleStep(
+                FnStep(
                     "Fix Test Regressions",
                     "fix_test_regressions",
                     _noop_step,
@@ -84,5 +90,5 @@ standards_enforcer_pipeline: StepSequence[StandardsEnforcerMetadata] = (
             ),
         )
     )
-    .add_step(SimpleStep("Generate Report", "generate_report", _noop_step))
+    .add_step(FnStep("Generate Report", "generate_report", _noop_step))
 )

@@ -13,7 +13,7 @@ from opencode_pipelines.core.exceptions import (
 )
 from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps import SimpleStep
+from opencode_pipelines.core.steps.fn import FnStep
 
 
 class TestExecutionWithFixedExceptionHandling:
@@ -39,7 +39,7 @@ class TestExecutionWithFixedExceptionHandling:
         # Should re-raise PipelineStop
         with pytest.raises(PipelineStop) as exc_info:
             executor.execute(
-                SimpleStep(name="test", slug="test_step", fn=failing_step), ctx
+                FnStep(name="test", slug="test_step", fn=failing_step), ctx
             )
 
         assert str(exc_info.value) == "Test stop"
@@ -64,7 +64,7 @@ class TestExecutionWithFixedExceptionHandling:
         # Should wrap in RuntimeError with cause
         with pytest.raises(RuntimeError) as exc_info:
             executor.execute(
-                SimpleStep(name="test", slug="test_step", fn=failing_step), ctx
+                FnStep(name="test", slug="test_step", fn=failing_step), ctx
             )
 
         assert isinstance(exc_info.value.__cause__, ValueError)
@@ -90,7 +90,7 @@ class TestExecutionWithFixedExceptionHandling:
         # Should re-raise MaxLoopsExceeded
         with pytest.raises(MaxLoopsExceeded) as exc_info:
             executor.execute(
-                SimpleStep(name="test", slug="test_step", fn=failing_step), ctx
+                FnStep(name="test", slug="test_step", fn=failing_step), ctx
             )
 
         assert str(exc_info.value) == "Max loops reached"
@@ -115,7 +115,7 @@ class TestExecutionWithFixedExceptionHandling:
         # Should re-raise HumanReviewRequired
         with pytest.raises(HumanReviewRequired) as exc_info:
             executor.execute(
-                SimpleStep(name="test", slug="test_step", fn=failing_step), ctx
+                FnStep(name="test", slug="test_step", fn=failing_step), ctx
             )
 
         assert str(exc_info.value) == "Human review needed"
@@ -140,7 +140,7 @@ class TestExecutionWithFixedExceptionHandling:
         # Should re-raise NonTestEditsDetected
         with pytest.raises(NonTestEditsDetected) as exc_info:
             executor.execute(
-                SimpleStep(name="test", slug="test_step", fn=failing_step), ctx
+                FnStep(name="test", slug="test_step", fn=failing_step), ctx
             )
 
         assert str(exc_info.value) == "Unexpected edits detected"
@@ -164,7 +164,7 @@ class TestMiddlewareExceptionHandling:
 
         chain = MiddlewareChain([FailingMiddleware()])
         mock_runner = MagicMock()
-        step = SimpleStep(name="test", slug="test_step", fn=lambda ctx: ctx)
+        step = FnStep(name="test", slug="test_step", fn=lambda ctx: ctx)
         ctx = PipelineContext[object](
             runner=mock_runner,
             plan=Path("/tmp/test.md"),

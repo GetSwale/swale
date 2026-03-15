@@ -16,13 +16,13 @@ from opencode_pipelines.core.exceptions import (
     PipelineStop,
 )
 from opencode_pipelines.core.execution.base import ExecutionStrategy
-from opencode_pipelines.core.steps.simple import SimpleStep
+from opencode_pipelines.core.steps.fn import FnStep
 
 T = TypeVar("T")
 
 
 class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
-    """Execution strategy for SimpleStep instances.
+    """Execution strategy for FnStep instances.
 
     Handles execution of leaf nodes in the step tree:
     - Records step execution trace
@@ -42,7 +42,7 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         """Execute a simple step and return updated context.
 
         Args:
-            step: The SimpleStep instance to execute (type-checked at runtime)
+            step: The FnStep instance to execute (type-checked at runtime)
             context: Current pipeline execution context
             executor: PipelineExecutor for trace recording and checkpoints
 
@@ -54,21 +54,21 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             PipelineStop, MaxLoopsExceeded, HumanReviewRequired, NonTestEditsDetected:
                 Control-flow exceptions that propagate without wrapping
         """
-        if not isinstance(step, SimpleStep):
+        if not isinstance(step, FnStep):
             raise TypeError(
-                f"SimpleExecutionStrategy requires SimpleStep, got {type(step)}"
+                f"SimpleExecutionStrategy requires FnStep, got {type(step)}"
             )
 
-        simple_step: SimpleStep[T] = step
+        fn_step: FnStep[T] = step
 
-        executor._record_run(simple_step.slug)
+        executor._record_run(fn_step.slug)
 
         try:
-            if hasattr(simple_step, "_execute"):
-                result = simple_step._execute(context)
+            if hasattr(fn_step, "_execute"):
+                result = fn_step._execute(context)
             else:
                 raise AttributeError(
-                    f"Step '{simple_step.slug}' has no _execute method"
+                    f"Step '{fn_step.slug}' has no _execute method"
                 )
 
             return result
@@ -81,4 +81,4 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         ):
             raise
         except Exception as e:
-            raise RuntimeError(f"Step '{simple_step.slug}' failed: {e}") from e
+            raise RuntimeError(f"Step '{fn_step.slug}' failed: {e}") from e

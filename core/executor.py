@@ -16,7 +16,7 @@ from opencode_pipelines.core.execution.base import (
     get_strategy_registry,
 )
 from opencode_pipelines.core.execution.middleware import MiddlewareChain
-from opencode_pipelines.core.steps import LoopSequence, SimpleStep, StepSequence
+from opencode_pipelines.core.steps import FnStep, LoopSequence, StepSequence
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.models import PipelineContext
@@ -71,7 +71,7 @@ class PipelineExecutor(Generic[T]):
 
     Strategy Pattern Implementation:
         _register_strategies() maps step types to execution strategies:
-            - SimpleStep → SimpleExecutionStrategy (direct _execute())
+            - FnStep → SimpleExecutionStrategy (direct _execute())
             - StepSequence → SequenceExecutionStrategy (visitor pattern for nested steps)
             - LoopSequence → LoopExecutionStrategy (iteration tracking + double-gating)
 
@@ -397,30 +397,6 @@ class PipelineExecutor(Generic[T]):
 
         return False
 
-    def _visit_simple(
-        self, step: SimpleStep[T], ctx: PipelineContext[T]
-    ) -> PipelineContext[T]:
-        """Execute a SimpleStep (kept for backward compatibility)."""
-        self._record_run(step.slug)
-
-        try:
-            if hasattr(step, "_execute"):
-                result = step._execute(ctx)
-            else:
-                raise AttributeError(f"Step '{step.slug}' has no _execute method")
-
-            return result
-
-        except (
-            PipelineStop,
-            MaxLoopsExceeded,
-            HumanReviewRequired,
-            NonTestEditsDetected,
-        ):
-            raise
-        except Exception as e:
-            raise RuntimeError(f"Step '{step.slug}' failed: {e}") from e
-
     def _record_run(self, slug: str) -> None:
         """Record step execution in trace.
 
@@ -444,7 +420,7 @@ def run_pipeline(blueprint: BaseStep[T], ctx: PipelineContext[T]) -> PipelineCon
     """Run a pipeline with the executor.
 
     Args:
-        blueprint: A StepSequence or SimpleStep to execute
+        blueprint: A StepSequence or FnStep to execute
         ctx: The pipeline context
 
     Returns:

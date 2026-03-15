@@ -216,7 +216,7 @@ def test_integration_with_real_registry_config(tmp_path: Path) -> None:
     """Test full integration with real PipelineRegistry and PipelineConfiguration."""
     from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
     from opencode_pipelines.core.pipeline_registry import PipelineRegistry
-    from opencode_pipelines.core.steps.simple import SimpleStep
+    from opencode_pipelines.core.steps.fn import FnStep
 
     registry: PipelineRegistry[MetadataFixture] = PipelineRegistry()
     config: PipelineConfiguration = PipelineConfiguration(
@@ -236,8 +236,8 @@ def test_integration_with_real_registry_config(tmp_path: Path) -> None:
     ) -> PipelineContext[MetadataFixture]:
         return ctx
 
-    step_1 = SimpleStep(name="Step 1", slug="step_1", fn=test_step_1)
-    step_2 = SimpleStep(name="Step 2", slug="step_2", fn=test_step_2)
+    step_1 = FnStep(name="Step 1", slug="step_1", fn=test_step_1)
+    step_2 = FnStep(name="Step 2", slug="step_2", fn=test_step_2)
 
     registry.register_step(step_1)
     registry.register_step(step_2)
