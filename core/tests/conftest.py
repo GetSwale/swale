@@ -1,15 +1,19 @@
 """Test fixtures with explicit dependency injection patterns."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import pytest
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models.error import Error
 
 from opencode_pipelines.core.interfaces import (
     CommandRunnerProtocol,
     GatingManagerProtocol,
 )
+from opencode_pipelines.core.models.metadata import ResultMetadata
 from opencode_pipelines.core.models.models import (
     ImplementationStatus,
     PipelineContext,
@@ -49,12 +53,18 @@ class MetadataFixture(PipelineMetadata):
         rel_path: Relative path to PHP file (test-specific)
         rel_noext: Relative path without extension (test-specific)
         test_exit_code: Last test run exit code (test-specific)
+        error_history: List of errors encountered during execution (Phase 0 addition)
+        last_error: Most recent error from step execution (Phase 0 addition)
     """
     # Test-specific fields for core pipeline testing
     php_file: Path | None = None
     rel_path: str | None = None
     rel_noext: str | None = None
     test_exit_code: int | None = None
+    
+    # Phase 0: Error tracking fields (inherited from Metadata)
+    error_history: list["Error"] = field(default_factory=list)
+    last_error: "Error | None" = None
 
     def rehydrate_from_dict(self, data: dict[str, str]) -> None:
         """Restore domain-specific fields from checkpoint data.
@@ -84,6 +94,8 @@ class MetadataFixture(PipelineMetadata):
         self.validation_status = ValidationStatus(
             data.get("validation_status", ValidationStatus.NOT_STARTED)
         )
+        
+
 
 
 class MockCommandRunner:

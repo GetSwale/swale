@@ -29,7 +29,8 @@ from opencode_pipelines.core.steps.composite import (
     LoopSequence,
     StepSequence,
 )
-from opencode_pipelines.core.steps.simple import SimpleStep
+from opencode_pipelines.core.steps.composite import CompositeStep
+from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.qa.models import QAMetadata
 
 # ============================================================================
@@ -99,7 +100,7 @@ class TestLoopBoundaryConditions:
             iteration_count[0] += 1
             return ctx
 
-        step: SimpleStep[QAMetadata] = SimpleStep(
+        step: FnStep[QAMetadata] = FnStep(
             name="Counting Step", slug="counting_step", fn=counting_fn
         )
 
@@ -110,7 +111,7 @@ class TestLoopBoundaryConditions:
             condition=None,  # Always continue
             steps=[],
         )
-        loop.add(step)
+        loop.add_step(step)
 
         loop._execute(sample_context)
 
@@ -124,7 +125,7 @@ class TestLoopBoundaryConditions:
         LoopSequence.should_run() uses dynamic_fields for iteration count storage.
         Direct attributes are not supported due to __slots__ on PipelineContext.
         """
-        step: SimpleStep[QAMetadata] = SimpleStep(
+        step: FnStep[QAMetadata] = FnStep(
             name="Test", slug="test_attr", fn=lambda c: c
         )
 
@@ -135,7 +136,7 @@ class TestLoopBoundaryConditions:
             condition=None,
             steps=[],
         )
-        loop.add(step)
+        loop.add_step(step)
 
         # Test with dynamic_fields - iteration 3 < 5, so should_run returns True
         ctx_with_dynamic = sample_context.replace(
@@ -168,7 +169,7 @@ class TestLoopBoundaryConditions:
         def failing_condition(ctx: PipelineContext[QAMetadata]) -> bool:
             return iteration_count[0] < 2
 
-        step: SimpleStep[QAMetadata] = SimpleStep(
+        step: FnStep[QAMetadata] = FnStep(
             name="Conditioned Step",
             slug="conditioned_step",
             fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
@@ -181,7 +182,7 @@ class TestLoopBoundaryConditions:
             condition=failing_condition,
             steps=[],
         )
-        loop.add(step)
+        loop.add_step(step)
 
         loop._execute(sample_context)
 
@@ -206,10 +207,10 @@ class TestLoopBoundaryConditions:
             inner_iterations[0] += 1
             return ctx
 
-        outer_step: SimpleStep[QAMetadata] = SimpleStep(
+        outer_step: FnStep[QAMetadata] = FnStep(
             name="Outer", slug="outer_loop", fn=outer_fn
         )
-        inner_step: SimpleStep[QAMetadata] = SimpleStep(
+        inner_step: FnStep[QAMetadata] = FnStep(
             name="Inner", slug="inner_loop", fn=inner_fn
         )
 
@@ -217,7 +218,7 @@ class TestLoopBoundaryConditions:
         inner_loop: LoopSequence[Any] = LoopSequence(
             name="Inner Loop", slug="inner_loop", max_loops=2, condition=None, steps=[]
         )
-        inner_loop.add(inner_step)
+        inner_loop.add_step(inner_step)
 
         outer_loop: LoopSequence[Any] = LoopSequence(
             name="Outer Loop",
@@ -226,7 +227,7 @@ class TestLoopBoundaryConditions:
             condition=None,
             steps=[inner_loop],  # Nested loop as step
         )
-        outer_loop.add(outer_step)
+        outer_loop.add_step(outer_step)
 
         outer_loop._execute(sample_context)
 
@@ -261,7 +262,7 @@ class TestLoopBoundaryConditions:
         """
         iteration_count: list[int] = [0]
 
-        step: SimpleStep[QAMetadata] = SimpleStep(
+        step: FnStep[QAMetadata] = FnStep(
             name="Always Runs",
             slug="always_runs",
             fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
@@ -274,7 +275,7 @@ class TestLoopBoundaryConditions:
             condition=None,
             steps=[],
         )
-        loop.add(step)
+        loop.add_step(step)
 
         loop._execute(sample_context)
 
@@ -289,15 +290,8 @@ class TestLoopBoundaryConditions:
 class TestLegacyAPIEdgeCases:
     """Test legacy API edge cases and backward compatibility."""
 
-    def test_add_fn_none_raises_valueerror(
-        self, basic_sequence: StepSequence[object]
-    ) -> None:
-        """Test that add() with fn=None raises ValueError.
-
-        The legacy add(slug, name, fn) API requires fn to be provided.
-        """
-        with pytest.raises(ValueError, match="fn must be provided"):
-            basic_sequence.add("test_slug", "Test Name", fn=None)
+    # REMOVED: Legacy API tests - .add() method has been removed entirely
+    # These tests are no longer applicable since the old add(slug, name, fn) API is gone
 
     def test_contains_slug_deep_nesting_3plus_levels(
         self, sample_context: PipelineContext[QAMetadata]
@@ -307,57 +301,25 @@ class TestLegacyAPIEdgeCases:
         CompositeStep.contains_slug() should recursively search through deeply nested structures.
         """
         # Create 4 levels of nesting
-        level4: SimpleStep[Any] = SimpleStep(
+        level4: FnStep[Any] = FnStep(
             name="L4", slug="level_4_step", fn=lambda c: c
         )
 
         seq: StepSequence[object] = StepSequence()
-        seq.add(level4)
+        seq.add_step(level4)
 
         loop: LoopSequence[Any] = LoopSequence(
             name="Level 2", slug="level_2_loop", max_loops=1, condition=None, steps=[]
         )
-        loop.add(seq)
+        loop.add_step(seq)
 
         outer: StepSequence[object] = StepSequence()
-        outer.add(loop)
+        outer.add_step(loop)
 
         # Test contains_slug works through all levels
         assert outer.contains_slug("level_4_step") is True
         assert outer.contains_slug("level_2_loop") is True
         assert outer.contains_slug("nonexistent") is False
-
-    def test_legacy_add_with_callable(
-        self, basic_sequence: StepSequence[object]
-    ) -> None:
-        """Test legacy add() with callable function.
-
-        The old API should support adding steps via slug/name/fn parameters.
-        """
-        executed: list[bool] = []
-
-        def test_fn(ctx: PipelineContext[Any]) -> PipelineContext[Any]:
-            executed.append(True)
-            return ctx
-
-        basic_sequence.add("test_slug", "Test Name", fn=test_fn)
-
-        assert len(basic_sequence.steps) == 1
-        assert basic_sequence.steps[0].slug == "test_slug"
-
-    def test_legacy_add_with_stepsequence(
-        self, basic_sequence: StepSequence[object]
-    ) -> None:
-        """Test legacy add() with nested StepSequence.
-
-        The old API should support nesting StepSequence objects.
-        """
-        inner: StepSequence[object] = StepSequence()
-        inner.add(SimpleStep(name="Inner", slug="inner", fn=lambda c: c))
-
-        basic_sequence.add("nested_slug", "Nested Name", fn=inner)
-
-        assert len(basic_sequence.steps) == 1
 
     def test_legacy_api_max_loops_default(self) -> None:
         """Test that LoopSequence defaults to max_loops=1.
@@ -417,7 +379,7 @@ class TestFallbackPaths:
             dynamic_fields={},
         )
 
-        step: SimpleStep[QAMetadata] = SimpleStep(
+        step: FnStep[QAMetadata] = FnStep(
             name="Fallback Step", slug="fallback_step", fn=lambda c: c
         )
 
@@ -428,7 +390,7 @@ class TestFallbackPaths:
             condition=None,
             steps=[],
         )
-        loop.add(step)
+        loop.add_step(step)
 
         # Mock the import to fail - patch where it's imported (in composite module namespace during execution)
         with patch.dict("sys.modules", {"opencode_pipelines.core.executor": None}):
@@ -460,7 +422,7 @@ class TestFallbackPaths:
             return ctx
 
         sequence: StepSequence[Any] = StepSequence()
-        sequence.add(SimpleStep(name="Tracked", slug="tracked_step", fn=tracking_fn))
+        sequence.add_step(FnStep(name="Tracked", slug="tracked_step", fn=tracking_fn))
 
         from opencode_pipelines.core.gating import create_gating_manager_from_context
 
@@ -606,10 +568,10 @@ class TestCompositeStepBaseBehavior:
         Sequences should recursively find slugs in their children.
         """
         sequence: StepSequence[Any] = StepSequence()
-        step: SimpleStep[object] = SimpleStep(
+        step: FnStep[object] = FnStep(
             name="Child", slug="child_slug", fn=lambda c: c
         )
-        sequence.add(step)
+        sequence.add_step(step)
 
         assert sequence.contains_slug("child_slug") is True
 
@@ -629,7 +591,7 @@ def test_performance_high_iteration_loop(
     """
     iteration_count = [0]
 
-    step: SimpleStep[QAMetadata] = SimpleStep(
+    step: FnStep[QAMetadata] = FnStep(
         name="High Iter",
         slug="high_iter_step",
         fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
@@ -642,7 +604,7 @@ def test_performance_high_iteration_loop(
         condition=None,
         steps=[],
     )
-    loop.add(step)
+    loop.add_step(step)
 
     loop._execute(sample_context)
 

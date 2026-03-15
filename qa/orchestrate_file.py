@@ -62,11 +62,6 @@ class QAGatingManager(GatingManager):
         return 1
 
 
-from opencode_pipelines.core.exceptions import (
-    HumanReviewRequired,
-    MaxLoopsExceeded,
-    PipelineStop,
-)
 from opencode_pipelines.core.utils import in_git_repo
 from opencode_pipelines.qa.pipeline import QAPipeline
 from opencode_pipelines.qa.steps import review
@@ -238,22 +233,7 @@ def run_pipeline(
     # Create and run the QAPipeline
     pipeline = QAPipeline()
 
-    try:
-        pipeline.run_pipeline(ctx)
-    except MaxLoopsExceeded as e:
-        print(f"\n⏰  Max loops exceeded: {e}")
-        _generate_report(ctx, "max_loops")
-        sys.exit(1)
-
-    except HumanReviewRequired as e:
-        print(f"\n👁️  Human review required: {e}")
-        _generate_report(ctx, "human_review")
-        sys.exit(1)
-
-    except PipelineStop as e:
-        print(f"\n⛔  Pipeline stopped: {e}")
-        _generate_report(ctx, "stopped")
-        sys.exit(1)
+    pipeline.run_pipeline(ctx)
 
     print("════════════════════════════════════════")
     print("  ✅  Pipeline complete — passed")
@@ -296,7 +276,6 @@ if __name__ == "__main__":
     main()
 
 __all__ = [
-    "HumanReviewRequired",
     "PipelineContext",
     "QAGatingManager",
     "check_preexisting_diff",

@@ -22,7 +22,7 @@ class ExecutionStrategy(ABC, Generic[T]):
     the executor dispatcher.
 
     Each strategy handles a specific BaseStep subclass:
-    - SimpleExecutionStrategy: Handles SimpleStep (leaf nodes)
+    - SimpleExecutionStrategy: Handles FnStep (leaf nodes)
     - SequenceExecutionStrategy: Handles StepSequence (composite nodes)
     - LoopExecutionStrategy: Handles LoopSequence (iterative structures)
 
@@ -62,7 +62,7 @@ class StrategyRegistry(Generic[T]):
 
     Example:
         registry = StrategyRegistry()
-        registry.register(SimpleStep, SimpleExecutionStrategy())
+        registry.register(FnStep, SimpleExecutionStrategy())
         strategy = registry.get(type(some_step))
     """
 
@@ -74,7 +74,7 @@ class StrategyRegistry(Generic[T]):
         """Register an execution strategy for a specific step type.
 
         Args:
-            step_type: The concrete BaseStep subclass type (e.g., SimpleStep)
+            step_type: The concrete BaseStep subclass type (e.g., FnStep)
             strategy: The ExecutionStrategy implementation for this type
         """
         self._strategies[step_type] = strategy
@@ -120,7 +120,7 @@ def get_strategy_registry() -> StrategyRegistry[object]:
 
     Returns:
         StrategyRegistry with all standard strategies registered:
-        - SimpleStep → SimpleExecutionStrategy
+        - FnStep → SimpleExecutionStrategy
         - StepSequence → SequenceExecutionStrategy
         - LoopSequence → LoopExecutionStrategy
     """
@@ -131,10 +131,10 @@ def get_strategy_registry() -> StrategyRegistry[object]:
     from opencode_pipelines.core.execution.strategies.simple import (
         SimpleExecutionStrategy,
     )
-    from opencode_pipelines.core.steps import LoopSequence, SimpleStep, StepSequence
+    from opencode_pipelines.core.steps import FnStep, LoopSequence, StepSequence
 
     registry: StrategyRegistry[object] = StrategyRegistry()
-    registry.register(SimpleStep, SimpleExecutionStrategy())
+    registry.register(FnStep, SimpleExecutionStrategy())
     registry.register(StepSequence, SequenceExecutionStrategy())
     registry.register(LoopSequence, LoopExecutionStrategy())
 

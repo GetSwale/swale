@@ -1,19 +1,10 @@
-# Core package exports - exceptions
+# Core package exports - exceptions (deprecated)
 
-"""Exception class exports from opencode_pipelines.core."""
+"""Exception class exports from opencode_pipelines.core.
 
-from opencode_pipelines.core.exceptions import (
-    HumanReviewRequired,
-    MaxLoopsExceeded,
-    NonTestEditsDetected,
-    PipelineStop,
-    PreflightFailed,
-)
+NOTE: These exception classes have been removed as they were never used in the codebase.
+The functional error handling pattern using ExecutionResult is now the standard approach.
+See ERROR_SERIALIZATION_SPEC.md for details on cross-language error handling.
+"""
 
-__all__ = [
-    "HumanReviewRequired",
-    "MaxLoopsExceeded",
-    "NonTestEditsDetected",
-    "PipelineStop",
-    "PreflightFailed",
-]
+__all__: list[str] = []  # No longer exporting exceptions

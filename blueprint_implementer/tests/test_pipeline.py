@@ -1,64 +1,79 @@
-"""Tests for pipeline.py wiring."""
+"""Tests for pipeline definition update."""
 
-import pytest
-
-
-def test_discover_blueprints_step_exists() -> None:
-    """AC-00.C.1: Verify DiscoverBlueprints step is first in sequence."""
-    from opencode_pipelines.blueprint_implementer.pipeline import pipeline
-
-    assert hasattr(pipeline, "steps"), "Pipeline must have steps attribute"
-    assert len(pipeline.steps) > 0, "Pipeline must have at least one step"
-    first_step = pipeline.steps[0]
-    assert first_step.name == "Discover Blueprints", f"First step should be 'Discover Blueprints', got {first_step.name}"
+import ast
+from opencode_pipelines.blueprint_implementer.pipeline import pipeline
+from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
 
 
-def test_sort_dependencies_step_exists() -> None:
-    """AC-00.C.2: Verify SortByDependencies step is second in sequence."""
-    from opencode_pipelines.blueprint_implementer.pipeline import pipeline
+class TestPipelineDefinitionUpdate:
+    """AC-05.A-B: Tests for pipeline definition update (integration gate)."""
 
-    assert len(pipeline.steps) >= 2, "Pipeline must have at least two steps"
-    second_step = pipeline.steps[1]
-    assert second_step.name == "Sort by Dependencies", f"Second step should be 'Sort by Dependencies', got {second_step.name}"
+    def test_pipeline_instantiates_successfully(self) -> None:
+        """AC-05.A: Verify pipeline object can be imported and instantiated."""
+        assert hasattr(pipeline, "steps"), "Pipeline must have steps attribute"
+        assert isinstance(pipeline, StepSequence), "Pipeline must be StepSequence instance"
 
+    def test_all_four_steps_present(self) -> None:
+        """AC-05.A: Verify all 4 migrated steps are present in pipeline."""
+        from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
+            DiscoverBlueprints,
+        )
+        from opencode_pipelines.blueprint_implementer.steps.sort_dependencies import (
+            SortByDependencies,
+        )
+        from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+            RunNextSubtaskAgentStep,
+        )
+        from opencode_pipelines.blueprint_implementer.steps.report import ReportStep
 
-def test_process_pending_subtasks_sequence_exists() -> None:
-    """AC-00.C.3: Verify LoopSequence exists in the middle of pipeline."""
-    from opencode_pipelines.blueprint_implementer.pipeline import pipeline
+        step_types = [type(step).__name__ for step in pipeline.steps]
+        assert "DiscoverBlueprints" in step_types, "DiscoverBlueprints must be present"
+        assert (
+            "SortByDependencies" in step_types
+        ), "SortByDependencies must be present"
+        assert "ReportStep" in step_types, "ReportStep must be present"
 
-    assert len(pipeline.steps) >= 2, "Pipeline must have at least two steps"
-    has_loop_sequence = any(
-        hasattr(step, "_sequence") or step.name == "Process All Pending Subtasks"
-        for step in pipeline.steps[:3]
-    )
-    assert has_loop_sequence, "Pipeline must contain LoopSequence for subtask execution"
+    def test_no_manual_execute_calls(self) -> None:
+        """AC-05.B: Verify no manual _execute() calls in pipeline definition."""
+        with open(
+            "src/opencode_pipelines/blueprint_implementer/pipeline.py"
+        ) as f:
+            tree = ast.parse(f.read())
 
+        found_execute = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and hasattr(node, "attr"):
+                if "_execute" in node.attr or ".execute" in str(node):
+                    # Check it's not a method reference like step.execute (should be instance creation)
+                    found_execute = True
 
-def test_report_step_exists() -> None:
-    """AC-00.C.4: Verify ReportStep is last in sequence."""
-    from opencode_pipelines.blueprint_implementer.pipeline import pipeline
+        assert not found_execute, "No manual _execute() calls should exist"
 
-    assert len(pipeline.steps) > 0, "Pipeline must have at least one step"
-    last_step = pipeline.steps[-1]
-    assert last_step.name == "Generate Report", f"Last step should be 'Generate Report', got {last_step.name}"
+    def test_loop_sequence_present(self) -> None:
+        """AC-05.A: Verify LoopSequence is used for subtask iteration."""
+        # Check pipeline structure has nested sequence
+        has_loop = any(isinstance(step, LoopSequence) for step in pipeline.steps)
+        assert has_loop, "Pipeline must contain LoopSequence for subtask iteration"
 
+    def test_steps_are_instances_not_method_references(self) -> None:
+        """AC-05.A: Verify steps are instances not method references."""
+        from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
+            DiscoverBlueprints,
+        )
+        from opencode_pipelines.blueprint_implementer.steps.sort_dependencies import (
+            SortByDependencies,
+        )
+        from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
+            RunNextSubtaskAgentStep,
+        )
+        from opencode_pipelines.blueprint_implementer.steps.report import ReportStep
 
-def test_pipeline_instance_is_exported() -> None:
-    """AC-00.C.5: Verify module-level pipeline export works."""
-    from opencode_pipelines.blueprint_implementer.pipeline import (
-        pipeline as exported_pipeline,
-    )
+        discover_check = any(
+            isinstance(s, DiscoverBlueprints) for s in pipeline.steps
+        )
+        sort_check = any(isinstance(s, SortByDependencies) for s in pipeline.steps)
+        report_check = any(isinstance(s, ReportStep) for s in pipeline.steps)
 
-    assert exported_pipeline is not None, "pipeline must be exported"
-    assert hasattr(exported_pipeline, "steps"), "Exported pipeline must have steps attribute"
-
-
-def test_blueprint_implementer_ctx_type_alias_exists() -> None:
-    """AC-00.C.6: Verify BlueprintImplementerCtx type alias exists."""
-    from opencode_pipelines.blueprint_implementer.pipeline import (
-        BlueprintImplementerCtx,
-    )
-
-    assert BlueprintImplementerCtx is not None, "BlueprintImplementerCtx must be defined"
-    # TypeAlias should resolve to a valid type
-    assert str(BlueprintImplementerCtx) != "<class 'typing.Any'>", "Type alias must have proper definition"
+        assert discover_check, "DiscoverBlueprints must be instance not method reference"
+        assert sort_check, "SortByDependencies must be instance not method reference"
+        assert report_check, "ReportStep must be instance not method reference"

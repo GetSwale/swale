@@ -1,16 +1,16 @@
 # Generic Pipeline Orchestrator
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Optional, TypeVar
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
     from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
+    from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 
-T = TypeVar("T")
 
-
-class PipelineOrchestrator(Generic[T]):
+class PipelineOrchestrator:
     """Generic pipeline orchestrator that works with registered steps.
 
     This class is intentionally domain-agnostic and does not depend on any
@@ -20,8 +20,8 @@ class PipelineOrchestrator(Generic[T]):
 
     def __init__(
         self,
-        registry: object | None = None,
-        config: object | None = None,
+        registry: "PipelineRegistry[object] | None" = None,
+        config: "PipelineConfiguration | None" = None,
         runner: Optional["CommandRunnerProtocol"] = None,
     ) -> None:
         from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
@@ -31,6 +31,13 @@ class PipelineOrchestrator(Generic[T]):
         self.config = config or PipelineConfiguration("generic", [], {}, {})
         self.runner = runner
 
+    def run_pipeline_with_config(
+        self, context: "PipelineContext[object]", config: "PipelineConfiguration"
+    ) -> None:
+        """Run the pipeline with a specific configuration."""
+        self.config = config
+        self.run_pipeline(context, config.step_sequence)
+
     def create_context(
         self,
         php_file: Path | None = None,
@@ -38,8 +45,8 @@ class PipelineOrchestrator(Generic[T]):
         rel_noext: str | None = None,
         plan: Path | None = None,
         run_dir: Path | None = None,
-        metadata: T | None = None,
-    ) -> "PipelineContext[T]":
+        metadata: object | None = None,
+    ) -> "PipelineContext[object]":
         """Create a generic pipeline context.
 
         This method is intentionally domain-agnostic and does not depend on any
@@ -66,12 +73,12 @@ class PipelineOrchestrator(Generic[T]):
         # This allows domain implementations like QAMetadata to store these values
         if metadata is not None and php_file is not None:
             try:
-                # Try to set php_file on metadata if it supports it
-                object.__setattr__(metadata, "php_file", php_file)  # type: ignore[attr-defined]
+                # Try to set php_file on metadata if it supports it (custom slots)
+                object.__setattr__(metadata, "php_file", php_file)
             except AttributeError:
                 pass  # Metadata doesn't support this attribute
 
-        ctx: PipelineContext[T] = PipelineContext[T](
+        ctx: PipelineContext[object] = PipelineContext[object](
             runner=self.runner,
             plan=plan,
             run_dir=run_dir,
@@ -81,7 +88,7 @@ class PipelineOrchestrator(Generic[T]):
         return ctx
 
     def run_pipeline(
-        self, context: "PipelineContext[T]", step_slugs: list[str] | None = None
+        self, context: "PipelineContext[object]", step_slugs: list[str] | None = None
     ) -> None:
         """Run the pipeline with the given context and step sequence."""
         if step_slugs is None:
@@ -90,14 +97,13 @@ class PipelineOrchestrator(Generic[T]):
 
         for slug in step_slugs:
             step = self.registry.get_step(slug)
-            if step and hasattr(step, "should_run") and not step.should_run(context):
+            if (
+                step
+                and hasattr(step, "should_run")
+                and not step.should_run(context)
+            ):
                 continue
             if step:
-                step._execute(context)  # Phase 1: All steps use _execute()
+                step._execute(context)
 
-    def run_pipeline_with_config(
-        self, context: "PipelineContext[object]", config: object
-    ) -> None:
-        """Run the pipeline with a specific configuration."""
-        self.config = config
-        self.run_pipeline(context, config.step_sequence)
+

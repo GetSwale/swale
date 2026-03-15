@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Generic, TypeVar
 
-from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.execution.base import ExecutionStrategy
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps.base import BaseStep
@@ -46,8 +45,9 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         Returns:
             Updated PipelineContext after all iterations complete
 
-        Raises:
-            PipelineStop: If raised by steps inside the loop (e.g., HumanReviewRequired)
+        Note:
+            Exceptions from inner steps are now captured in ExecutionResult objects
+            rather than being re-raised. The functional error handling pattern is used.
         """
         if not isinstance(step, LoopSequence):
             raise TypeError(
@@ -174,7 +174,7 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                     context = seq_strategy.execute(loop_step.steps, context, executor)  # type: ignore[arg-type]
                 else:
                     context = executor._visit(loop_step.steps, context)
-            except PipelineStop as e:
+            except Exception as e:
                 print(f"    ⚠️  {type(e).__name__}: {e}")
                 raise
 

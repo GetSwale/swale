@@ -1,155 +1,92 @@
-"""Integration tests for fixed exception handling in execution flow."""
+"""Integration tests for functional error handling in execution flow."""
 
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
-from opencode_pipelines.core.exceptions import (
-    HumanReviewRequired,
-    MaxLoopsExceeded,
-    NonTestEditsDetected,
-    PipelineStop,
-)
 from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps import SimpleStep
+from opencode_pipelines.core.models.error import ErrorCategory, StepError
+from opencode_pipelines.core.models.models import PipelineMetadata
+from opencode_pipelines.core.steps.fn import FnStep
 
 
-class TestExecutionWithFixedExceptionHandling:
-    """Integration tests to verify exception handling fixes don't break execution."""
+class TestExecutionWithFunctionalErrorHandling:
+    """Integration tests to verify functional error handling works correctly."""
 
-    def test_executor_handles_pipeline_stop_correctly(self) -> None:
-        """Verify PipelineStop is re-raised after middleware notification."""
-        mock_runner = MagicMock()
-
-        executor = PipelineExecutor[object]()
-
-        def failing_step(ctx: PipelineContext) -> PipelineContext:
-            raise PipelineStop("Test stop")
-
-        ctx = PipelineContext(
-            runner=mock_runner,
-            plan=Path("/tmp/test.md"),
-            run_dir=Path("/tmp/run"),
-            metadata=None,
+    @pytest.fixture
+    def mock_context(self, tmp_path: Path) -> PipelineContext[object]:
+        """Create a minimal context with proper metadata for testing."""
+        
+        return PipelineContext(
+            runner=MagicMock(),
+            plan=tmp_path / "test.md",
+            run_dir=tmp_path / "run",
+            metadata=PipelineMetadata(),
             dynamic_fields={},
         )
 
-        # Should re-raise PipelineStop
-        with pytest.raises(PipelineStop) as exc_info:
-            executor.execute(
-                SimpleStep(name="test", slug="test_step", fn=failing_step), ctx
-            )
-
-        assert str(exc_info.value) == "Test stop"
-
-    def test_executor_handles_runtime_error_correctly(self) -> None:
-        """Verify RuntimeError wraps original exception."""
-        mock_runner = MagicMock()
-
+    def test_executor_handles_exception_with_original_exception(self, tmp_path: Path) -> None:
+        """Verify exceptions are captured with original_exception for isinstance() checks."""
+        from opencode_pipelines.core.steps.fn import FnStep
+        
         executor = PipelineExecutor[object]()
 
         def failing_step(ctx: PipelineContext) -> PipelineContext:
-            raise ValueError("Original error")
+            raise ValueError("Test error")
 
         ctx = PipelineContext(
-            runner=mock_runner,
-            plan=Path("/tmp/test.md"),
-            run_dir=Path("/tmp/run"),
-            metadata=None,
+            runner=MagicMock(),
+            plan=tmp_path / "test.md",
+            run_dir=tmp_path / "run",
+            metadata=PipelineMetadata(),
             dynamic_fields={},
         )
 
-        # Should wrap in RuntimeError with cause
-        with pytest.raises(RuntimeError) as exc_info:
-            executor.execute(
-                SimpleStep(name="test", slug="test_step", fn=failing_step), ctx
-            )
+        # FnStep catches the exception and returns ExecutionResult(success=False)
+        step = FnStep(name="test", slug="test_step", fn=failing_step)
+        result = step._execute(ctx)
+        
+        # Verify execution captured error with original_exception
+        assert not result.success, "Result should be failed"
+        assert result.error is not None, "Error should be present"
+        assert result.error.original_exception is not None, "Original exception should be stored"
+        assert isinstance(result.error.original_exception, ValueError), "Should be ValueError"
 
-        assert isinstance(exc_info.value.__cause__, ValueError)
-        assert "Original error" in str(exc_info.value)
-
-    def test_executor_handles_max_loops_exceeded(self) -> None:
-        """Verify MaxLoopsExceeded is re-raised after middleware notification."""
-        mock_runner = MagicMock()
-
+    def test_executor_handles_runtime_error_with_metadata(self, tmp_path: Path) -> None:
+        """Verify exceptions include metadata for cross-language access."""
+        from opencode_pipelines.core.steps.fn import FnStep
+        
         executor = PipelineExecutor[object]()
 
         def failing_step(ctx: PipelineContext) -> PipelineContext:
-            raise MaxLoopsExceeded("Max loops reached")
+            raise TypeError("Original error")
 
         ctx = PipelineContext(
-            runner=mock_runner,
-            plan=Path("/tmp/test.md"),
-            run_dir=Path("/tmp/run"),
-            metadata=None,
+            runner=MagicMock(),
+            plan=tmp_path / "test.md",
+            run_dir=tmp_path / "run",
+            metadata=PipelineMetadata(),
             dynamic_fields={},
         )
 
-        # Should re-raise MaxLoopsExceeded
-        with pytest.raises(MaxLoopsExceeded) as exc_info:
-            executor.execute(
-                SimpleStep(name="test", slug="test_step", fn=failing_step), ctx
-            )
+        step = FnStep(name="test", slug="test_step", fn=failing_step)
+        result = step._execute(ctx)
+        
+        # Verify error has metadata for cross-language access
+        assert not result.success
+        assert result.error is not None
+        assert "exception_type" in result.error.details, "Exception type should be in details"
+        assert "exception_message" in result.error.details, "Exception message should be in details"
 
-        assert str(exc_info.value) == "Max loops reached"
 
-    def test_executor_handles_human_review_required(self) -> None:
-        """Verify HumanReviewRequired is re-raised after middleware notification."""
-        mock_runner = MagicMock()
-
-        executor = PipelineExecutor[object]()
-
-        def failing_step(ctx: PipelineContext) -> PipelineContext:
-            raise HumanReviewRequired("Human review needed")
-
-        ctx = PipelineContext(
-            runner=mock_runner,
-            plan=Path("/tmp/test.md"),
-            run_dir=Path("/tmp/run"),
-            metadata=None,
-            dynamic_fields={},
-        )
-
-        # Should re-raise HumanReviewRequired
-        with pytest.raises(HumanReviewRequired) as exc_info:
-            executor.execute(
-                SimpleStep(name="test", slug="test_step", fn=failing_step), ctx
-            )
-
-        assert str(exc_info.value) == "Human review needed"
-
-    def test_executor_handles_non_test_edits_detected(self) -> None:
-        """Verify NonTestEditsDetected is re-raised after middleware notification."""
-        mock_runner = MagicMock()
-
-        executor = PipelineExecutor[object]()
-
-        def failing_step(ctx: PipelineContext) -> PipelineContext:
-            raise NonTestEditsDetected("Unexpected edits detected")
-
-        ctx = PipelineContext(
-            runner=mock_runner,
-            plan=Path("/tmp/test.md"),
-            run_dir=Path("/tmp/run"),
-            metadata=None,
-            dynamic_fields={},
-        )
-
-        # Should re-raise NonTestEditsDetected
-        with pytest.raises(NonTestEditsDetected) as exc_info:
-            executor.execute(
-                SimpleStep(name="test", slug="test_step", fn=failing_step), ctx
-            )
-
-        assert str(exc_info.value) == "Unexpected edits detected"
 
 
 class TestMiddlewareExceptionHandling:
     """Tests to verify middleware errors don't break execution."""
 
-    def test_middleware_exception_handling(self) -> None:
+    def test_middleware_exception_handling(self, tmp_path: Path) -> None:
         """Verify middleware errors are logged but don't break execution."""
         from opencode_pipelines.core.execution.middleware import (
             ExecutionMiddleware,
@@ -164,12 +101,12 @@ class TestMiddlewareExceptionHandling:
 
         chain = MiddlewareChain([FailingMiddleware()])
         mock_runner = MagicMock()
-        step = SimpleStep(name="test", slug="test_step", fn=lambda ctx: ctx)
+        step = FnStep(name="test", slug="test_step", fn=lambda ctx: ctx)
         ctx = PipelineContext[object](
             runner=mock_runner,
-            plan=Path("/tmp/test.md"),
-            run_dir=Path("/tmp/run"),
-            metadata=None,
+            plan=tmp_path / "test.md",
+            run_dir=tmp_path / "run",
+            metadata=PipelineMetadata(),
             dynamic_fields={},
         )
 
@@ -180,19 +117,18 @@ class TestMiddlewareExceptionHandling:
             pytest.fail(f"Middleware error should not propagate: {e}")
 
 
-def test_checkpoint_middleware_type_compatibility() -> None:
+def test_checkpoint_middleware_type_compatibility(tmp_path: Path) -> None:
     """Verify CheckpointMiddleware type conversions work correctly."""
     from opencode_pipelines.core.checkpoint import (
         extract_loop_counters_from_context,
     )
-    from opencode_pipelines.core.models import PipelineContext
 
     mock_runner = MagicMock()
     ctx = PipelineContext[object](
         runner=mock_runner,
-        plan=Path("/tmp/test.md"),
-        run_dir=Path("/tmp/run"),
-        metadata=None,
+        plan=tmp_path / "test.md",
+        run_dir=tmp_path / "run",
+        metadata=PipelineMetadata(),
         dynamic_fields={"iteration_1": 5},
     )
 

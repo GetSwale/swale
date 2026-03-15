@@ -21,6 +21,11 @@ import os
 from pathlib import Path
 import sys
 
+# NEW imports - ADD THESE:
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
+from opencode_pipelines.core.models.metadata import ResultMetadata
+
 ROOT = Path(__file__).resolve().parent
 
 # Legacy locations (standalone scripts — imported by current unit tests)
@@ -49,11 +54,14 @@ class RunTestsStep(BaseStep[QAMetadata]):
     def __init__(self) -> None:
         super().__init__(name="Run Tests", slug="run_tests")
 
-    def run(self, context: QACtx) -> QACtx:
+    def run(self, context: QACtx) -> ExecutionResult[QACtx]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             context: The current pipeline context
+
+        Returns:
+            Updated context wrapped in ExecutionResult
         """
         return self._execute(context)
 
@@ -72,7 +80,15 @@ class RunTestsStep(BaseStep[QAMetadata]):
         """Determine if this step should run in the current context."""
         return True
 
-    def _execute(self, ctx: QACtx) -> QACtx:
+    def _execute(self, ctx: QACtx) -> ExecutionResult[QACtx]:
+        """Execute test running logic with explicit validation checks.
+
+        Args:
+            ctx: The current pipeline context
+
+        Returns:
+            ExecutionResult containing updated context or error state
+        """
         php_file = ctx.metadata.php_file
         run_dir = ctx.run_dir
         runner = ctx.runner
@@ -84,7 +100,13 @@ class RunTestsStep(BaseStep[QAMetadata]):
         if not module_root:
             print(f"Error: Could not infer module root from {php_file}")
             ctx.metadata.test_exit_code = 1
-            return ctx
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message=f"Could not infer module root from {php_file}",
+                ),
+            )
 
         # Ensure we use the full path for existence checks.
         # runner.project_root might be a string or Path.
@@ -225,11 +247,29 @@ class RunTestsStep(BaseStep[QAMetadata]):
 
         (run_dir / "tests.exitcode").write_text(str(total_ec))
         ctx.metadata.test_exit_code = total_ec
-        return ctx
+
+        if total_ec == 0:
+            return ExecutionResult(success=True, data=ctx)
+        else:
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message=f"Tests failed with exit code {total_ec}",
+                ),
+                metadata=ResultMetadata(_data={"retryable": True}),
+            )
 
 
-def run(ctx: QACtx) -> QACtx:
-    """Execute run tests logic (standalone)."""
+def run(ctx: QACtx) -> ExecutionResult[QACtx]:
+    """Execute run tests logic (standalone).
+
+    Args:
+        ctx: The current pipeline context
+
+    Returns:
+        Updated context after execution wrapped in ExecutionResult
+    """
     step = RunTestsStep()
     return step._execute(ctx)
 

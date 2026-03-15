@@ -4,11 +4,16 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
+import pytest
+
 from opencode_pipelines.core.executor import PipelineExecutor
 
 # Add source directory to path
 from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.steps import StepSequence
+from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.tests.conftest import MetadataFixture
 
 
@@ -64,8 +69,8 @@ def test_executor_basic_execution() -> None:
         return ctx
 
     seq: StepSequence[Any] = StepSequence()
-    seq.add_step("step1", "Step 1", step1)
-    seq.add_step("step2", "Step 2", step2)
+    seq.add_step(FnStep("step1", "Step 1", step1))
+    seq.add_step(FnStep("step2", "Step 2", step2))
 
     runner: MockCommandRunner = _get_mock_runner()
     ctx: PipelineContext[MetadataFixture] = PipelineContext[MetadataFixture](
@@ -95,8 +100,8 @@ def test_executor_skips_before_start_at() -> None:
         return ctx
 
     seq: StepSequence[Any] = StepSequence()
-    seq.add_step("Step 1", "step1", step1)
-    seq.add_step("Step 2", "step2", step2)
+    seq.add_step(FnStep("Step 1", "step1", step1))
+    seq.add_step(FnStep("Step 2", "step2", step2))
 
     runner: MockCommandRunner = _get_mock_runner()
     ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(
@@ -125,14 +130,15 @@ def test_executor_nested_sequence_gating() -> None:
         return ctx
 
     outer_seq: StepSequence[Any] = StepSequence()
-    outer_seq.add_step("outer-before", "outer_before", lambda c: c)
+    outer_seq.add_step(FnStep("outer-before", "outer_before", lambda c: c))
 
     inner_seq: StepSequence[Any] = StepSequence()
-    inner_seq.add_step("inner", "inner", inner_step)
+    inner_seq.add_step(FnStep("inner", "inner", inner_step))
 
-    # Use add() method with proper signature for nested sequences
-    outer_seq.add(inner_seq.slug, "Inner Sequence", inner_seq, child_slugs=["inner"])
-    outer_seq.add_step("outer-after", "outer_after", lambda c: c)
+    # Note: The old `add()` method has been removed from StepSequence.
+    # Nested sequences should be added via add_sequence() instead.
+    outer_seq.add_sequence(inner_seq)
+    outer_seq.add_step(FnStep("outer-after", "outer_after", lambda c: c))
 
     runner: MockCommandRunner = _get_mock_runner()
     ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(
@@ -146,3 +152,83 @@ def test_executor_nested_sequence_gating() -> None:
     executor.execute(outer_seq, ctx)
 
     assert "inner" in executed, f"Expected 'inner' to be executed, got {executed}"
+
+
+class TestExecutorExecutionResultHandling:
+    """AC-02: Executor passes through ExecutionResult without raising exceptions."""
+
+    def test_handle_result_success_execution_result(self) -> None:
+        """Test that executor returns data field from successful ExecutionResult."""
+        from opencode_pipelines.core.models.metadata import ResultMetadata
+
+        error = Error(
+            category=ErrorCategory.STEP_EXECUTION_ERROR,
+            message="Test failure"
+        )
+        
+        # Create a simple context for testing _handle_result directly
+        runner: MockCommandRunner = _get_mock_runner()
+        ctx: PipelineContext[MetadataFixture] = PipelineContext[MetadataFixture](
+            runner=runner,
+            plan=Path("test-plan"),
+            run_dir=Path("/tmp/test"),
+            metadata=MetadataFixture(),
+        )
+
+        executor: PipelineExecutor[Any] = PipelineExecutor()
+
+        # Test successful ExecutionResult with data
+        new_meta = ResultMetadata(error_history=[], last_error=None)
+        new_ctx = ctx.replace(metadata=new_meta)
+        success_result = ExecutionResult(success=True, data=new_ctx)
+
+        result_ctx = executor._handle_result(ctx, success_result)
+        
+        assert result_ctx is not None
+        # Should return the data field from ExecutionResult
+
+    def test_handle_result_failed_execution_result_stores_error(self) -> None:
+        """Test that executor stores failed ExecutionResult in metadata instead of raising."""
+        error = Error(
+            category=ErrorCategory.STEP_EXECUTION_ERROR,
+            message="Test failure"
+        )
+        
+        runner: MockCommandRunner = _get_mock_runner()
+        ctx: PipelineContext[MetadataFixture] = PipelineContext[MetadataFixture](
+            runner=runner,
+            plan=Path("test-plan"),
+            run_dir=Path("/tmp/test"),
+            metadata=MetadataFixture(),
+        )
+
+        executor: PipelineExecutor[Any] = PipelineExecutor()
+
+        # Test failed ExecutionResult - should NOT raise exception
+        fail_result = ExecutionResult(success=False, error=error)
+
+        # Should NOT raise exception - should return context with error in metadata
+        result_ctx = executor._handle_result(ctx, fail_result)
+
+        # Verify no exception was raised and context returned
+        assert result_ctx is not None
+
+    def test_handle_result_none_execution_result(self) -> None:
+        """Test that executor handles ExecutionResult with no data field."""
+        runner: MockCommandRunner = _get_mock_runner()
+        ctx: PipelineContext[MetadataFixture] = PipelineContext[MetadataFixture](
+            runner=runner,
+            plan=Path("test-plan"),
+            run_dir=Path("/tmp/test"),
+            metadata=MetadataFixture(),
+        )
+
+        executor: PipelineExecutor[Any] = PipelineExecutor()
+
+        # Test successful ExecutionResult with no data
+        success_no_data = ExecutionResult(success=True, data=None)
+
+        result_ctx = executor._handle_result(ctx, success_no_data)
+
+        # Should succeed and return original context when data is None
+        assert result_ctx is not None

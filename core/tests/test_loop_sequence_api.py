@@ -2,8 +2,8 @@
 
 from typing import Any
 
+from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
-from opencode_pipelines.core.steps.simple import SimpleStep
 
 
 class TestLoopSequenceConstructor:
@@ -17,7 +17,7 @@ class TestLoopSequenceConstructor:
         """
         # Create a simple StepSequence to pass as steps
         inner_seq: StepSequence[Any] = StepSequence()
-        inner_seq.add("test_step", "Test Step", lambda c: c)
+        inner_seq.add_step(FnStep(name="test_step", slug="test_step", fn=lambda c: c))
 
         # This should not raise TypeError about unexpected keyword argument
         loop: LoopSequence[Any] = LoopSequence(
@@ -36,8 +36,8 @@ class TestLoopSequenceConstructor:
 
     def test_constructor_accepts_steps_list(self) -> None:
         """Ensure LoopSequence accepts a list of steps."""
-        step1: SimpleStep[Any] = SimpleStep(name="Step 1", slug="step1", fn=lambda c: c)
-        step2: SimpleStep[Any] = SimpleStep(name="Step 2", slug="step2", fn=lambda c: c)
+        step1: FnStep[Any] = FnStep(name="Step 1", slug="step1", fn=lambda c: c)
+        step2: FnStep[Any] = FnStep(name="Step 2", slug="step2", fn=lambda c: c)
 
         loop: LoopSequence[Any] = LoopSequence(
             name="Test Loop", slug="test-loop-2", steps=[step1, step2]
@@ -64,10 +64,10 @@ class TestLoopSequenceConstructor:
             steps=[],  # Empty list initially
         )
 
-        step: SimpleStep[Any] = SimpleStep(
+        step: FnStep[Any] = FnStep(
             name="Dynamic Step", slug="dynamic", fn=lambda c: c
         )
-        loop.add(step)
+        loop.add_step(step)
 
         assert len(loop.steps) == 1
         assert loop.steps[0].slug == "dynamic"

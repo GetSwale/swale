@@ -16,6 +16,7 @@ import pytest
 
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.plan import PlanFile
+from opencode_pipelines.qa.loop import DefaultLoopStrategy, LoopStrategyProtocol
 from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.qa.pipeline import QAPipeline
 
@@ -35,22 +36,53 @@ class FakeRunner:
     def oc_run_path(self) -> Path:
         return self._tmp_dir / "oc-run.sh"
 
-    def run(self, cmd: list[str], log_file: Path | None = None, **kwargs: Any) -> int:
+    def run(
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
+    ) -> int:
         self.calls.append(("run", str(cmd)))
         return 0
 
     def run_captured(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
     ) -> tuple[int, str]:
         return 0, ""
 
     def run_oc(
-        self, agent: str, prompt: str, pipeline_name: str | None = None, **kwargs: Any
+        self,
+        agent: str,
+        prompt: str,
+        pipeline_name: str | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
     ) -> int:
         return 0
 
     def run_ddev(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
     ) -> tuple[int, str]:
         return 0, ""
 
@@ -155,6 +187,15 @@ class TestPipelineLoopOverrides:
         # Blueprint should be callable (it's a wrapper function that executes strategic loop)
         assert callable(blueprint)
 
+    def test_loop_strategy_protocol_importable(self) -> None:
+        """Test that LoopStrategyProtocol is importable from qa.loop."""
+        assert LoopStrategyProtocol is not None
+
+    def test_default_loop_strategy_implements_protocol(self) -> None:
+        """Test that DefaultLoopStrategy implements LoopStrategyProtocol."""
+        strategy = DefaultLoopStrategy()
+        assert isinstance(strategy, LoopStrategyProtocol)
+
     def test_orchestrate_file_signature(self) -> None:
         """Test that run_pipeline accepts the new loop parameters."""
         import inspect
@@ -215,11 +256,6 @@ class TestPipelineLoopOverrides:
         # _build_pipeline_blueprint returns a callable wrapper function
         blueprint = pipeline._build_pipeline_blueprint(ctx)
         assert callable(blueprint)
-
-        # Create tactical sequence to verify it uses context values
-        pipeline._tactical_sequence(ctx)
-        # The tactical loop max_loops is set in _build_pipeline_blueprint
-        # to ctx.tactical_max_loops which should be 5
 
 
 class TestLoopOverridesEndToEnd:

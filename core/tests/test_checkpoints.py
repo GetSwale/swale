@@ -498,7 +498,7 @@ class TestExecutorCheckpointIntegration:
         from opencode_pipelines.core.executor import PipelineExecutor
         from opencode_pipelines.core.models.models import PipelineContext
         from opencode_pipelines.core.runner import CommandRunner
-        from opencode_pipelines.core.steps import SimpleStep
+        from opencode_pipelines.core.steps.fn import FnStep
         from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         # Create context with TestData
@@ -522,7 +522,7 @@ class TestExecutorCheckpointIntegration:
         ) -> PipelineContext[MetadataFixture]:
             return context.replace(metadata=replace(context.metadata, test_exit_code=0))
 
-        step = SimpleStep(name="Run Tests", slug="run_tests", fn=set_test_result)
+        step = FnStep(name="Run Tests", slug="run_tests", fn=set_test_result)
 
         # Execute step (should create checkpoint with middleware enabled)
         executor: PipelineExecutor[Any] = PipelineExecutor()

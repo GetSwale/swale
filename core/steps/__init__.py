@@ -8,6 +8,6 @@ from opencode_pipelines.core.steps.composite import (
     LoopSequence,
     StepSequence,
 )
-from opencode_pipelines.core.steps.simple import SimpleStep
+from opencode_pipelines.core.steps.fn import FnStep
 
-__all__ = ["BaseStep", "CompositeStep", "LoopSequence", "SimpleStep", "StepSequence"]
+__all__ = ["BaseStep", "CompositeStep", "LoopSequence", "FnStep", "StepSequence"]

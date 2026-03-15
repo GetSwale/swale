@@ -5,18 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Generic, TypeVar
 
-from opencode_pipelines.core.exceptions import (
-    HumanReviewRequired,
-    MaxLoopsExceeded,
-    NonTestEditsDetected,
-    PipelineStop,
-)
 from opencode_pipelines.core.execution.base import (
     StrategyRegistry,
     get_strategy_registry,
 )
 from opencode_pipelines.core.execution.middleware import MiddlewareChain
-from opencode_pipelines.core.steps import LoopSequence, SimpleStep, StepSequence
+from opencode_pipelines.core.steps import FnStep, LoopSequence, StepSequence
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.models import PipelineContext
@@ -71,7 +65,7 @@ class PipelineExecutor(Generic[T]):
 
     Strategy Pattern Implementation:
         _register_strategies() maps step types to execution strategies:
-            - SimpleStep → SimpleExecutionStrategy (direct _execute())
+            - FnStep → SimpleExecutionStrategy (direct _execute())
             - StepSequence → SequenceExecutionStrategy (visitor pattern for nested steps)
             - LoopSequence → LoopExecutionStrategy (iteration tracking + double-gating)
 
@@ -170,21 +164,6 @@ class PipelineExecutor(Generic[T]):
             result = self._visit(blueprint, ctx)
             self._middleware_chain.after_all(result)
             return result
-        except (
-            PipelineStop,
-            MaxLoopsExceeded,
-            HumanReviewRequired,
-            NonTestEditsDetected,
-        ) as e:
-            try:
-                self._middleware_chain.on_exception(blueprint, ctx, e)
-            except (AttributeError, TypeError) as middleware_error:
-                import traceback
-
-                print(f"⚠️  Middleware on_exception failed: {middleware_error}")
-                print(traceback.format_exc())
-            raise
-
         except Exception as e:
             slug = getattr(blueprint, "slug", "unknown")
 
@@ -258,19 +237,88 @@ class PipelineExecutor(Generic[T]):
 
             raise
 
+    def _validate_metadata_protocol(self, metadata: object) -> None:
+        """Validate that metadata implements required protocol methods.
+
+        This runtime check enforces structural reliability by ensuring all metadata
+        objects support the interface expected by the executor, particularly for
+        error tracking via .error_history, .last_error, and .replace().
+
+        Args:
+            metadata: Metadata object to validate
+
+        Raises:
+            TypeError: If required methods/attributes are missing
+        """
+        # Skip validation if metadata is None (tests may not provide it)
+        if metadata is None:
+            return
+            
+        required_attrs = ("error_history", "last_error")
+        required_methods = ("replace",)
+
+        for attr in required_attrs:
+            if not hasattr(metadata, attr):
+                raise TypeError(
+                    f"Metadata object must have '{attr}' attribute. "
+                    f"Got {type(metadata).__name__} from {type(metadata).__module__}"
+                )
+
+        for method in required_methods:
+            if not callable(getattr(metadata, method)):
+                raise TypeError(
+                    f"Metadata object must have '{method}()' method. "
+                    f"Got {type(metadata).__name__} from {type(metadata).__module__}"
+                )
+
     def _handle_result(
         self, ctx: PipelineContext[T], result: object
     ) -> PipelineContext[T]:
         """Normalize various step result types into a PipelineContext.
 
+        NEW PATTERN (Functional Results):
+        ----------------------------------
+        ExecutionResult is checked FIRST and passed through without raising exceptions.
+        This enables pipelines to inspect success/failure state via metadata inspection
+        rather than exception handling, supporting the "pipelines control their destiny" principle.
+
+        Error tracking:
+            - On failure: error stored in ctx.metadata.error_history for pipeline inspection
+            - On success: data field returned if present, otherwise context unchanged
+
         Args:
             ctx: Original context before step execution
-            result: Result from step execution (StepResult, PipelineContext, or None)
+            result: Result from step execution (ExecutionResult, StepResult, PipelineContext, or None)
 
         Returns:
-            Updated PipelineContext
+            Updated PipelineContext with errors tracked in metadata
+        
+        Raises:
+            TypeError: If ctx.metadata doesn't implement required protocol methods
         """
+        # Enforce MetadataProtocol contract at runtime for structural reliability
+        self._validate_metadata_protocol(ctx.metadata)
+        
         from opencode_pipelines.core.models import PipelineContext, StepResult
+        from opencode_pipelines.core.models.execution_result import ExecutionResult
+
+        # NEW: Check ExecutionResult FIRST (before PipelineContext/StepResult)
+        if isinstance(result, ExecutionResult):
+            if not result.success:
+                # Store error in context metadata for pipeline inspection
+                new_error_history = ctx.metadata.error_history + ([result.error] if result.error else [])
+                return ctx.replace(
+                    metadata=ctx.metadata.replace(
+                        error_history=new_error_history,
+                        last_error=result.error
+                    )
+                )
+
+            # Success case - return data field if present
+            if result.data is not None:
+                return result.data
+
+            return ctx
 
         if isinstance(result, PipelineContext):
             return result
@@ -328,30 +376,6 @@ class PipelineExecutor(Generic[T]):
 
         return False
 
-    def _visit_simple(
-        self, step: SimpleStep[T], ctx: PipelineContext[T]
-    ) -> PipelineContext[T]:
-        """Execute a SimpleStep (kept for backward compatibility)."""
-        self._record_run(step.slug)
-
-        try:
-            if hasattr(step, "_execute"):
-                result = step._execute(ctx)
-            else:
-                raise AttributeError(f"Step '{step.slug}' has no _execute method")
-
-            return result
-
-        except (
-            PipelineStop,
-            MaxLoopsExceeded,
-            HumanReviewRequired,
-            NonTestEditsDetected,
-        ):
-            raise
-        except Exception as e:
-            raise RuntimeError(f"Step '{step.slug}' failed: {e}") from e
-
     def _record_run(self, slug: str) -> None:
         """Record step execution in trace.
 
@@ -375,7 +399,7 @@ def run_pipeline(blueprint: BaseStep[T], ctx: PipelineContext[T]) -> PipelineCon
     """Run a pipeline with the executor.
 
     Args:
-        blueprint: A StepSequence or SimpleStep to execute
+        blueprint: A StepSequence or FnStep to execute
         ctx: The pipeline context
 
     Returns:

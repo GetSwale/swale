@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
-from opencode_pipelines.core.models import Step, StepResult
+from opencode_pipelines.blueprint_implementer.models import BlueprintImplementerMetadata
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.models.execution_result import ExecutionResult
+from opencode_pipelines.core.steps.base import BaseStep
+
+BlueprintImplementerCtx = PipelineContext[BlueprintImplementerMetadata]
 
 
-class DiscoverBlueprints(Step[Any]):
+class DiscoverBlueprints(BaseStep[BlueprintImplementerMetadata]):
     """Discover all ST-* blueprint files in target directory.
 
     This step finds all blueprint.md files within ST-* subdirectories
@@ -27,35 +31,43 @@ class DiscoverBlueprints(Step[Any]):
             slug: Optional machine-readable identifier
         """
         super().__init__(
-            name=name or "DiscoverBlueprints", slug=slug or "discover_blueprints"
+            name=name or "Discover Blueprints", slug=slug or "discover_blueprints"
         )
 
-    def execute(self, ctx: object) -> StepResult[list[Path]]:
+    def _execute(
+        self, ctx: BlueprintImplementerCtx
+    ) -> ExecutionResult[BlueprintImplementerCtx]:
         """Execute the discovery logic.
 
         Args:
             ctx: Pipeline context containing dynamic_fields with target_dir
 
         Returns:
-            StepResult with list of blueprint paths on success, or error message
+            ExecutionResult with list of blueprint paths on success, or error state
         """
-        # Use dynamic_fields instead of direct ctx attribute access (parent spec Section 2.4)
-        from opencode_pipelines.core.models import PipelineContext
+        from opencode_pipelines.core.models.error import Error, ErrorCategory
 
+        # Use dynamic_fields instead of direct ctx attribute access (parent spec Section 2.4)
         typed_ctx = ctx if isinstance(ctx, PipelineContext) else None
         if not typed_ctx:
-            return StepResult(
+            return ExecutionResult(
                 success=False,
-                error="ctx must be a PipelineContext",
-                data=None,
+                error=Error(
+                    category=ErrorCategory.PIPELINE_VALIDATION_ERROR,
+                    message="ctx must be a PipelineContext",
+                    details={"type": "validation_error"},
+                ),
             )
 
         target_dir_val = typed_ctx.dynamic_fields.get("target_dir")
         if not target_dir_val:
-            return StepResult(
+            return ExecutionResult(
                 success=False,
-                error="target_dir required in dynamic_fields",
-                data=None,
+                error=Error(
+                    category=ErrorCategory.STEP_VALIDATION_ERROR,
+                    message="target_dir required in dynamic_fields",
+                    details={"field": "target_dir"},
+                ),
             )
 
         # Convert to Path if it's a string
@@ -65,27 +77,35 @@ class DiscoverBlueprints(Step[Any]):
             else Path(str(target_dir_val))
         )
 
-        if not target_dir.exists():
-            return StepResult(
+        try:
+            blueprints: list[Path] = list(target_dir.glob("ST-*/blueprint.md"))
+        except PermissionError as e:
+            return ExecutionResult(
                 success=False,
-                error=f"Error: Target directory {target_dir} does not exist",
-                data=None,
+                error=Error(
+                    category=ErrorCategory.SYSTEM_ERROR,
+                    message=f"Permission denied accessing target directory {target_dir}",
+                    details={"path": str(target_dir), "error_message": str(e)},
+                ),
             )
-
-        if not target_dir.is_dir():
-            return StepResult(
+        except (FileNotFoundError, NotADirectoryError) as e:
+            return ExecutionResult(
                 success=False,
-                error=f"Error: Target directory {target_dir} is not a directory",
-                data=None,
+                error=Error(
+                    category=ErrorCategory.SYSTEM_ERROR,
+                    message=f"Target directory {target_dir} is invalid",
+                    details={"path": str(target_dir), "error_type": type(e).__name__},
+                ),
             )
-
-        blueprints: list[Path] = list(target_dir.glob("ST-*/blueprint.md"))
 
         if not blueprints:
-            return StepResult(
+            return ExecutionResult(
                 success=False,
-                error=f"Error: No ST-* blueprints found in target directory {target_dir}",
-                data=None,
+                error=Error(
+                    category=ErrorCategory.SYSTEM_ERROR,
+                    message=f"No ST-* blueprints found in target directory {target_dir}",
+                    details={"path": str(target_dir)},
+                ),
             )
 
         # Update metadata with total subtasks if possible
@@ -110,9 +130,15 @@ class DiscoverBlueprints(Step[Any]):
             typed_ctx.dynamic_fields["step_manager"] = step_manager
 
         # Store in dynamic_fields for subsequent steps
-        typed_ctx.dynamic_fields["blueprint_files"] = blueprints
+        updated_ctx = typed_ctx.replace(
+            dynamic_fields={**typed_ctx.dynamic_fields, "blueprint_files": blueprints}
+        )
 
-        return StepResult(success=True, data=blueprints)
+        return ExecutionResult(success=True, data=updated_ctx)
+
+    def contains_slug(self, slug: str) -> bool:
+        """Check if this step's slug matches."""
+        return self.slug == slug
 
     def _extract_prefix(self, blueprint_path: Path) -> str | None:
         """Extract subtask prefix from blueprint path.

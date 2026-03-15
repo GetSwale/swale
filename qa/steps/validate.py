@@ -1,8 +1,3 @@
-from __future__ import annotations
-
-# Import domain types for status checking
-from opencode_pipelines.core.domain_types import ImplementationStatus, ValidationStatus
-
 #!/usr/bin/env python3
 """
 qa_validate.py
@@ -17,12 +12,20 @@ Only runs on plans where Implementation status is COMPLETE and Validation
 status is not ALL_PASSED. Skips plans where Requires human review is YES.
 """
 
+from __future__ import annotations
+
 import os
 from pathlib import Path
 import sys
 from typing import TYPE_CHECKING
 
-from opencode_pipelines.core.exceptions import PipelineStop
+# Import domain types for status checking
+from opencode_pipelines.core.domain_types import ImplementationStatus, ValidationStatus
+
+# NEW imports - ADD THESE:
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
+from opencode_pipelines.core.models.metadata import ResultMetadata
 from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.qa.models import QACtx, QAMetadata
@@ -38,11 +41,14 @@ class ValidateStep(BaseStep[QAMetadata]):
     def __init__(self) -> None:
         super().__init__(name="Validate", slug="validate")
 
-    def run(self, context: QACtx) -> QACtx:
+    def run(self, context: QACtx) -> ExecutionResult[QACtx]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             context: The current pipeline context
+
+        Returns:
+            Updated context after execution wrapped in ExecutionResult
         """
         return self._execute(context)
 
@@ -69,8 +75,17 @@ class ValidateStep(BaseStep[QAMetadata]):
         # Validate should run when plan is not complete
         return True
 
-    def _execute(self, ctx: QACtx) -> QACtx:
-        """Runs the validator agent on a single testing plan."""
+    def _execute(self, ctx: QACtx) -> ExecutionResult[QACtx]:
+        """Runs the validator agent on a single testing plan with explicit validation checks.
+
+        UPDATED PATTERN: Returns ExecutionResult with explicit validation checks
+
+        Args:
+            ctx: The current pipeline context
+
+        Returns:
+            ExecutionResult containing updated context or error state
+        """
         print("──────────────────────────────────────")
         print("    Step 5: Validating")
         print("──────────────────────────────────────")
@@ -78,7 +93,11 @@ class ValidateStep(BaseStep[QAMetadata]):
         test_ec = ctx.metadata.test_exit_code
         if test_ec is None:
             ec_file = ctx.run_dir / "tests.exitcode"
-            test_ec = int(ec_file.read_text().strip()) if ec_file.exists() else 1
+            # Use EAFY pattern (try-except) instead of LBYL to prevent TOCTOU race conditions
+            try:
+                test_ec = int(ec_file.read_text().strip())
+            except (FileNotFoundError, OSError, ValueError):
+                test_ec = 1
 
         log = ctx.run_dir / "validate.log.md"
 
@@ -98,8 +117,6 @@ class ValidateStep(BaseStep[QAMetadata]):
         translated_prompt = translate_args([prompt], ctx.runner.project_root)[0]
 
         # Disable TTY for agent runs within the pipeline to avoid \r artifacts
-        import os
-
         env = os.environ.copy()
         env["OPENCODE_NO_TTY"] = "true"
 
@@ -117,8 +134,19 @@ class ValidateStep(BaseStep[QAMetadata]):
         ec, _ = ctx.runner.run_captured(cmd, log_file=log, env=env)
 
         if ec != 0:
-            print(f"    ⚠️  Validator failed for {ctx.plan}")
-            raise PipelineStop(f"Validator failed with exit code {ec}")
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_EXECUTION_ERROR,
+                    message=f"Validator failed with exit code {ec}",
+                    details={
+                        "exit_code": ec,
+                        "plan": str(ctx.plan),
+                        "log_path": str(log),
+                    },
+                ),
+                metadata=Metadata.from_dict({"retryable": True}),  # Can retry validator
+            )
 
         # Post-agent programmatic update
         # We update the state via the PlanFile class which is much more robust than apply_patch.
@@ -146,17 +174,30 @@ class ValidateStep(BaseStep[QAMetadata]):
 
         ok, reasons = validate_plan_detailed(ctx.plan)
         if not ok:
-            print("    ⛔  Validator corrupted the plan file:")
-            for r in reasons:
-                print(f"        - {r}")
-            raise PipelineStop("Validator corrupted the plan file")
+            return ExecutionResult(
+                success=False,
+                error=Error(
+                    category=ErrorCategory.STEP_VALIDATION_ERROR,
+                    message="Validator corrupted the plan file",
+                    details={"plan": str(ctx.plan), "reasons": reasons},
+                ),
+            )
 
         snapshot_plan(ctx.plan, ctx.run_dir, "validated")
-        return ctx
+        return ExecutionResult(success=True, data=ctx)
 
 
-def run(ctx: QACtx) -> QACtx:
-    """Execute validation logic (standalone)."""
+def run(ctx: QACtx) -> ExecutionResult[QACtx]:
+    """Execute validation logic with explicit validation checks.
+
+    UPDATED PATTERN: Returns ExecutionResult
+
+    Args:
+        ctx: The current pipeline context
+
+    Returns:
+        Updated context after execution wrapped in ExecutionResult
+    """
     step = ValidateStep()
     return step._execute(ctx)
 
@@ -257,15 +298,23 @@ def main(runner: CommandRunner | None = None) -> None:
         try:
             # Instantiate and run the class
             step = ValidateStep()
-            step._execute(ctx)
-            validated += 1
-            state_after = pf.read_state()
-            if state_after.validation_status != ValidationStatus.PASSING:
-                needs_attention.append(
-                    f"{plan} ({state_after.validation_status.value if state_after.validation_status else 'UNKNOWN'})"
+            result = step._execute(ctx)
+            if not result.success:
+                error_msg = (
+                    result.error.message if result.error else "Validation failed"
                 )
-        except PipelineStop as e:
-            print(f"    ⚠️  {e}")
+                print(f"    ⚠️  {error_msg}")
+                errors += 1
+                exit_code = 1
+            else:
+                validated += 1
+                state_after = pf.read_state()
+                if state_after.validation_status != ValidationStatus.PASSING:
+                    needs_attention.append(
+                        f"{plan} ({state_after.validation_status.value if state_after.validation_status else 'UNKNOWN'})"
+                    )
+        except Exception as e:
+            print(f"    ❌  Unexpected error: {e}")
             errors += 1
             exit_code = 1
         except Exception as e:

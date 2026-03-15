@@ -7,6 +7,8 @@ from opencode_pipelines.core.domain_types import (
     PlanStatus,
     ValidationStatus,
 )
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.models.models import (
     DependencyResolverResult,
     FileEntry,
@@ -20,6 +22,9 @@ from opencode_pipelines.core.models.step_result import Step, StepResult
 
 __all__ = [
     "DependencyResolverResult",
+    "Error",
+    "ErrorCategory",
+    "ExecutionResult",
     "FileEntry",
     "FixResult",
     "ImplementationStatus",

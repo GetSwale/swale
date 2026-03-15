@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 #!/usr/bin/env python3
 """
 Plan.py
@@ -8,10 +6,16 @@ Core plan generation step for the QA pipeline.
 Creates, validates, and executes the QA testing plan.
 """
 
+from __future__ import annotations
+
 from datetime import datetime
 from pathlib import Path
 import shutil
 import sys
+
+# NEW imports - ADD THESE:
+from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
 
 from opencode_pipelines.core.runner import (
     DATA_ROOT,
@@ -31,7 +35,6 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 PHP_EXCLUDE = {"tests", "Tests", "vendor", "node_modules", ".opencode"}
 from typing import TYPE_CHECKING
 
-from opencode_pipelines.core.exceptions import PipelineStop
 from opencode_pipelines.core.plan import (
     PlanFile,
     plan_is_complete,
@@ -88,13 +91,17 @@ class PlanStep(BaseStep[QAMetadata]):
     def __init__(self) -> None:
         super().__init__(name="Planning", slug="plan")
 
-    def run(self, context: QACtx) -> QACtx:
+    def run(self, context: QACtx) -> ExecutionResult[QACtx]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
             context: The current pipeline context
+
+        Returns:
+            Updated context wrapped in ExecutionResult
         """
-        return self._execute(context)
+        result = self._execute(context)
+        return result
 
     def contains_slug(self, slug: str) -> bool:
         """Check if this step contains the given slug.
@@ -117,13 +124,26 @@ class PlanStep(BaseStep[QAMetadata]):
         """
         return True
 
-    def _execute(self, ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
-        """Execute plan generation step with parity fix for strategic loops."""
+    def _execute(
+        self, ctx: PipelineContext[QAMetadata]
+    ) -> ExecutionResult[PipelineContext[QAMetadata]]:
+        """Execute plan generation logic with explicit validation checks.
+
+        Args:
+            ctx: The current pipeline context
+
+        Returns:
+            ExecutionResult containing updated context or error state
+        """
         print("──────────────────────────────────────")
         print("  Step 1: Planning")
         print("──────────────────────────────────────")
 
-        if ctx.plan.exists():
+        try:
+            _ = ctx.plan.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            pass
+        else:
             ok, reasons = validate_plan_detailed(
                 ctx.plan,
                 schema=QASchema(),
@@ -134,7 +154,7 @@ class PlanStep(BaseStep[QAMetadata]):
                     print("📋  Forcing re-plan because start_at == 'plan'")
                 else:
                     print("✅  Valid plan already exists, skipping.")
-                    return ctx
+                    return ExecutionResult(success=True, data=ctx)
             else:
                 print("⚠️  Existing plan file is invalid or corrupted:")
                 for r in reasons:
@@ -196,8 +216,13 @@ class PlanStep(BaseStep[QAMetadata]):
                 PlanFile(ctx.plan, schema=QASchema()).append_activity(
                     f"Orchestrator: Plan validation failed after {max_retries} attempts — {failure_summary}",
                 )
-                raise PipelineStop(
-                    f"Planner produced an invalid plan after {max_retries} attempts: {failure_summary}"
+                return ExecutionResult(
+                    success=False,
+                    error=Error(
+                        category=ErrorCategory.STEP_EXECUTION_ERROR,
+                        message=f"Planner produced an invalid plan after {max_retries} attempts: {failure_summary}",
+                        details={"reasons": reasons},
+                    ),
                 )
 
         snapshot_plan(ctx.plan, ctx.run_dir, "planned")
@@ -223,7 +248,7 @@ class PlanStep(BaseStep[QAMetadata]):
 
         print(f"    ✅  Orchestrator updated plan state for {ctx.plan.name}")
         print()
-        return ctx
+        return ExecutionResult(success=True, data=ctx)
 
 
 def emit_plan_for_file(php_file: Path, runner: CommandRunner) -> None:

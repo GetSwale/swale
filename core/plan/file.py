@@ -265,7 +265,7 @@ class PlanFile:
             self.path.write_text(text, encoding="utf-8")
 
     def record_action(
-        self, agent_slug: str, log_message: str, **state_overrides: dict[str, object]
+        self, agent_slug: str, log_message: str, **state_overrides: object
     ) -> None:
         """Robustly records an orchestrator action.
 
