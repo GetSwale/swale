@@ -72,16 +72,17 @@ class TestStepSequenceOldMethodRemoved:
         """
         seq = StepSequence()
 
-        # The old API pattern with string slug should fail
-        with pytest.raises(NotImplementedError):
+        # The old API pattern with string slug should fail with AttributeError
+        # since the method was completely removed (not just NotImplemented)
+        with pytest.raises(AttributeError):
             seq.add("test")
 
-        # Calling add() with a step also fails (not implemented in StepSequence)
+        # Calling add() with a step also fails (method doesn't exist)
         from opencode_pipelines.core.steps.fn import FnStep
 
         def dummy_fn(ctx):
             return ctx
 
         step = FnStep(name="Test", slug="test", fn=dummy_fn)
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(AttributeError):
             seq.add(step)  # type: ignore[call-arg]
