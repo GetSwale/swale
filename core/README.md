@@ -35,7 +35,10 @@ core/
 │   └── py.typed
 ├── race_condition_detector.py  ← File system race condition detection
 ├── runner.py              ← Command execution wrapper
-├── step_base.py           ← Abstract base class for pipeline steps
+├── steps/                 ← Step abstractions and implementations
+│   ├── base.py            ← BaseStep abstract class
+│   ├── composite.py       ← Composite step types
+│   └── fn.py             ← Functional step wrapper
 ├── tests/                 ← Unit tests (same structure as production)
 │   ├── test_*.py
 │   └── conftest.py
@@ -67,9 +70,9 @@ core/
 
 | Module | Purpose | Key Classes |
 |--------|---------|-------------|
-| `step_base.py` | Abstract step definition | `BaseStep` (ABC) |
-| `gating.py` | Pre-execution hooks | `GatingManager` |
-| `checkpoint.py` | Resume from checkpoint | `CheckpointManager` |
+| `steps/base.py` | Abstract step definition | `BaseStep[T]` (ABC) |
+| `steps/composite.py` | Composite step types | `CompositeStep`, `StepSequence`, `LoopSequence` |
+| `steps/fn.py` | Functional wrapper | `FnStep` |
 
 ### CLI & Interfaces
 
@@ -84,14 +87,17 @@ core/
 ### Defining a Custom Step
 
 ```python
-from opencode_pipelines.core.step_base import BaseStep, StepResult
+from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.models.execution_result import ExecutionResult
 
-class MyCustomStep(BaseStep):
+
+class MyCustomStep(BaseStep[object]):
     """Example custom step."""
-    
-    def execute(self) -> StepResult:
+
+    def _execute(self, ctx: PipelineContext[object]) -> ExecutionResult[PipelineContext[object]]:
         # Implementation here
-        return StepResult(success=True, output="done")
+        return ExecutionResult(success=True, data=ctx)
 ```
 
 ### Registering a Pipeline Command

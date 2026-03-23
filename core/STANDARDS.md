@@ -10,7 +10,7 @@ everything necessary to execute only one aspect of the desired functionality.
 
 - **Layered Responsibility**:
     - **Models Layer**: Pure data containers (e.g., `models.py`). No business logic or external dependencies.
-    - **Domain Layer**: Core logic and abstractions (e.g., `step_base.py`, `plan/`). Defines the "What".
+    - **Domain Layer**: Core logic and abstractions (e.g., `steps/base.py`, `plan/`). Defines the "What".
     - **Infrastructure Layer**: Execution engines and state persistence (e.g., `executor.py`, `checkpoint.py`). Defines
       the "How". `PipelineExecutor` is the sole authority for loop iteration logic, while `LoopSequence` defines the
       parameters (the "What").

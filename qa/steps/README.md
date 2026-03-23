@@ -1,7 +1,7 @@
 # Pipeline Step Implementation Guide
 
 This directory contains the individual steps used in the QA pipeline. Each step is implemented as a class that inherits
-from `BasePipelineStep`.
+from `BaseStep`.
 
 ## Step Requirements
 
@@ -9,17 +9,17 @@ Every step file in this directory MUST follow these requirements:
 
 ### 1. Class-Based Implementation
 
-Each step must be encapsulated in a class that inherits from `opencode_pipelines.core.step_base.BasePipelineStep`.
+Each step must be encapsulated in a class that inherits from `opencode_pipelines.core.steps.base.BaseStep`.
 
 ```python
-from opencode_pipelines.core.step_base import BasePipelineStep
-from opencode_pipelines.core.blueprint import PipelineContext
+from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.core.models import PipelineContext
 
-class MyCustomStep(BasePipelineStep):
+class MyCustomStep(BaseStep[object]):
     def __init__(self):
-        super().__init__(slug="my_step", name="My Custom Step")
+        super().__init__(name="My Custom Step", slug="my_step")
 
-    def should_run(self, context: PipelineContext) -> bool:
+    def should_run(self, ctx: PipelineContext[object]) -> bool:
         # Logic to determine if this step should execute
         return True
 
