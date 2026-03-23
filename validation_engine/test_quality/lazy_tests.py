@@ -16,21 +16,90 @@ class DetectionResult(NamedTuple):
     files_scanned: int
 
 
+def has_real_setup(node: ast.FunctionDef) -> bool:
+    """Check if test body contains actual code execution (not just assignments)."""
+    for stmt in node.body:
+        # Check for function/method calls, object creation with __init__, etc.
+        for child in ast.walk(stmt):
+            if isinstance(child, ast.Call):
+                return True
+    return False
+
+
 def analyze_test_function(test_path: Path, func_node: ast.FunctionDef) -> list[TestIssue]:
-    """Detects 10 lazy patterns in test functions."""
+    """Detects lazy test patterns with improved accuracy."""
     issues = []
 
-    # Pattern 2: uninvoked_mocks - Mock created but never used
-    for node in ast.walk(func_node):
-        if isinstance(node, ast.Call):
-            if isinstance(node.func, ast.Name) and 'mock' in node.func.id.lower():
-                issues.append(TestIssue(
-                    pattern='uninvoked_mocks',
-                    severity='warning',
-                    message=f'Mock created but never used: {node.func.id}'
-                ))
+    # Count different types of calls in the test body
+    all_calls = [node for node in ast.walk(func_node) if isinstance(node, ast.Call)]
+    
+    # Separate setup calls from assertion-related calls
+    setup_calls = []
+    assert_calls = []
+    
+    for call in all_calls:
+        # Find which statement contains this call
+        for stmt in func_node.body:
+            for child in ast.walk(stmt):
+                if child is call:
+                    if isinstance(stmt, (ast.Assert, ast.Expr)):
+                        assert_calls.append(call)
+                    else:
+                        setup_calls.append(call)
+                    break
 
-    # Pattern 3: hasattr_workaround - Uses hasattr() as type workaround (policy violation)
+    # Pattern 1: pass_only - Test body contains only 'pass'
+    if len(func_node.body) == 1 and isinstance(func_node.body[0], ast.Pass):
+        issues.append(TestIssue(
+            pattern='pass_only',
+            severity='warning',
+            message="Test body contains only 'pass'"
+        ))
+
+    # Pattern 2: no_function_called - No actual code execution
+    # More accurate: check if there are ANY calls (including constructors)
+    if len(all_calls) == 0 and len(func_node.body) > 0:
+        issues.append(TestIssue(
+            pattern='no_function_called',
+            severity='warning',
+            message="Test sets up but doesn't exercise any code"
+        ))
+
+    # Pattern 3: uninvoked_mocks - Mock created but never actually used (called as method or passed to function)
+    for call in all_calls:
+        if isinstance(call.func, ast.Name):
+            func_id = call.func.id.lower()
+            # Check for common mock patterns: MagicMock, Mock, patch, etc.
+            is_mock_call = any(mock_kw in func_id for mock_kw in ['mock', 'patch'])
+            
+            if is_mock_call:
+                mock_name = call.func.id
+                
+                # Check if this mock is used anywhere (as argument to another function or method called on it)
+                mock_used = False
+                for node_in_test in ast.walk(func_node):
+                    # Check if mock name appears as argument to a Call
+                    if isinstance(node_in_test, ast.Call):
+                        for arg in node_in_test.args:
+                            if isinstance(arg, ast.Name) and arg.id == mock_name:
+                                mock_used = True
+                                break
+                        if mock_used:
+                            break
+                    # Check if method is called on the mock (e.g., mock.method())
+                    if isinstance(node_in_test, ast.Attribute):
+                        if isinstance(node_in_test.value, ast.Name) and node_in_test.value.id == mock_name:
+                            mock_used = True
+                            break
+                
+                if not mock_used:
+                    issues.append(TestIssue(
+                        pattern='uninvoked_mocks',
+                        severity='warning',
+                        message=f'Mock created but never used: {mock_name}'
+                    ))
+
+    # Pattern 4: hasattr_workaround - Uses hasattr() as type workaround (policy violation)
     for node in ast.walk(func_node):
         if isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id == 'hasattr':
@@ -40,7 +109,7 @@ def analyze_test_function(test_path: Path, func_node: ast.FunctionDef) -> list[T
                     message='Uses hasattr() as type workaround (policy violation)'
                 ))
 
-    # Pattern 4: none_context - PipelineContext with None values
+    # Pattern 5: none_context - PipelineContext with None values
     for node in ast.walk(func_node):
         if isinstance(node, ast.Assign):
             for target in node.targets:
@@ -52,37 +121,29 @@ def analyze_test_function(test_path: Path, func_node: ast.FunctionDef) -> list[T
                             message='PipelineContext with None values'
                         ))
 
-    # Pattern 5: no_function_called - Test has no function calls (doesn't exercise code)
-    has_call = any(isinstance(node, ast.Call) for node in ast.walk(func_node))
-    if not has_call and len(func_node.body) > 0:
-        issues.append(TestIssue(
-            pattern='no_function_called',
-            severity='warning',
-            message="Test sets up but doesn't exercise code"
-        ))
+    # Pattern 6: static_only - IMPROVED VERSION
+    # Only flag if: has setup calls BUT all assertions check initial/default state without verifying behavior
+    has_setup = len(setup_calls) > 0
+    has_assertions = any(isinstance(node, ast.Assert) for node in ast.walk(func_node))
+    
+    if has_setup and has_assertions:
+        # Check if there are method calls (not just constructors) that could indicate behavior testing
+        has_method_calls = False
+        for call in all_calls:
+            if isinstance(call.func, ast.Attribute):  # Method call like obj.method()
+                has_method_calls = True
+                break
+        
+        # Only flag as static_only if there are NO method calls being tested
+        # (i.e., all calls are just object creation/initialization)
+        if not has_method_calls:
+            issues.append(TestIssue(
+                pattern='static_only',
+                severity='warning',
+                message='Only asserts on initial state without testing behavior'
+            ))
 
-    # Pattern 6: static_only - Only asserts on static/initial values (variable names are also static)
-    for node in ast.walk(func_node):
-        if isinstance(node, ast.Assert):
-            test = node.test
-            # Check if assertion is only comparing variables/constants without function calls
-            has_call_in_assert = any(isinstance(n, ast.Call) for n in ast.walk(test))
-            if not has_call_in_assert:
-                issues.append(TestIssue(
-                    pattern='static_only',
-                    severity='warning',
-                    message='Only asserts on static/initial values'
-                ))
-
-    # Pattern 7: pass_only - Test body contains only 'pass'
-    if len(func_node.body) == 1 and isinstance(func_node.body[0], ast.Pass):
-        issues.append(TestIssue(
-            pattern='pass_only',
-            severity='warning',
-            message="Test body contains only 'pass'"
-        ))
-
-    # Pattern 8: empty_assertions - Setup without assertions  
+    # Pattern 7: empty_assertions - Setup with no assertions  
     has_assert = any(isinstance(node, ast.Assert) for node in ast.walk(func_node))
     if not has_assert and len(func_node.body) > 0:
         issues.append(TestIssue(
@@ -91,7 +152,7 @@ def analyze_test_function(test_path: Path, func_node: ast.FunctionDef) -> list[T
             message='Setup without assertions'
         ))
 
-    # Pattern 10: constant_comparison - Compares constant values (assert 1 == 1)
+    # Pattern 8: constant_comparison - Compares constant values (assert 1 == 1)
     for node in ast.walk(func_node):
         if isinstance(node, ast.Assert):
             if isinstance(node.test, ast.Compare):
