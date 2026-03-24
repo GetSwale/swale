@@ -67,7 +67,7 @@ class TestBaseErrorClass:
 
         # Frozen dataclasses raise AttributeError on direct mutation
         with pytest.raises(AttributeError):
-            error.message = "new message"
+            error.message = "new message"  # type: ignore[misc]
 
 
 class TestStepErrorExtension:
@@ -107,4 +107,4 @@ class TestStepErrorExtension:
         error = StepError(category=ErrorCategory.SYSTEM_ERROR, message="test")
 
         with pytest.raises(AttributeError):
-            error.attempt_count = 5
+            error.attempt_count = 5  # type: ignore[misc]  # type: ignore[misc]

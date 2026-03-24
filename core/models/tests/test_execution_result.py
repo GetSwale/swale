@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import replace as dc_replace
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models.execution_result import ExecutionResult
 
 from opencode_pipelines.core.models.metadata import ResultMetadata
 
@@ -31,14 +35,15 @@ class TestExecutionResultCreation:
 
         # Frozen dataclasses raise AttributeError on direct mutation
         with pytest.raises(AttributeError):
-            result.success = False
+            # mypy knows this is read-only, but at runtime it raises AttributeError
+            result.success = False  # type: ignore[misc]
 
     def test_execution_result_replace_creates_new_instance(self) -> None:
         """AC-01.01.A: dataclasses.replace() must create new instance without mutating original."""
         from opencode_pipelines.core.models.execution_result import ExecutionResult
 
-        original = ExecutionResult(success=True, data="original")
-        modified = dc_replace(original, success=False, data="modified")
+        original: ExecutionResult[str] = ExecutionResult(success=True, data="original")
+        modified: ExecutionResult[str] = dc_replace(original, success=False, data="modified")
 
         # Original should be unchanged (frozen)
         assert original.success is True
@@ -63,7 +68,7 @@ class TestExecutionResultShouldRetry:
         """should_retry returns False when metadata has no retryable flag."""
         from opencode_pipelines.core.models.execution_result import ExecutionResult
 
-        result = ExecutionResult(success=False, error="test_error")
+        result: ExecutionResult[str] = ExecutionResult(success=False, error=None)
         assert result.should_retry is False
 
     def test_should_retry_true_with_retryable_flag(self) -> None:
@@ -71,7 +76,7 @@ class TestExecutionResultShouldRetry:
         from opencode_pipelines.core.models.execution_result import ExecutionResult
 
         metadata = ResultMetadata.from_dict({"retryable": True})
-        result = ExecutionResult(success=False, error="test_error", metadata=metadata)
+        result: ExecutionResult[str] = ExecutionResult(success=False, error=None, metadata=metadata)
         assert result.should_retry is True
 
     def test_should_retry_false_with_explicit_non_retryable(self) -> None:
@@ -79,5 +84,5 @@ class TestExecutionResultShouldRetry:
         from opencode_pipelines.core.models.execution_result import ExecutionResult
 
         metadata = ResultMetadata.from_dict({"retryable": False})
-        result = ExecutionResult(success=False, error="test_error", metadata=metadata)
+        result: ExecutionResult[str] = ExecutionResult(success=False, error=None, metadata=metadata)
         assert result.should_retry is False

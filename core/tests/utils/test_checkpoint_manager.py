@@ -11,6 +11,8 @@ from pytest import fixture
 if TYPE_CHECKING:
     from pytest import MonkeyPatch
 
+    from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
+
 
 @fixture
 def mock_checkpoint_dir(tmp_path: Path, monkeypatch: MonkeyPatch) -> Path:
@@ -24,7 +26,7 @@ def mock_checkpoint_dir(tmp_path: Path, monkeypatch: MonkeyPatch) -> Path:
 
     _original_init = CheckpointManager.__post_init__
 
-    def mocked_post_init(self: object) -> None:
+    def mocked_post_init(self: CheckpointManager) -> None:
         object.__setattr__(self, "checkpoint_dir", checkpoint_dir)
         checkpoint_dir.mkdir(parents=True, exist_ok=True)
 

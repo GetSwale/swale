@@ -86,7 +86,8 @@ def test_class_docstring_updated() -> None:
     """AC-09.02.D: Verify class docstring includes migration documentation."""
     from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
-    doc = CheckpointManager.__doc__
+    doc: str | None = CheckpointManager.__doc__
+    assert doc is not None, "Docstring must be present"
     assert "StepStateManager" in doc, "Docstring must mention StepStateManager"
     assert "Backward Compatibility" in doc or "backward compatibility" in doc.lower(), (
         "Docstring must document backward compatibility"

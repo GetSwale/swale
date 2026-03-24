@@ -25,7 +25,7 @@ class TestFnStepCreation(TestFnStepBase):
     def test_fn_step_has_required_fields(self) -> None:
         """AC-01.03.A: FnStep must have name, slug, fn fields."""
 
-        def dummy_fn(ctx):
+        def dummy_fn(ctx: PipelineContext[object]) -> PipelineContext[object]:
             return ctx
 
         step = FnStep(name="Test", slug="test", fn=dummy_fn)
@@ -45,7 +45,7 @@ class TestFnStepCreation(TestFnStepBase):
     def test_fn_step_execute_returns_execution_result(self) -> None:
         """AC-01.03.A: _execute() must return ExecutionResult[PipelineContext[T]]."""
 
-        def dummy_fn(ctx):
+        def dummy_fn(ctx: PipelineContext[object]) -> PipelineContext[object]:
             return ctx
 
         step = FnStep(name="Test", slug="test", fn=dummy_fn)
@@ -64,11 +64,13 @@ class TestFnStepErrorHandling(TestFnStepBase):
     def test_fn_step_catches_exceptions_and_returns_error(self) -> None:
         """FnStep _execute() must catch exceptions and return Error instance."""
 
-        def failing_fn(ctx: object) -> NoReturn:
+        def failing_fn(ctx: PipelineContext[object]) -> NoReturn:
             raise ValueError("Test error")
 
-        step = FnStep(name="Failing", slug="failing", fn=failing_fn)
-        ctx = self._create_mock_context()
+        step: FnStep[object] = FnStep(
+            name="Failing", slug="failing", fn=failing_fn
+        )
+        ctx: PipelineContext[object] = self._create_mock_context()
 
         result = step._execute(ctx)
 
@@ -83,13 +85,17 @@ class TestFnStepContainsSlug(TestFnStepBase):
     def test_contains_slug_matches_own_slug(self) -> None:
         """FnStep.contains_slug() returns True for own slug."""
 
-        step = FnStep(name="Test", slug="test_slug", fn=lambda ctx: ctx)
+        step: FnStep[object] = FnStep(
+            name="Test", slug="test_slug", fn=lambda ctx: ctx
+        )
 
         assert step.contains_slug("test_slug") is True
 
     def test_contains_slug_false_for_other_slugs(self) -> None:
         """FnStep.contains_slug() returns False for other slugs."""
 
-        step = FnStep(name="Test", slug="test_slug", fn=lambda ctx: ctx)
+        step: FnStep[object] = FnStep(
+            name="Test", slug="test_slug", fn=lambda ctx: ctx
+        )
 
         assert step.contains_slug("other_slug") is False

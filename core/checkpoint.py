@@ -344,6 +344,11 @@ class StepState:
 # Generic type variable for domain-specific StepStateManager implementations
 T = TypeVar("T", bound=StepState)
 
+# Type variable for generic context functions - unbound because functions only
+# access attributes dynamically via dir()/getattr() and work with any object
+# that has *_iteration attributes (not specifically PipelineContext)
+CtxVar = TypeVar("CtxVar")
+
 
 @dataclass(frozen=False)
 class StepStateManager(StepStateManagerProtocol, Generic[T]):
@@ -907,7 +912,7 @@ def should_create_checkpoint(step_slug: str) -> bool:
     return step_slug in key_steps
 
 
-def extract_loop_counters_from_context(ctx: object) -> dict[str, int]:
+def extract_loop_counters_from_context(ctx: CtxVar) -> dict[str, int]:
     """Extract all loop iteration counters from a PipelineContext.
 
     This utility function identifies and extracts dynamically created loop counter attributes (pattern: *_iteration suffix). Used during checkpoint creation to capture per-loop state."""
@@ -929,15 +934,12 @@ def extract_loop_counters_from_context(ctx: object) -> dict[str, int]:
     return loop_counters
 
 
-def apply_loop_counters_to_context(ctx: object, counters: dict[str, int]) -> None:
+def apply_loop_counters_to_context(ctx: CtxVar, counters: dict[str, int]) -> None:
     """Apply loop iteration counters to a PipelineContext.
 
     This is the inverse of extract_loop_counters_from_context - used during rehydration to restore loop state from checkpoint."""
     for attr_name, value in counters.items():
         object.__setattr__(ctx, attr_name, value)
-
-
-from typing import Any
 
 
 def filter_non_serializable(obj: object) -> dict[str, object] | list[object] | str | int | float | bool | None:
