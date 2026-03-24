@@ -36,7 +36,6 @@ def test_no_retry_strategy_fail_fast() -> None:
 def test_all_strategies_conform_to_protocol() -> None:
     """AC-06.3.D: All strategies implement RetryStrategyProtocol."""
     from opencode_pipelines.core.interfaces import RetryStrategyProtocol
-
     from opencode_pipelines.core.utils.retry_strategies import (
         DefaultRetryStrategy,
         FixedBackoffStrategy,

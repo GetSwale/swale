@@ -155,26 +155,28 @@ class CommandRunner:
             build_env["PYTHONPATH"] = python_path
 
         if log_file is not None:
-            with open(log_file, "a", encoding="utf-8") as fh:
-                with subprocess.Popen(
+            with (
+                Path(log_file).open("a", encoding="utf-8") as fh,
+                subprocess.Popen(
                     cmd,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     text=True,
                     cwd=effective_cwd,
                     env=build_env,
-                ) as proc:
-                    output = []
-                    if proc.stdout is not None:
-                        for line in proc.stdout:
-                            # Aggressively remove \r to prevent horizontal offsets/stair-stepping
-                            clean_line = line.replace("\r\n", "\n").replace("\r", "")
-                            sys.stdout.write(clean_line)
-                            sys.stdout.flush()
-                            fh.write(clean_line)
-                            output.append(clean_line)
-                    proc.wait()
-                    return (proc.returncode, "".join(output))
+                ) as proc,
+            ):
+                output = []
+                if proc.stdout is not None:
+                    for line in proc.stdout:
+                        # Aggressively remove \r to prevent horizontal offsets/stair-stepping
+                        clean_line = line.replace("\r\n", "\n").replace("\r", "")
+                        sys.stdout.write(clean_line)
+                        sys.stdout.flush()
+                        fh.write(clean_line)
+                        output.append(clean_line)
+                proc.wait()
+                return (proc.returncode, "".join(output))
 
         result = subprocess.run(
             cmd,

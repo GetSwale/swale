@@ -67,7 +67,7 @@ def mock_config() -> MagicMock:
 
 
 @pytest.fixture
-def orchestrator(mock_registry: MagicMock) -> PipelineOrchestrator[MetadataFixture]:
+def orchestrator(mock_registry: MagicMock) -> PipelineOrchestrator:
     """Create a PipelineOrchestrator with mocked dependencies and MetadataFixture."""
     runner = MockCommandRunner()
     return PipelineOrchestrator(registry=mock_registry, config=None, runner=runner)
@@ -79,7 +79,7 @@ def orchestrator(mock_registry: MagicMock) -> PipelineOrchestrator[MetadataFixtu
 
 
 def test_context_creation_all_parameters(
-    tmp_path: Path, orchestrator: PipelineOrchestrator[MetadataFixture]
+    tmp_path: Path, orchestrator: PipelineOrchestrator
 ) -> None:
     """Test context creation with all parameters provided."""
     php_file = tmp_path / "Foo.php"
@@ -93,7 +93,7 @@ def test_context_creation_all_parameters(
         tactical_max_loops=3,
     )
 
-    ctx: PipelineContext[MetadataFixture] = orchestrator.create_context(
+    ctx: PipelineContext[object] = orchestrator.create_context(
         php_file=php_file,
         rel_path="src/Foo.php",
         rel_noext="src/Foo",
@@ -108,7 +108,7 @@ def test_context_creation_all_parameters(
 
 
 def test_context_creation_kwargs_override(
-    tmp_path: Path, orchestrator: PipelineOrchestrator[MetadataFixture]
+    tmp_path: Path, orchestrator: PipelineOrchestrator
 ) -> None:
     """Test that kwargs properly override default values."""
     php_file = tmp_path / "Bar.php"
@@ -117,7 +117,7 @@ def test_context_creation_kwargs_override(
     metadata_defaults = MetadataFixture(
         php_file=php_file, rel_path="src/Bar.php", rel_noext="src/Bar"
     )
-    ctx_defaults: PipelineContext[MetadataFixture] = orchestrator.create_context(
+    ctx_defaults = orchestrator.create_context(
         php_file=php_file,
         rel_path="src/Bar.php",
         rel_noext="src/Bar",
@@ -132,7 +132,7 @@ def test_context_creation_kwargs_override(
         rel_noext="src/Bar",
         strategic_max_loops=15,
     )
-    ctx_overridden: PipelineContext[MetadataFixture] = orchestrator.create_context(
+    ctx_overridden = orchestrator.create_context(
         php_file=php_file,
         rel_path="src/Bar.php",
         rel_noext="src/Bar",
@@ -141,19 +141,20 @@ def test_context_creation_kwargs_override(
         metadata=metadata_overridden,
     )
 
-    assert ctx_defaults.metadata.strategic_max_loops == 10
-    assert ctx_overridden.metadata.strategic_max_loops == 15
+    # Access metadata directly - we know it's MetadataFixture at runtime
+    assert ctx_defaults.metadata.strategic_max_loops == 10  # type: ignore[attr-defined]
+    assert ctx_overridden.metadata.strategic_max_loops == 15  # type: ignore[attr-defined]
 
 
 def test_run_pipeline_all_registered_steps(
-    tmp_path: Path, orchestrator: PipelineOrchestrator[MetadataFixture]
+    tmp_path: Path, orchestrator: PipelineOrchestrator
 ) -> None:
     """Test running pipeline with all registered steps."""
 
     php_file = tmp_path / "AllSteps.php"
     php_file.touch()
 
-    ctx: PipelineContext[MetadataFixture] = orchestrator.create_context(
+    ctx: PipelineContext[object] = orchestrator.create_context(
         php_file=php_file,
         rel_path="src/AllSteps.php",
         rel_noext="src/AllSteps",
@@ -167,14 +168,14 @@ def test_run_pipeline_all_registered_steps(
 
 
 def test_run_pipeline_specific_step_subset(
-    tmp_path: Path, orchestrator: PipelineOrchestrator[MetadataFixture]
+    tmp_path: Path, orchestrator: PipelineOrchestrator
 ) -> None:
     """Test running pipeline with specific subset of steps."""
 
     php_file = tmp_path / "Subset.php"
     php_file.touch()
 
-    ctx: PipelineContext[MetadataFixture] = orchestrator.create_context(
+    ctx: PipelineContext[object] = orchestrator.create_context(
         php_file=php_file,
         rel_path="src/Subset.php",
         rel_noext="src/Subset",
@@ -189,14 +190,14 @@ def test_run_pipeline_specific_step_subset(
 
 
 def test_step_filtering_via_should_run(
-    tmp_path: Path, orchestrator: PipelineOrchestrator[MetadataFixture]
+    tmp_path: Path, orchestrator: PipelineOrchestrator
 ) -> None:
     """Test that step filtering respects should_run() return values."""
 
     php_file = tmp_path / "Filter.php"
     php_file.touch()
 
-    ctx: PipelineContext[MetadataFixture] = orchestrator.create_context(
+    ctx: PipelineContext[object] = orchestrator.create_context(
         php_file=php_file,
         rel_path="src/Filter.php",
         rel_noext="src/Filter",
@@ -218,7 +219,7 @@ def test_integration_with_real_registry_config(tmp_path: Path) -> None:
     from opencode_pipelines.core.pipeline_registry import PipelineRegistry
     from opencode_pipelines.core.steps.fn import FnStep
 
-    registry: PipelineRegistry[MetadataFixture] = PipelineRegistry()
+    registry: PipelineRegistry[object] = PipelineRegistry()
     config: PipelineConfiguration = PipelineConfiguration(
         name="test_pipeline",
         step_sequence=["step_1", "step_2"],
@@ -227,13 +228,13 @@ def test_integration_with_real_registry_config(tmp_path: Path) -> None:
     )
 
     def test_step_1(
-        ctx: PipelineContext[MetadataFixture],
-    ) -> PipelineContext[MetadataFixture]:
+        ctx: PipelineContext[object],
+    ) -> PipelineContext[object]:
         return ctx
 
     def test_step_2(
-        ctx: PipelineContext[MetadataFixture],
-    ) -> PipelineContext[MetadataFixture]:
+        ctx: PipelineContext[object],
+    ) -> PipelineContext[object]:
         return ctx
 
     step_1 = FnStep(name="Step 1", slug="step_1", fn=test_step_1)
@@ -242,7 +243,7 @@ def test_integration_with_real_registry_config(tmp_path: Path) -> None:
     registry.register_step(step_1)
     registry.register_step(step_2)
 
-    orchestrator: PipelineOrchestrator[MetadataFixture] = PipelineOrchestrator(
+    orchestrator: PipelineOrchestrator = PipelineOrchestrator(
         registry=registry,
         config=config,
         runner=MockCommandRunner(),
@@ -251,7 +252,7 @@ def test_integration_with_real_registry_config(tmp_path: Path) -> None:
     php_file = tmp_path / "Integration.php"
     php_file.touch()
 
-    ctx: PipelineContext[MetadataFixture] = orchestrator.create_context(
+    ctx: PipelineContext[object] = orchestrator.create_context(
         php_file=php_file,
         rel_path="src/Integration.php",
         rel_noext="src/Integration",
@@ -265,7 +266,7 @@ def test_integration_with_real_registry_config(tmp_path: Path) -> None:
 
 
 def test_run_pipeline_empty_registry(
-    tmp_path: Path, orchestrator: PipelineOrchestrator[MetadataFixture]
+    tmp_path: Path, orchestrator: PipelineOrchestrator
 ) -> None:
     """Test running pipeline when registry has no steps."""
 
@@ -275,7 +276,7 @@ def test_run_pipeline_empty_registry(
     php_file = tmp_path / "Empty.php"
     php_file.touch()
 
-    ctx: PipelineContext[MetadataFixture] = orchestrator.create_context(
+    ctx: PipelineContext[object] = orchestrator.create_context(
         php_file=php_file,
         rel_path="src/Empty.php",
         rel_noext="src/Empty",
@@ -289,9 +290,7 @@ def test_run_pipeline_empty_registry(
 def test_orchestrator_default_initialization(tmp_path: Path) -> None:
     """Test that orchestrator initializes with sensible defaults."""
     runner = MockCommandRunner()
-    orchestrator: PipelineOrchestrator[MetadataFixture] = PipelineOrchestrator(
-        runner=runner
-    )
+    orchestrator: PipelineOrchestrator = PipelineOrchestrator(runner=runner)
 
     assert orchestrator.registry is not None
     assert orchestrator.config is not None
@@ -302,10 +301,10 @@ def test_create_context_missing_runner(tmp_path: Path) -> None:
     from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
     from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 
-    registry: PipelineRegistry[MetadataFixture] = PipelineRegistry()
+    registry: PipelineRegistry[object] = PipelineRegistry()
     config = PipelineConfiguration("generic", [], {}, {})
 
-    orchestrator: PipelineOrchestrator[MetadataFixture] = PipelineOrchestrator(
+    orchestrator: PipelineOrchestrator = PipelineOrchestrator(
         registry=registry,
         config=config,
         runner=None,
@@ -326,16 +325,16 @@ def test_create_context_missing_runner(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 def test_performance_multiple_contexts(
-    tmp_path: Path, orchestrator: PipelineOrchestrator[MetadataFixture]
+    tmp_path: Path, orchestrator: PipelineOrchestrator
 ) -> None:
     """Test performance of creating multiple contexts in sequence."""
     php_files = [tmp_path / f"File{i}.php" for i in range(10)]
     for pf in php_files:
         pf.touch()
 
-    contexts: list[PipelineContext[MetadataFixture]] = []
+    contexts: list[PipelineContext[object]] = []
     for i, php_file in enumerate(php_files):
-        ctx: PipelineContext[MetadataFixture] = orchestrator.create_context(
+        ctx: PipelineContext[object] = orchestrator.create_context(
             php_file=php_file,
             rel_path=f"src/File{i}.php",
             rel_noext=f"src/File{i}",

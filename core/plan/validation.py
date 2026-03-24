@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 import re
 import shutil
 from typing import TYPE_CHECKING
@@ -171,8 +172,5 @@ def snapshot_plan(plan: Path, run_dir: Path, label: str) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
 
     snapshot = run_dir / f"plan-snapshot-{label}.md"
-    try:
+    with suppress(FileNotFoundError):
         shutil.copy2(plan, snapshot)
-    except FileNotFoundError:
-        # File might have been deleted between check and copy (TOCTOU - expected behavior)
-        pass

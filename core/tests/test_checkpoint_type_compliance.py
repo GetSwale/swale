@@ -1,9 +1,7 @@
 """Tests for checkpoint middleware type compliance."""
 
-from unittest.mock import MagicMock
-
-import pytest
 from pathlib import Path
+from unittest.mock import MagicMock
 
 
 def test_checkpoint_dynamic_fields_type() -> None:

@@ -69,10 +69,14 @@ class AuditEntry:
             AuditEntry instance with all fields populated from the dictionary.
             Falls back to auto-generated values if any field is missing.
         """
+        _details = data.get("details")
+        _details_dict: dict[str, object] = (
+            {} if not isinstance(_details, dict) else _details
+        )
         return cls(
             timestamp=str(data.get("timestamp", "")),
             event_type=str(data.get("event_type", "")),
-            details=cast("dict[str, object]", data.get("details", {})),
+            details=_details_dict,
         )
 
 
@@ -141,12 +145,12 @@ class StepState:
 
     def __post_init__(self) -> None:
         """Initialize timestamps when status changes to in_progress."""
+        from contextlib import suppress
+
         current_status = self.status
         if isinstance(current_status, str):
-            try:
+            with suppress(ValueError):
                 current_status = StepStatus(current_status)
-            except ValueError:
-                pass  # Invalid status value, skip timestamp logic
 
         if current_status == StepStatus.IN_PROGRESS and not self.started_at:
             object.__setattr__(
@@ -165,12 +169,14 @@ class StepState:
         if isinstance(new_status, str):
             try:
                 new_status_enum: StepStatus = StepStatus(new_status)
-            except ValueError:
+            except ValueError as err:
                 raise ValueError(
                     f"Invalid status value: {new_status}. Valid values: {[s.value for s in StepStatus]}"
-                )
+                ) from err
         else:
-            new_status_enum = cast("StepStatus", new_status)
+            # After checking isinstance(str), the only remaining option is StepStatus
+            assert isinstance(new_status, StepStatus)
+            new_status_enum = new_status
 
         if new_status_enum == StepStatus.IN_PROGRESS and not self.started_at:
             object.__setattr__(
@@ -184,7 +190,7 @@ class StepState:
 
         object.__setattr__(self, "status", new_status_enum)
 
-        if hasattr(old_status, "value"):
+        if isinstance(old_status, StepStatus):
             old_status_str = old_status.value
         else:
             old_status_str = str(old_status)
@@ -294,23 +300,39 @@ class StepState:
             # Fallback to PENDING for invalid values (backward compatibility)
             status_enum = StepStatus.PENDING
 
-        audit_entries_data = cast(
-            "list[dict[str, object]]", data.get("audit_entries", [])
+        _audit_entries_raw = data.get("audit_entries", [])
+        if isinstance(_audit_entries_raw, list):
+            audit_entries = []
+            for entry in _audit_entries_raw:
+                if isinstance(entry, dict):
+                    _entry_details = entry.get("details", {})
+                    entry_details: dict[str, object] = (
+                        _entry_details if isinstance(_entry_details, dict) else {}
+                    )
+                    audit_entries.append(
+                        AuditEntry(
+                            timestamp=str(entry.get("timestamp", "")),
+                            event_type=str(entry.get("event_type", "")),
+                            details=entry_details,
+                        )
+                    )
+        else:
+            audit_entries = []
+
+        _retry_count_raw = data.get("retry_count", 0)
+        retry_count = (
+            int(_retry_count_raw) if isinstance(_retry_count_raw, (int, float)) else 0
         )
-        audit_entries = [
-            AuditEntry(
-                timestamp=str(entry["timestamp"]),
-                event_type=str(entry["event_type"]),
-                details=cast("dict[str, object]", entry["details"]),
-            )
-            for entry in audit_entries_data
-        ]
+        _max_retries_raw = data.get("max_retries", 3)
+        max_retries = (
+            int(_max_retries_raw) if isinstance(_max_retries_raw, (int, float)) else 3
+        )
 
         return cls(
             step_id=str(data["step_id"]),
             status=status_enum,
-            retry_count=int(cast("int | float", data.get("retry_count", 0))),
-            max_retries=int(cast("int | float", data.get("max_retries", 3))),
+            retry_count=retry_count,
+            max_retries=max_retries,
             audit_entries=audit_entries,
             started_at=str(data.get("started_at")) if data.get("started_at") else None,
             completed_at=str(data.get("completed_at"))
@@ -321,6 +343,11 @@ class StepState:
 
 # Generic type variable for domain-specific StepStateManager implementations
 T = TypeVar("T", bound=StepState)
+
+# Type variable for generic context functions - unbound because functions only
+# access attributes dynamically via dir()/getattr() and work with any object
+# that has *_iteration attributes (not specifically PipelineContext)
+CtxVar = TypeVar("CtxVar")
 
 
 @dataclass(frozen=False)
@@ -410,9 +437,9 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
             if (
                 isinstance(state.status, StepStatus)
                 and state.status == StepStatus.FAILED
+                and state.retry_count >= state.max_retries
             ):
-                if state.retry_count >= state.max_retries:
-                    return []  # Hard stop - no further retries allowed
+                return []  # Hard stop - no further retries allowed
 
         # Collect steps that need re-execution
         to_resume: list[str] = []
@@ -437,13 +464,12 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
                     to_resume.append(step_id)
             else:
                 # Fallback for string status values (backward compatibility)
-                if isinstance(state.status, str):
-                    if (
-                        (state.status in ("pending", "failed") and state.should_retry())
-                        or state.status == "pending"
-                        or state.status == "in_progress"
-                    ):
-                        to_resume.append(step_id)
+                if isinstance(state.status, str) and (
+                    (state.status in ("pending", "failed") and state.should_retry())
+                    or state.status == "pending"
+                    or state.status == "in_progress"
+                ):
+                    to_resume.append(step_id)
 
         return to_resume
 
@@ -478,22 +504,23 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
         # Base class used for deserialization since T is domain-specific
 
         # Restore step states from dictionary
-        step_states_data = cast(
-            "dict[str, dict[str, object]]", data.get("step_states", {})
-        )
-        for step_id, state_data in step_states_data.items():
-            StepStateManager.__setattr__(
-                manager,
-                "_states",
-                {
-                    **StepStateManager.__getattribute__(manager, "_states"),
-                    step_id: StepState.from_dict(state_data),
-                },
-            )
+        _step_states_raw = data.get("step_states", {})
+        if isinstance(_step_states_raw, dict):
+            for step_id, state_data in _step_states_raw.items():
+                if isinstance(state_data, dict):
+                    StepStateManager.__setattr__(
+                        manager,
+                        "_states",
+                        {
+                            **StepStateManager.__getattribute__(manager, "_states"),
+                            step_id: StepState.from_dict(state_data),
+                        },
+                    )
 
         # Restore insertion order
-        order = cast("list[str]", data.get("_order", []))
-        StepStateManager.__setattr__(manager, "_order", list(order))
+        _order_raw = data.get("_order", [])
+        if isinstance(_order_raw, list):
+            StepStateManager.__setattr__(manager, "_order", list(_order_raw))
 
         return manager
 
@@ -885,7 +912,7 @@ def should_create_checkpoint(step_slug: str) -> bool:
     return step_slug in key_steps
 
 
-def extract_loop_counters_from_context(ctx: object) -> dict[str, int]:
+def extract_loop_counters_from_context(ctx: CtxVar) -> dict[str, int]:
     """Extract all loop iteration counters from a PipelineContext.
 
     This utility function identifies and extracts dynamically created loop counter attributes (pattern: *_iteration suffix). Used during checkpoint creation to capture per-loop state."""
@@ -907,7 +934,7 @@ def extract_loop_counters_from_context(ctx: object) -> dict[str, int]:
     return loop_counters
 
 
-def apply_loop_counters_to_context(ctx: object, counters: dict[str, int]) -> None:
+def apply_loop_counters_to_context(ctx: CtxVar, counters: dict[str, int]) -> None:
     """Apply loop iteration counters to a PipelineContext.
 
     This is the inverse of extract_loop_counters_from_context - used during rehydration to restore loop state from checkpoint."""
@@ -915,7 +942,7 @@ def apply_loop_counters_to_context(ctx: object, counters: dict[str, int]) -> Non
         object.__setattr__(ctx, attr_name, value)
 
 
-def filter_non_serializable(obj: object) -> object:
+def filter_non_serializable(obj: object) -> dict[str, object] | list[object] | str | int | float | bool | None:
     """Recursively convert non-serializable objects to JSON-compatible format.
 
     This handles Path objects by converting them to strings and recursively processes nested structures."""
@@ -929,4 +956,4 @@ def filter_non_serializable(obj: object) -> object:
         return [filter_non_serializable(item) for item in obj]
     if isinstance(obj, dict):
         return {k: filter_non_serializable(v) for k, v in obj.items()}
-    return obj
+    return obj  # type: ignore[return-value]  # SUPPRESS: obj is object type from function parameter — mandatory for handling arbitrary objects

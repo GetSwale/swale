@@ -80,7 +80,7 @@ class TestGatingManagerWithTokens:
     def test_step_token_generation(self) -> None:
         """Verify StepExecutionToken creates unique IDs."""
         step_slug = "implement"
-        token = generate_step_token(step_slug, "strategic-1")  # type: StepExecutionToken
+        token = generate_step_token(step_slug, "strategic-1")
 
         assert token.step_slug == "implement"
         assert token.context_path == "strategic-1"
@@ -92,8 +92,8 @@ class TestGatingManagerIntegration:
 
     def test_context_auto_initializes_gating(self, tmp_path: Path) -> None:
         """Verify PipelineContext creates GatingManager via factory."""
-        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         runner = Mock()  # type: Mock
@@ -123,8 +123,8 @@ class TestGatingManagerIntegration:
     def test_gating_persists_across_context_replacement(self, tmp_path: Path) -> None:
         """Verify gating state persists when context is replaced."""
 
-        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         runner = Mock()  # type: Mock

@@ -2,15 +2,9 @@
 
 from pathlib import Path
 
-import pytest
-
-from opencode_pipelines.core.tests.conftest import (
-    backup_manager_fixture,
-    isolated_temp_dir,
-)
 from opencode_pipelines.core.utils.backup_manager import (
-    BackupManifestEntry,
     BackupManager,
+    BackupManifestEntry,
 )
 
 
@@ -41,7 +35,9 @@ class TestBackupManifestEntry:
 class TestBackupManager:
     """Tests for BackupManager class."""
 
-    def test_backup_manager_initialization(self, backup_manager_fixture: BackupManager) -> None:
+    def test_backup_manager_initialization(
+        self, backup_manager_fixture: BackupManager
+    ) -> None:
         """AC-00.1: Verify BackupManager creates backup directory."""
         assert backup_manager_fixture.backup_dir.exists()
         assert backup_manager_fixture.manifest_path.name == "backup_manifest.json"

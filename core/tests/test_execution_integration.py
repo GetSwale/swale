@@ -5,9 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.models.error import ErrorCategory, StepError
 from opencode_pipelines.core.models.models import PipelineMetadata
 from opencode_pipelines.core.steps.fn import FnStep
 
@@ -16,9 +14,9 @@ class TestExecutionWithFunctionalErrorHandling:
     """Integration tests to verify functional error handling works correctly."""
 
     @pytest.fixture
-    def mock_context(self, tmp_path: Path) -> PipelineContext[object]:
+    def mock_context(self, tmp_path: Path) -> PipelineContext[PipelineMetadata]:
         """Create a minimal context with proper metadata for testing."""
-        
+
         return PipelineContext(
             runner=MagicMock(),
             plan=tmp_path / "test.md",
@@ -27,16 +25,18 @@ class TestExecutionWithFunctionalErrorHandling:
             dynamic_fields={},
         )
 
-    def test_executor_handles_exception_with_original_exception(self, tmp_path: Path) -> None:
+    def test_executor_handles_exception_with_original_exception(
+        self, tmp_path: Path
+    ) -> None:
         """Verify exceptions are captured with original_exception for isinstance() checks."""
         from opencode_pipelines.core.steps.fn import FnStep
-        
-        executor = PipelineExecutor[object]()
 
-        def failing_step(ctx: PipelineContext) -> PipelineContext:
+        def failing_step(
+            ctx: PipelineContext[PipelineMetadata],
+        ) -> PipelineContext[PipelineMetadata]:
             raise ValueError("Test error")
 
-        ctx = PipelineContext(
+        ctx = PipelineContext[PipelineMetadata](
             runner=MagicMock(),
             plan=tmp_path / "test.md",
             run_dir=tmp_path / "run",
@@ -47,23 +47,27 @@ class TestExecutionWithFunctionalErrorHandling:
         # FnStep catches the exception and returns ExecutionResult(success=False)
         step = FnStep(name="test", slug="test_step", fn=failing_step)
         result = step._execute(ctx)
-        
+
         # Verify execution captured error with original_exception
         assert not result.success, "Result should be failed"
         assert result.error is not None, "Error should be present"
-        assert result.error.original_exception is not None, "Original exception should be stored"
-        assert isinstance(result.error.original_exception, ValueError), "Should be ValueError"
+        assert result.error.original_exception is not None, (
+            "Original exception should be stored"
+        )
+        assert isinstance(result.error.original_exception, ValueError), (
+            "Should be ValueError"
+        )
 
     def test_executor_handles_runtime_error_with_metadata(self, tmp_path: Path) -> None:
         """Verify exceptions include metadata for cross-language access."""
         from opencode_pipelines.core.steps.fn import FnStep
-        
-        executor = PipelineExecutor[object]()
 
-        def failing_step(ctx: PipelineContext) -> PipelineContext:
+        def failing_step(
+            ctx: PipelineContext[PipelineMetadata],
+        ) -> PipelineContext[PipelineMetadata]:
             raise TypeError("Original error")
 
-        ctx = PipelineContext(
+        ctx = PipelineContext[PipelineMetadata](
             runner=MagicMock(),
             plan=tmp_path / "test.md",
             run_dir=tmp_path / "run",
@@ -73,14 +77,16 @@ class TestExecutionWithFunctionalErrorHandling:
 
         step = FnStep(name="test", slug="test_step", fn=failing_step)
         result = step._execute(ctx)
-        
+
         # Verify error has metadata for cross-language access
         assert not result.success
         assert result.error is not None
-        assert "exception_type" in result.error.details, "Exception type should be in details"
-        assert "exception_message" in result.error.details, "Exception message should be in details"
-
-
+        assert "exception_type" in result.error.details, (
+            "Exception type should be in details"
+        )
+        assert "exception_message" in result.error.details, (
+            "Exception message should be in details"
+        )
 
 
 class TestMiddlewareExceptionHandling:
@@ -93,16 +99,23 @@ class TestMiddlewareExceptionHandling:
             MiddlewareChain,
         )
 
-        class FailingMiddleware(ExecutionMiddleware[object]):
+        class FailingMiddleware(ExecutionMiddleware[PipelineMetadata]):
             def on_exception(
-                self, step: object | None, ctx: PipelineContext[object], exception: Exception
+                self,
+                step: object | None,
+                ctx: PipelineContext[PipelineMetadata],
+                exception: Exception,
             ) -> None:
                 raise AttributeError("Middleware error")
 
-        chain = MiddlewareChain([FailingMiddleware()])
+        chain: MiddlewareChain[PipelineMetadata] = MiddlewareChain(
+            [FailingMiddleware()]
+        )
         mock_runner = MagicMock()
-        step = FnStep(name="test", slug="test_step", fn=lambda ctx: ctx)
-        ctx = PipelineContext[object](
+        step: FnStep[PipelineMetadata] = FnStep(
+            name="test", slug="test_step", fn=lambda ctx: ctx
+        )
+        ctx = PipelineContext[PipelineMetadata](
             runner=mock_runner,
             plan=tmp_path / "test.md",
             run_dir=tmp_path / "run",
@@ -124,7 +137,7 @@ def test_checkpoint_middleware_type_compatibility(tmp_path: Path) -> None:
     )
 
     mock_runner = MagicMock()
-    ctx = PipelineContext[object](
+    ctx = PipelineContext[PipelineMetadata](
         runner=mock_runner,
         plan=tmp_path / "test.md",
         run_dir=tmp_path / "run",

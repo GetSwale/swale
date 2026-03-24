@@ -166,9 +166,8 @@ class TestUpdateErrorHistory:
     def test_update_error_history_in_place_mutation(self) -> None:
         """Verify function mutates metadata in place (no return value)."""
         metadata = StandardsEnforcerMetadata()
-        result = update_error_history(metadata, 5)
+        update_error_history(metadata, 5)
 
-        assert result is None
         assert len(metadata.error_history) == 1
 
 
@@ -197,9 +196,9 @@ class TestIncrementLoopIterations:
     def test_increment_loop_iterations_no_return_value(self) -> None:
         """Verify function has no return value (None implicitly)."""
         metadata = StandardsEnforcerMetadata()
-        result = increment_loop_iterations(metadata)
+        increment_loop_iterations(metadata)
 
-        assert result is None
+        assert metadata.loop_iterations == 1
 
 
 class TestIntegration:

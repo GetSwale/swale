@@ -21,9 +21,11 @@ def test_something():
 
 def test_detects_uninvoked_mocks():
     """Test detection of uninvoked mocks."""
+    # Mock created but never used, and there's a function call elsewhere
     code = """
 def test_example():
     mock = MagicMock()
+    some_function()  # Function called but mock not used
 """
     tree = ast.parse(code)
     func_node = tree.body[0]
@@ -113,10 +115,12 @@ def test_example():
 
 def test_detects_static_only():
     """Test detection of static-only assertions."""
+    # Object created (setup call) but assertion only checks initial state, not behavior
     code = """
 def test_example():
-    value = 42
-    assert value
+    obj1 = MyClass()  # Constructor call - setup
+    obj2 = OtherClass()  # Another constructor
+    assert obj1.value == 42  # Only checking initial/default values, no methods called
 """
     tree = ast.parse(code)
     func_node = tree.body[0]

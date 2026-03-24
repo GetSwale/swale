@@ -23,48 +23,16 @@ on the PipelineContext dataclass via replace() pattern with object.__setattr__()
 
 import contextlib
 from pathlib import Path
-from typing import Any
 
 from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
-from opencode_pipelines.core.tests.conftest import MetadataFixture
-
-
-class MockCommandRunner:
-    """Mock command runner for testing implementing CommandRunnerProtocol."""
-
-    __slots__ = ()
-
-    def __init__(self) -> None:
-        pass
-
-    @property
-    def project_root(self) -> Path:
-        return Path("/workspace")
-
-    @property
-    def oc_run_path(self) -> Path:
-        return Path("/workspace/oc-run.sh")
-
-    def run(self, cmd: list[str], log_file: Path | None = None, **kwargs) -> int:
-        return 0
-
-    def run_captured(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
-    ) -> tuple[int, str]:
-        return (0, "")
-
-    def run_oc(
-        self, agent: str, prompt: str, pipeline_name: str | None = None, **kwargs: Any
-    ) -> int:
-        return 0
-
-    def run_ddev(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
-    ) -> tuple[int, str]:
-        return (0, "")
+from opencode_pipelines.core.steps.fn import FnStep
+from opencode_pipelines.core.tests.conftest import (
+    MetadataFixture,
+    MockCommandRunner,
+    get_int_field,
+)
 
 
 class TestLoopSlugConvention:
@@ -80,8 +48,7 @@ class TestLoopSlugConvention:
         def step_fn(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            custom_iteration_value = ctx.dynamic_fields.get("custom_loop_iteration", 0)
-            iterations.append(custom_iteration_value)
+            iterations.append(get_int_field(ctx, "custom_loop_iteration"))
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -96,9 +63,11 @@ class TestLoopSlugConvention:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -118,10 +87,51 @@ class TestLoopSlugConvention:
         def step_fn(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            my_custom_action_value = ctx.dynamic_fields.get(
-                "my_custom_action_iteration", 0
-            )
-            iterations.append(my_custom_action_value)
+            iterations.append(get_int_field(ctx, "condition_exit_loop_iteration"))
+            return ctx
+
+        inner_seq: StepSequence[MetadataFixture] = StepSequence()
+        inner_seq.add_step(FnStep("Step", "step", step_fn))
+
+        # Condition stops at 2 iterations (len >= 2 returns False), max_loops is 5
+        loop: LoopSequence[MetadataFixture] = LoopSequence(
+            name="Condition Exit",
+            slug="condition-exit-loop",
+            max_loops=10,
+            condition=lambda c: len(iterations) < 2,
+        )
+        loop.add_step(inner_seq)
+
+        ctx: PipelineContext[MetadataFixture] = PipelineContext(
+            runner=MockCommandRunner(),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
+            plan=Path("/tmp/test-plan.md"),
+            run_dir=Path("/tmp/run"),
+            start_at=None,
+            force=False,
+        )
+
+        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
+        executor.execute(loop, ctx)
+
+        # Condition stops at 2 iterations, values are [1, 2]
+        assert iterations == [1, 2]
+
+    def test_max_retries_exits_before_condition(self) -> None:
+        """Test that max_loops exits loop before condition fails.
+
+        Iteration values are [1, 2, 3].
+        """
+        iterations: list[int] = []
+
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            iterations.append(get_int_field(ctx, "my_custom_action_iteration"))
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -137,9 +147,11 @@ class TestLoopSlugConvention:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -216,9 +228,11 @@ class TestLoopSequenceBasic:
         # Test 1: No iteration set yet (defaults to 0) - should run since 0 < 3
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -251,9 +265,11 @@ class TestLoopSequenceBasic:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -289,9 +305,7 @@ class TestLoopSequenceIntegration:
         def step_fn(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            # Slug "custom-loop" becomes attribute "custom_loop_iteration"
-            current_iter = ctx.dynamic_fields.get("custom_loop_iteration", 0)
-            iterations.append(current_iter)
+            iterations.append(get_int_field(ctx, "custom_loop_iteration"))
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -307,9 +321,11 @@ class TestLoopSequenceIntegration:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -332,8 +348,7 @@ class TestLoopSequenceIntegration:
         def step_fn(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            current_iter = ctx.dynamic_fields.get("max_retry_loop_iteration", 0)
-            iterations.append(current_iter)
+            iterations.append(get_int_field(ctx, "max_retry_loop_iteration"))
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -349,9 +364,11 @@ class TestLoopSequenceIntegration:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -365,7 +382,7 @@ class TestLoopSequenceIntegration:
         assert iterations == [1, 2]
 
     def test_loop_terminates_on_condition_false(self) -> None:
-        """Test that loop exits when condition returns False.
+        """Test that loop exited when condition returns False.
 
         loop runs exactly twice before condition fails.
         Iteration values are 1-indexed: [1, 2].
@@ -375,27 +392,27 @@ class TestLoopSequenceIntegration:
         def step_fn(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            current_iter = ctx.dynamic_fields.get("early_exit_loop_iteration", 0)
-            iterations.append(current_iter)
+            iterations.append(get_int_field(ctx, "max_retry_loop_iteration"))
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
         inner_seq.add_step(FnStep("Step", "step", step_fn))
 
-        # Condition stops after 2 iterations
         loop: LoopSequence[MetadataFixture] = LoopSequence(
-            name="Early Exit Loop",
-            slug="early-exit-loop",
-            max_loops=10,
-            condition=lambda c: len(iterations) < 2,
+            name="Max Retry Loop",
+            slug="max-retry-loop",
+            max_loops=2,
+            condition=lambda c: True,  # Always continue (will hit max first)
         )
         loop.add_step(inner_seq)
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -405,7 +422,7 @@ class TestLoopSequenceIntegration:
         executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
         executor.execute(loop, ctx)
 
-        # Condition stops at 2 iterations, values are [1, 2]
+        # Should stop at 2 iterations (max_loops), values are [1, 2]
         assert iterations == [1, 2]
 
     def test_start_at_inside_first_iteration(self) -> None:
@@ -415,8 +432,7 @@ class TestLoopSequenceIntegration:
         def step_fn(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            current_iter = ctx.dynamic_fields.get("start_at_test_loop_iteration", 0)
-            iterations.append(current_iter)
+            iterations.append(get_int_field(ctx, "start_at_test_loop_iteration"))
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -432,9 +448,11 @@ class TestLoopSequenceIntegration:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -458,15 +476,13 @@ class TestLoopSequenceIntegration:
         def outer_step(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get("outer_test_loop_iteration", 0)
-            outer_iterations.append(val)
+            outer_iterations.append(get_int_field(ctx, "outer_test_loop_iteration"))
             return ctx
 
         def inner_step(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get("inner_test_loop_iteration", 0)
-            inner_iterations.append(val)
+            inner_iterations.append(get_int_field(ctx, "inner_test_loop_iteration"))
             return ctx
 
         StepSequence()
@@ -495,9 +511,11 @@ class TestLoopSequenceIntegration:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -535,9 +553,11 @@ class TestLoopSequenceIntegration:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -572,9 +592,11 @@ class TestLoopGating:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -599,8 +621,7 @@ class TestLoopIterationContextInjection:
         def step_fn(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get("dynamic_loop_iteration", 0)
-            captured_values.append(val)
+            captured_values.append(get_int_field(ctx, "dynamic_loop_iteration"))
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -616,9 +637,11 @@ class TestLoopIterationContextInjection:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -655,9 +678,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -677,15 +702,13 @@ class TestLoopEdgeCases:
         def outer_step(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get("outer_loop_iteration", 0) if ctx else 0
-            outer_vals.append(val)
+            outer_vals.append(get_int_field(ctx, "outer_loop_iteration"))
             return ctx
 
         def inner_step(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get("inner_loop_iteration", 0) if ctx else 0
-            inner_vals.append(val)
+            inner_vals.append(get_int_field(ctx, "inner_loop_iteration"))
             return ctx
 
         outer_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -712,9 +735,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -749,9 +774,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -774,10 +801,7 @@ class TestLoopEdgeCases:
         def step_fn(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            val = (
-                ctx.dynamic_fields.get("condition_exit_loop_iteration", 0) if ctx else 0
-            )
-            iterations.append(val)
+            iterations.append(get_int_field(ctx, "condition_exit_loop_iteration"))
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -794,9 +818,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -819,8 +845,51 @@ class TestLoopEdgeCases:
         def step_fn(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
-            val = ctx.dynamic_fields.get("max_exits_loop_iteration", 0) if ctx else 0
-            iterations.append(val)
+            iterations.append(get_int_field(ctx, "max_retry_loop_iteration"))
+            return ctx
+
+        inner_seq: StepSequence[MetadataFixture] = StepSequence()
+        inner_seq.add_step(FnStep("Step", "step", step_fn))
+
+        loop: LoopSequence[MetadataFixture] = LoopSequence(
+            name="Max Retry Loop",
+            slug="max-retry-loop",
+            max_loops=2,
+            condition=lambda c: True,  # Always continue (will hit max first)
+        )
+        loop.add_step(inner_seq)
+
+        ctx: PipelineContext[MetadataFixture] = PipelineContext(
+            runner=MockCommandRunner(),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
+            plan=Path("/tmp/test-plan.md"),
+            run_dir=Path("/tmp/run"),
+            start_at=None,
+            force=False,
+        )
+
+        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
+        executor.execute(loop, ctx)
+
+        # Should stop at 2 iterations (max_loops), values are [1, 2]
+        assert iterations == [1, 2]
+
+    def test_loop_terminates_on_condition_false(self) -> None:
+        """Test that loop exited when condition returns False.
+
+        loop runs exactly twice before condition fails.
+        Iteration values are 1-indexed: [1, 2].
+        """
+        iterations: list[int] = []
+
+        def step_fn(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
+            iterations.append(get_int_field(ctx, "max_exits_loop_iteration"))
             return ctx
 
         inner_seq: StepSequence[MetadataFixture] = StepSequence()
@@ -837,9 +906,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -875,9 +946,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,

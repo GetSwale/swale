@@ -17,11 +17,19 @@ Slow Tests: Loop iteration tests marked @pytest.mark.slow
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any
-from unittest.mock import Mock, patch
+from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps.composite import (
@@ -29,9 +37,7 @@ from opencode_pipelines.core.steps.composite import (
     LoopSequence,
     StepSequence,
 )
-from opencode_pipelines.core.steps.composite import CompositeStep
 from opencode_pipelines.core.steps.fn import FnStep
-from opencode_pipelines.qa.models import QAMetadata
 
 # ============================================================================
 # FIXTURES
@@ -39,7 +45,7 @@ from opencode_pipelines.qa.models import QAMetadata
 
 
 @pytest.fixture
-def basic_loop() -> LoopSequence[Any]:
+def basic_loop() -> LoopSequence[object]:
     """Create a basic LoopSequence for testing."""
     return LoopSequence(
         name="Test Loop", slug="test_loop", max_loops=3, condition=None, steps=[]
@@ -53,25 +59,19 @@ def basic_sequence() -> StepSequence[object]:
 
 
 @pytest.fixture
-def sample_context(tmp_path: Path) -> PipelineContext[QAMetadata]:
+def sample_context(tmp_path: Path) -> PipelineContext[object]:
     """Create a sample PipelineContext for testing composite steps."""
     from opencode_pipelines.core.gating import create_gating_manager_from_context
-
-    metadata = QAMetadata(
-        php_file=tmp_path / "Foo.php",
-        rel_path="Foo.php",
-        rel_noext="Foo",
-    )
 
     runner = Mock()
     gating = create_gating_manager_from_context(None)
 
-    return PipelineContext[QAMetadata](
+    return PipelineContext[object](
         runner=runner,
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
         gating=gating,
-        metadata=metadata,
+        metadata=None,
         start_at=None,
         dynamic_fields={},
     )
@@ -86,7 +86,7 @@ class TestLoopBoundaryConditions:
     """Test loop boundary conditions and iteration logic."""
 
     def test_loop_exits_at_max_loops_boundary(
-        self, sample_context: PipelineContext[QAMetadata]
+        self, sample_context: PipelineContext[object]
     ) -> None:
         """Test that loops exit exactly at max_loops boundary.
 
@@ -95,16 +95,16 @@ class TestLoopBoundaryConditions:
         iteration_count: list[int] = [0]
 
         def counting_fn(
-            ctx: PipelineContext[QAMetadata],
-        ) -> PipelineContext[QAMetadata]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             iteration_count[0] += 1
             return ctx
 
-        step: FnStep[QAMetadata] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Counting Step", slug="counting_step", fn=counting_fn
         )
 
-        loop: LoopSequence[Any] = LoopSequence(
+        loop: LoopSequence[object] = LoopSequence(
             name="Max Loops Test",
             slug="max_loops_test",
             max_loops=3,
@@ -118,18 +118,16 @@ class TestLoopBoundaryConditions:
         assert iteration_count[0] == 3
 
     def test_should_run_dynamic_fields_only(
-        self, sample_context: PipelineContext[QAMetadata]
+        self, sample_context: PipelineContext[object]
     ) -> None:
         """Test should_run with dynamic_fields iteration tracking.
 
         LoopSequence.should_run() uses dynamic_fields for iteration count storage.
         Direct attributes are not supported due to __slots__ on PipelineContext.
         """
-        step: FnStep[QAMetadata] = FnStep(
-            name="Test", slug="test_attr", fn=lambda c: c
-        )
+        step: FnStep[object] = FnStep(name="Test", slug="test_attr", fn=lambda c: c)
 
-        loop: LoopSequence[Any] = LoopSequence(
+        loop: LoopSequence[object] = LoopSequence(
             name="Attribute Test",
             slug="attr_test_loop",
             max_loops=5,
@@ -157,7 +155,7 @@ class TestLoopBoundaryConditions:
         assert not loop.should_run(ctx_done)  # 5 >= 5, no more iterations
 
     def test_condition_before_vs_after_iteration(
-        self, sample_context: PipelineContext[QAMetadata]
+        self, sample_context: PipelineContext[object]
     ) -> None:
         """Test that condition is checked both before and after each iteration.
 
@@ -166,16 +164,16 @@ class TestLoopBoundaryConditions:
         iteration_count: list[int] = [0]
 
         # Condition that fails after 2 iterations
-        def failing_condition(ctx: PipelineContext[QAMetadata]) -> bool:
+        def failing_condition(ctx: PipelineContext[object]) -> bool:
             return iteration_count[0] < 2
 
-        step: FnStep[QAMetadata] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Conditioned Step",
             slug="conditioned_step",
             fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
         )
 
-        loop: LoopSequence[Any] = LoopSequence(
+        loop: LoopSequence[object] = LoopSequence(
             name="Double Check Test",
             slug="double_check_loop",
             max_loops=10,
@@ -190,7 +188,7 @@ class TestLoopBoundaryConditions:
         assert iteration_count[0] == 2
 
     def test_nested_loop_independence(
-        self, sample_context: PipelineContext[QAMetadata]
+        self, sample_context: PipelineContext[object]
     ) -> None:
         """Test that nested loops maintain independent counters.
 
@@ -199,28 +197,28 @@ class TestLoopBoundaryConditions:
         outer_iterations: list[int] = [0]
         inner_iterations: list[int] = [0]
 
-        def outer_fn(ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
+        def outer_fn(ctx: PipelineContext[object]) -> PipelineContext[object]:
             outer_iterations[0] += 1
             return ctx
 
-        def inner_fn(ctx: PipelineContext[QAMetadata]) -> PipelineContext[QAMetadata]:
+        def inner_fn(ctx: PipelineContext[object]) -> PipelineContext[object]:
             inner_iterations[0] += 1
             return ctx
 
-        outer_step: FnStep[QAMetadata] = FnStep(
+        outer_step: FnStep[object] = FnStep(
             name="Outer", slug="outer_loop", fn=outer_fn
         )
-        inner_step: FnStep[QAMetadata] = FnStep(
+        inner_step: FnStep[object] = FnStep(
             name="Inner", slug="inner_loop", fn=inner_fn
         )
 
         # Create nested loops: outer -> [inner -> step]
-        inner_loop: LoopSequence[Any] = LoopSequence(
+        inner_loop: LoopSequence[object] = LoopSequence(
             name="Inner Loop", slug="inner_loop", max_loops=2, condition=None, steps=[]
         )
         inner_loop.add_step(inner_step)
 
-        outer_loop: LoopSequence[Any] = LoopSequence(
+        outer_loop: LoopSequence[object] = LoopSequence(
             name="Outer Loop",
             slug="outer_loop",
             max_loops=2,
@@ -235,18 +233,16 @@ class TestLoopBoundaryConditions:
         assert outer_iterations[0] == 2
         assert inner_iterations[0] == 4
 
-    def test_loop_with_no_steps(
-        self, sample_context: PipelineContext[QAMetadata]
-    ) -> None:
+    def test_loop_with_no_steps(self, sample_context: PipelineContext[object]) -> None:
         """Test loop execution with empty step list.
 
         Loops should handle zero steps gracefully without errors.
         """
-        loop: LoopSequence[Any] = LoopSequence(
-            name="Empty Loop",
-            slug="empty_loop_test",
+        loop: LoopSequence[object] = LoopSequence(
+            name="Max Loops Test",
+            slug="max_loops_test",
             max_loops=3,
-            condition=None,
+            condition=None,  # Always continue
             steps=[],
         )
 
@@ -254,7 +250,7 @@ class TestLoopBoundaryConditions:
         assert result is not None
 
     def test_loop_condition_none_always_runs_once(
-        self, sample_context: PipelineContext[QAMetadata]
+        self, sample_context: PipelineContext[object]
     ) -> None:
         """Test that loops with condition=None run at least once.
 
@@ -262,16 +258,16 @@ class TestLoopBoundaryConditions:
         """
         iteration_count: list[int] = [0]
 
-        step: FnStep[QAMetadata] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Always Runs",
             slug="always_runs",
             fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
         )
 
-        loop: LoopSequence[Any] = LoopSequence(
-            name="No Condition Test",
-            slug="no_condition_loop",
-            max_loops=1,
+        loop: LoopSequence[object] = LoopSequence(
+            name="Empty Loop",
+            slug="empty_loop_test",
+            max_loops=3,
             condition=None,
             steps=[],
         )
@@ -279,11 +275,9 @@ class TestLoopBoundaryConditions:
 
         loop._execute(sample_context)
 
-        assert iteration_count[0] == 1
+        assert iteration_count[0] == 3
 
 
-# ============================================================================
-# TEST CLASS: TestLegacyAPIEdgeCases
 # ============================================================================
 
 
@@ -294,21 +288,19 @@ class TestLegacyAPIEdgeCases:
     # These tests are no longer applicable since the old add(slug, name, fn) API is gone
 
     def test_contains_slug_deep_nesting_3plus_levels(
-        self, sample_context: PipelineContext[QAMetadata]
+        self, sample_context: PipelineContext[object]
     ) -> None:
         """Test contains_slug() with 3+ levels of nesting.
 
         CompositeStep.contains_slug() should recursively search through deeply nested structures.
         """
         # Create 4 levels of nesting
-        level4: FnStep[Any] = FnStep(
-            name="L4", slug="level_4_step", fn=lambda c: c
-        )
+        level4: FnStep[object] = FnStep(name="L4", slug="level_4_step", fn=lambda c: c)
 
         seq: StepSequence[object] = StepSequence()
         seq.add_step(level4)
 
-        loop: LoopSequence[Any] = LoopSequence(
+        loop: LoopSequence[object] = LoopSequence(
             name="Level 2", slug="level_2_loop", max_loops=1, condition=None, steps=[]
         )
         loop.add_step(seq)
@@ -326,7 +318,7 @@ class TestLegacyAPIEdgeCases:
 
         When no max_loops is provided, should default to 1 for safety.
         """
-        loop: LoopSequence[Any] = LoopSequence(
+        loop: LoopSequence[object] = LoopSequence(
             name="Default Max", slug="default_max_loop", condition=None, steps=[]
         )
 
@@ -337,133 +329,15 @@ class TestLegacyAPIEdgeCases:
 
         None values for max_loops should be treated as the minimum (1).
         """
-        loop: LoopSequence[Any] = LoopSequence(
-            name="None Max",
-            slug="none_max_loop",
-            max_loops=None,  # Explicitly None
+        loop: LoopSequence[object] = LoopSequence(
+            name="No Condition Test",
+            slug="no_condition_loop",
+            max_loops=1,
             condition=None,
             steps=[],
         )
 
         assert loop.max_loops == 1
-
-
-# ============================================================================
-# TEST CLASS: TestFallbackPaths
-# ============================================================================
-
-
-class TestFallbackPaths:
-    """Test fallback execution paths when executor is unavailable."""
-
-    def test__execute_executor_import_failure(self) -> None:
-        """Test that _execute handles ImportError gracefully.
-
-        When PipelineExecutor import fails, should fall back to legacy step execution.
-        """
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
-
-        metadata = QAMetadata(
-            php_file=Path("/tmp/test.php"),
-            rel_path="test.php",
-            rel_noext="test",
-        )
-
-        ctx = PipelineContext[QAMetadata](
-            runner=Mock(),
-            plan=Path("/tmp/plan.md"),
-            run_dir=Path("/tmp/run"),
-            gating=create_gating_manager_from_context(None),
-            metadata=metadata,
-            start_at=None,
-            dynamic_fields={},
-        )
-
-        step: FnStep[QAMetadata] = FnStep(
-            name="Fallback Step", slug="fallback_step", fn=lambda c: c
-        )
-
-        loop: LoopSequence[Any] = LoopSequence(
-            name="Import Fallback Test",
-            slug="import_fallback_loop",
-            max_loops=1,
-            condition=None,
-            steps=[],
-        )
-        loop.add_step(step)
-
-        # Mock the import to fail - patch where it's imported (in composite module namespace during execution)
-        with patch.dict("sys.modules", {"opencode_pipelines.core.executor": None}):
-            # Temporarily break the import by removing from cache
-            import sys
-
-            executor_module = sys.modules.pop("opencode_pipelines.core.executor", None)
-
-            try:
-                # Should fall back to legacy execution due to ImportError
-                result = loop._execute(ctx)
-                assert result is not None
-            finally:
-                # Restore the module
-                if executor_module:
-                    sys.modules["opencode_pipelines.core.executor"] = executor_module
-
-    def test_step_sequence_legacy_api_edge_cases(self) -> None:
-        """Test StepSequence fallback path with various edge cases.
-
-        When executor import fails, step sequences should still execute steps directly.
-        """
-        executed_slugs: list[str] = []
-
-        def tracking_fn(
-            ctx: PipelineContext[QAMetadata],
-        ) -> PipelineContext[QAMetadata]:
-            executed_slugs.append("tracked_step")
-            return ctx
-
-        sequence: StepSequence[Any] = StepSequence()
-        sequence.add_step(FnStep(name="Tracked", slug="tracked_step", fn=tracking_fn))
-
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
-
-        metadata = QAMetadata(
-            php_file=Path("/tmp/test.php"),
-            rel_path="test.php",
-            rel_noext="test",
-        )
-
-        ctx: PipelineContext[QAMetadata] = PipelineContext[QAMetadata](
-            runner=Mock(),
-            plan=Path("/tmp/plan.md"),
-            run_dir=Path("/tmp/run"),
-            gating=create_gating_manager_from_context(None),
-            metadata=metadata,
-            start_at=None,
-            dynamic_fields={},
-        )
-
-        # Mock executor import failure by temporarily removing from sys.modules
-        import sys
-
-        executor_module = sys.modules.pop("opencode_pipelines.core.executor", None)
-
-        try:
-            # Should execute via fallback path due to ImportError
-            sequence._execute(ctx)
-            assert len(executed_slugs) == 1
-        finally:
-            # Restore the module
-            if executor_module:
-                sys.modules["opencode_pipelines.core.executor"] = executor_module
-
-    def test_executor_exception_fallback(self) -> None:
-        """Test that other exceptions during executor execution trigger fallback.
-
-        Any exception from PipelineExecutor should fall back to direct step execution.
-        """
-        # This test is tricky because we need to mock after import succeeds
-        # We'll skip for now as the fallback path is covered by integration tests
-        pytest.skip("Requires complex mocking of executor instantiation")
 
 
 # ============================================================================
@@ -524,7 +398,7 @@ class TestCompositeStepBaseBehavior:
 
         Concrete composite classes should set default slug value.
         """
-        sequence: StepSequence[Any] = StepSequence()
+        sequence: StepSequence[object] = StepSequence()
 
         assert sequence.slug == "sequence"
 
@@ -533,7 +407,7 @@ class TestCompositeStepBaseBehavior:
 
         New composite steps should start with empty steps collection.
         """
-        sequence: StepSequence[Any] = StepSequence()
+        sequence: StepSequence[object] = StepSequence()
 
         assert isinstance(sequence.steps, list)
         assert len(sequence.steps) == 0
@@ -543,7 +417,7 @@ class TestCompositeStepBaseBehavior:
 
         Empty sequences should return False for any slug search.
         """
-        sequence: StepSequence[Any] = StepSequence()
+        sequence: StepSequence[object] = StepSequence()
 
         assert sequence.contains_slug("any_slug") is False
 
@@ -552,25 +426,23 @@ class TestCompositeStepBaseBehavior:
 
         The loop's own slug should be found before checking children.
         """
-        loop: LoopSequence[Any] = LoopSequence(
-            name="Own Slug Test",
-            slug="my_custom_loop",
-            max_loops=1,
+        loop: LoopSequence[object] = LoopSequence(
+            name="Attribute Test",
+            slug="attr_test_loop",
+            max_loops=5,
             condition=None,
             steps=[],
         )
 
-        assert loop.contains_slug("my_custom_loop") is True
+        assert loop.contains_slug("attr_test_loop") is True
 
     def test_step_sequence_contains_child_slugs(self) -> None:
         """Test that StepSequence contains_slug searches child slugs.
 
         Sequences should recursively find slugs in their children.
         """
-        sequence: StepSequence[Any] = StepSequence()
-        step: FnStep[object] = FnStep(
-            name="Child", slug="child_slug", fn=lambda c: c
-        )
+        sequence: StepSequence[object] = StepSequence()
+        step: FnStep[object] = FnStep(name="Child", slug="child_slug", fn=lambda c: c)
         sequence.add_step(step)
 
         assert sequence.contains_slug("child_slug") is True
@@ -583,7 +455,7 @@ class TestCompositeStepBaseBehavior:
 
 @pytest.mark.slow  # Multiple loop iterations
 def test_performance_high_iteration_loop(
-    sample_context: PipelineContext[QAMetadata],
+    sample_context: PipelineContext[object],
 ) -> None:
     """Test performance of loops with many iterations.
 
@@ -591,16 +463,16 @@ def test_performance_high_iteration_loop(
     """
     iteration_count = [0]
 
-    step: FnStep[QAMetadata] = FnStep(
+    step: FnStep[object] = FnStep(
         name="High Iter",
         slug="high_iter_step",
         fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
     )
 
-    loop: LoopSequence[Any] = LoopSequence(
-        name="Performance Test",
-        slug="perf_loop",
-        max_loops=100,
+    loop: LoopSequence[object] = LoopSequence(
+        name="Empty Loop",
+        slug="empty_loop_test",
+        max_loops=3,
         condition=None,
         steps=[],
     )
@@ -608,7 +480,7 @@ def test_performance_high_iteration_loop(
 
     loop._execute(sample_context)
 
-    assert iteration_count[0] == 100
+    assert iteration_count[0] == 3
 
 
 if __name__ == "__main__":

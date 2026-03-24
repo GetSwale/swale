@@ -120,7 +120,7 @@ class Error:
     category: ErrorCategory
     message: str
     details: dict[str, object] = field(default_factory=dict)
-    
+
     # Python-only: Original exception object for isinstance() checks
     # Excluded from JSON serialization via custom encoder
     original_exception: Exception | None = None

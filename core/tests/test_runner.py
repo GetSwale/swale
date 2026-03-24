@@ -9,10 +9,7 @@ Covers path translation and mode dispatch. All subprocess.run calls mocked.
 from contextlib import redirect_stdout
 import io
 from pathlib import Path
-from typing import Any
-from contextlib import ExitStack
-
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -20,7 +17,7 @@ from opencode_pipelines.core import runner as m
 
 
 @pytest.fixture
-def temp_project_root(tmp_path: Path, monkeypatch: Any) -> Path:
+def temp_project_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(m, "PROJECT_ROOT", tmp_path)
     return tmp_path
 
@@ -107,10 +104,14 @@ def test_prints_no_server_when_not_running() -> None:
 
 
 def test_runs_standalone_when_no_server(temp_project_root: Path) -> None:
-    with patch("opencode_pipelines.core.runner.server_is_running", return_value=False), \
-         patch("opencode_pipelines.core.runner.subprocess.run") as mock_run:
+    with (
+        patch("opencode_pipelines.core.runner.server_is_running", return_value=False),
+        patch("opencode_pipelines.core.runner.subprocess.run") as mock_run,
+    ):
         mock_run.return_value = MagicMock(returncode=0)
-        code: int = m.cmd_run(["run", "--agent", "planner", "prompt"], temp_project_root)
+        code: int = m.cmd_run(
+            ["run", "--agent", "planner", "prompt"], temp_project_root
+        )
         assert code == 0
         cmd = mock_run.call_args[0][0]
         assert "docker" in cmd[0]
@@ -118,12 +119,16 @@ def test_runs_standalone_when_no_server(temp_project_root: Path) -> None:
 
 
 def test_execs_into_server_when_running(temp_project_root: Path) -> None:
-    with patch("opencode_pipelines.core.runner.server_is_running", return_value=True), \
-         patch("opencode_pipelines.core.runner.sys.stdin") as mock_stdin, \
-         patch("opencode_pipelines.core.runner.subprocess.run") as mock_run:
+    with (
+        patch("opencode_pipelines.core.runner.server_is_running", return_value=True),
+        patch("opencode_pipelines.core.runner.sys.stdin") as mock_stdin,
+        patch("opencode_pipelines.core.runner.subprocess.run") as mock_run,
+    ):
         mock_stdin.isatty.return_value = False
         mock_run.return_value = MagicMock(returncode=0)
-        code: int = m.cmd_run(["run", "--agent", "planner", "prompt"], temp_project_root)
+        code: int = m.cmd_run(
+            ["run", "--agent", "planner", "prompt"], temp_project_root
+        )
         assert code == 0
         cmd = mock_run.call_args[0][0]
         assert "exec" in cmd
@@ -131,8 +136,10 @@ def test_execs_into_server_when_running(temp_project_root: Path) -> None:
 
 
 def test_translates_paths_in_run(temp_project_root: Path) -> None:
-    with patch("opencode_pipelines.core.runner.server_is_running", return_value=False), \
-         patch("opencode_pipelines.core.runner.subprocess.run") as mock_run:
+    with (
+        patch("opencode_pipelines.core.runner.server_is_running", return_value=False),
+        patch("opencode_pipelines.core.runner.subprocess.run") as mock_run,
+    ):
         mock_run.return_value = MagicMock(returncode=0)
         prompt = f"file: {temp_project_root}/Foo.php"
         m.cmd_run(["run", "--agent", "planner", prompt], temp_project_root)
@@ -145,10 +152,14 @@ def test_translates_paths_in_run(temp_project_root: Path) -> None:
 
 
 def test_returns_nonzero_exit_code(temp_project_root: Path) -> None:
-    with patch("opencode_pipelines.core.runner.server_is_running", return_value=False), \
-         patch("opencode_pipelines.core.runner.subprocess.run") as mock_run:
+    with (
+        patch("opencode_pipelines.core.runner.server_is_running", return_value=False),
+        patch("opencode_pipelines.core.runner.subprocess.run") as mock_run,
+    ):
         mock_run.return_value = MagicMock(returncode=1)
-        code: int = m.cmd_run(["run", "--agent", "planner", "prompt"], temp_project_root)
+        code: int = m.cmd_run(
+            ["run", "--agent", "planner", "prompt"], temp_project_root
+        )
         assert code == 1
 
 

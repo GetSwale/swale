@@ -1,11 +1,10 @@
 """Core protocols for pipeline type safety."""
 
-from enum import Enum
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Generic, Protocol, Sequence, TypeVar, TypedDict, runtime_checkable
+from typing import Protocol, TypedDict, TypeVar, runtime_checkable
 
 # Generic type variable for domain-specific step state subclasses in protocols
-from typing import TypeVar, ParamSpec
 
 # Covariant type variable for domain-specific step state subclasses
 t_co = TypeVar("t_co", bound="StepStateProtocol", covariant=True)
@@ -215,7 +214,7 @@ class GenericStepStateManagerProtocol(Protocol[t_co]):
 
     This is a domain-specific extension that allows subclasses to specify their exact
     StepState subclass, enabling proper covariant return types without type ignore comments.
-    
+
     Usage in domain implementations:
         class BlueprintStepStateManager(GenericStepStateManagerProtocol[BlueprintStepState]):
             def get_all(self) -> Sequence[BlueprintStepState]: ...

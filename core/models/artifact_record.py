@@ -73,9 +73,7 @@ class ArtifactRecord:
             source_subtask=str(source_subtask_val) if source_subtask_val else None,
             file_path=str(file_path_val) if file_path_val else None,
             validation_status=str(data.get("validation_status", "PENDING")),
-            validated_at=str(
-                data.get("validated_at", datetime.now().isoformat())
-            ),
+            validated_at=str(data.get("validated_at", datetime.now().isoformat())),
             dependencies=dependencies_list,
             description=str(data.get("description", "")),
         )

@@ -14,19 +14,19 @@ Slow Tests: Marked with @pytest.mark.slow for filesystem/loop operations
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
 
 from opencode_pipelines.core.executor import ExecutionTrace, PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
-from opencode_pipelines.core.tests.conftest import MetadataFixture
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from opencode_pipelines.core.steps.fn import FnStep
+from opencode_pipelines.core.tests.conftest import (
+    MetadataFixture,
+    get_dict_from_checkpoint,
+)
 
 # ============================================================================
 # FIXTURES
@@ -639,6 +639,8 @@ class TestLoopBoundaryConditions:
         ) -> PipelineContext[MetadataFixture]:
             # Use dynamic_fields for persistence across iterations
             current_value = ctx.dynamic_fields.get("accumulated", 0)
+            if not isinstance(current_value, int):
+                current_value = 0
             new_value = current_value + 1
             ctx = ctx.replace(
                 dynamic_fields={**ctx.dynamic_fields, "accumulated": new_value}
@@ -737,9 +739,10 @@ class TestCheckpointFailurePaths:
 
         # Convert to dict and verify Path is serialized as string
         data = checkpoint.to_dict()
+        context = get_dict_from_checkpoint(data, "context")
 
-        assert isinstance(data["context"]["php_file"], str)
-        assert data["context"]["php_file"] == path_str
+        assert isinstance(context["php_file"], str)
+        assert context["php_file"] == path_str
 
     @pytest.mark.slow  # Filesystem operations
     def test_checkpoint_recovery_from_partial_writes(self, tmp_run_dir: Path) -> None:
@@ -777,7 +780,7 @@ class TestCheckpointFailurePaths:
         saved_path = checkpoint.save(tmp_run_dir)
 
         # Simulate concurrent read/write (file locked/modified)
-        with open(saved_path, "w") as f:
+        with Path(saved_path).open("w") as f:
             f.write('{"context": {"php_file": "concurrent_test.php"}}')
 
         # Load should handle the modification
@@ -842,6 +845,7 @@ class TestGenericStepHandling:
         are caught and returned as ExecutionResult(success=False). The executor processes these
         results without re-raising - errors are tracked via metadata.error_history instead.
         """
+
         def raising_step(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
@@ -853,12 +857,12 @@ class TestGenericStepHandling:
 
         # Execute and verify the result completes successfully (FnStep catches exceptions)
         result = executor.execute(step, pipeline_context_with_gating)
-        
+
         # Execution completes without raising - exception captured in FnStep's ExecutionResult
         assert result is not None
-        
+
         # Verify error was tracked in metadata.error_history
-        assert hasattr(result.metadata, 'error_history')
+        assert hasattr(result.metadata, "error_history")
 
     def test_unexpected_exception_wrapping(
         self,
@@ -871,6 +875,7 @@ class TestGenericStepHandling:
         with success=False rather than raising exceptions directly. Errors are tracked
         via metadata.error_history for pipeline inspection.
         """
+
         def crashing_step(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
@@ -882,12 +887,12 @@ class TestGenericStepHandling:
 
         # Execute and verify the result completes without raising
         result = executor.execute(step, pipeline_context_with_gating)
-        
+
         # Should complete without raising - exception captured in ExecutionResult
         assert result is not None
-        
+
         # Verify error was tracked in metadata.error_history
-        assert hasattr(result.metadata, 'error_history')
+        assert hasattr(result.metadata, "error_history")
 
     def test_fallback_executor_import_failure(
         self, pipeline_context_with_gating: PipelineContext[MetadataFixture]
@@ -925,20 +930,21 @@ class TestGenericStepHandling:
 
         # Create a mock step object that looks like a step but lacks _execute
         class MockStep:
-            slug = "mock_step"
+            slug: str = "mock_step"
 
             def __init__(self) -> None:
-                self.name = "Mock Step"
+                self.name: str = "Mock Step"
 
-        mock_step: Any = MockStep()
+        mock_step = MockStep()
 
         executor_no_trace: PipelineExecutor[MetadataFixture] = PipelineExecutor(
             trace_enabled=True
         )
 
         # The error is raised directly without wrapping (no double-wrapping)
+        # SUPPRESS: Test intentionally passes invalid type to verify error handling
         with pytest.raises(ValueError, match="No execution strategy registered"):
-            executor_no_trace.execute(mock_step, pipeline_context_with_gating)
+            executor_no_trace.execute(mock_step, pipeline_context_with_gating)  # type: ignore[arg-type]
 
 
 # ============================================================================

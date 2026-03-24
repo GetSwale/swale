@@ -38,13 +38,12 @@ class TestMetadataErrorTracking:
         from opencode_pipelines.core.models.metadata import ResultMetadata
 
         error = Error(
-            category=ErrorCategory.STEP_EXECUTION_ERROR,
-            message="Test failure"
+            category=ErrorCategory.STEP_EXECUTION_ERROR, message="Test failure"
         )
-        
+
         meta1 = ResultMetadata()
         meta2 = meta1.replace(last_error=error)
-        
+
         assert meta2.last_error is error
         assert meta1.last_error is None  # Original unchanged
 
@@ -54,18 +53,16 @@ class TestMetadataErrorTracking:
         from opencode_pipelines.core.models.metadata import ResultMetadata
 
         error1 = Error(
-            category=ErrorCategory.STEP_EXECUTION_ERROR,
-            message="First error"
+            category=ErrorCategory.STEP_EXECUTION_ERROR, message="First error"
         )
         error2 = Error(
-            category=ErrorCategory.PIPELINE_CONFIG_ERROR,
-            message="Second error"
+            category=ErrorCategory.PIPELINE_CONFIG_ERROR, message="Second error"
         )
-        
+
         meta1 = ResultMetadata()
         new_history = [error1, error2]
         meta2 = meta1.replace(error_history=new_history)
-        
+
         assert len(meta2.error_history) == 2
         assert meta2.error_history[0] is error1
         assert meta2.error_history[1] is error2
@@ -76,13 +73,12 @@ class TestMetadataErrorTracking:
         from opencode_pipelines.core.models.metadata import ResultMetadata
 
         error = Error(
-            category=ErrorCategory.STEP_EXECUTION_ERROR,
-            message="Test failure"
+            category=ErrorCategory.STEP_EXECUTION_ERROR, message="Test failure"
         )
-        
+
         meta1 = ResultMetadata(last_error=error)
         meta2 = meta1.replace(_data={**meta1._data, "key": "value"})
-        
+
         assert meta2.last_error is error  # Preserved
         assert len(meta2.error_history) == 0  # Preserved
 
@@ -92,17 +88,15 @@ class TestMetadataErrorTracking:
         from opencode_pipelines.core.models.metadata import ResultMetadata
 
         error1 = Error(
-            category=ErrorCategory.STEP_EXECUTION_ERROR,
-            message="First error"
+            category=ErrorCategory.STEP_EXECUTION_ERROR, message="First error"
         )
         error2 = Error(
-            category=ErrorCategory.PIPELINE_CONFIG_ERROR,
-            message="Second error"
+            category=ErrorCategory.PIPELINE_CONFIG_ERROR, message="Second error"
         )
-        
+
         meta1 = ResultMetadata(last_error=error1)
         meta2 = meta1.replace(last_error=error2)
-        
+
         assert meta2.last_error is error2  # Overwritten
         assert meta2.last_error is not error1  # Not the original
 
@@ -112,7 +106,7 @@ class TestMetadataErrorTracking:
 
         data = {"count": 42, "name": "test"}
         meta = ResultMetadata.from_dict(data)
-        
+
         assert meta.get_int("count") == 42
         assert meta.error_history == []  # Default empty
         assert meta.last_error is None  # Default None

@@ -7,15 +7,17 @@ from __future__ import annotations
 from pathlib import Path
 import re
 import shutil
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    from opencode_pipelines.core.interfaces import CommandRunnerProtocol
+    from opencode_pipelines.core.interfaces.metadata import MetadataProtocol
     from opencode_pipelines.core.models import PipelineContext
 
 
 def in_git_repo(
-    runner: CommandRunner,
-) -> bool:  # CommandRunner type from .runner module
+    runner: CommandRunnerProtocol,
+) -> bool:
     """Return True if the project root is inside a git repository.
 
     Checks for git binary availability and runs git rev-parse to verify
@@ -55,9 +57,7 @@ def _module_root_from_rel(rel_path: str) -> str:
     return str(Path(rel_path).parent)
 
 
-def _git_changed_files(
-    scope: str, runner: CommandRunner
-) -> list[str]:  # CommandRunner type from .runner module
+def _git_changed_files(scope: str, runner: CommandRunnerProtocol) -> list[str]:
     """List modified and untracked files in git scope.
 
     Args:
@@ -67,10 +67,10 @@ def _git_changed_files(
     Returns:
         List of changed file paths relative to repository root
     """
-    result = runner.run_captured(
+    _exit_code, stdout = runner.run_captured(
         ["git", "ls-files", "--modified", "--others", "--exclude-standard", scope]
     )
-    return [f for f in result.stdout.splitlines() if f]
+    return [f for f in stdout.splitlines() if f]
 
 
 def enforce_tests_only_diff(ctx: PipelineContext[object]) -> bool:
@@ -96,7 +96,8 @@ def enforce_tests_only_diff(ctx: PipelineContext[object]) -> bool:
         print("i️  Not a git repo (or git missing) — skipping diff gate.")
         return True
 
-    module_root = _module_root_from_rel(ctx.metadata.rel_path or "")
+    metadata = cast("MetadataProtocol", ctx.metadata)
+    module_root = _module_root_from_rel(getattr(metadata, "rel_path", "") or "")
     changed = _git_changed_files(module_root, ctx.runner)
 
     if not changed:

@@ -1,19 +1,23 @@
 """Test fixtures with explicit dependency injection patterns."""
 
+from collections.abc import Generator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar
+import shutil
+import tempfile
+from typing import TYPE_CHECKING, TypeVar
 
 import pytest
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.models.error import Error
 
+from opencode_pipelines.core.checkpoint import StateCheckpoint
 from opencode_pipelines.core.interfaces import (
     CommandRunnerProtocol,
     GatingManagerProtocol,
 )
-from opencode_pipelines.core.models.metadata import ResultMetadata
 from opencode_pipelines.core.models.models import (
     ImplementationStatus,
     PipelineContext,
@@ -21,9 +25,70 @@ from opencode_pipelines.core.models.models import (
     PlanStatus,
     ValidationStatus,
 )
+from opencode_pipelines.core.utils.backup_manager import BackupManager
 
 T = TypeVar("T")
 M = TypeVar("M", bound=PipelineMetadata)
+
+
+def get_int_field(ctx: PipelineContext[T], key: str, default: int = 0) -> int:
+    """Typed accessor for int fields in dynamic_fields.
+
+    Safely extracts int values from dynamic_fields without needing cast().
+    This is the preferred pattern for test code accessing known integer fields.
+
+    Args:
+        ctx: PipelineContext instance (generic over any metadata type)
+        key: Field name to retrieve
+        default: Default value if key not found or not an int
+
+    Returns:
+        Integer value from dynamic_fields, or default if not found/invalid
+    """
+    value = ctx.dynamic_fields.get(key, default)
+    if isinstance(value, int):
+        return value
+    # Handle case where value might be stored as string
+    if isinstance(value, str):
+        try:
+            return int(value)
+        except ValueError:
+            return default
+    return default
+
+
+def get_str_field(ctx: PipelineContext[T], key: str, default: str = "") -> str:
+    """Typed accessor for str fields in dynamic_fields.
+
+    Safely extracts str values from dynamic_fields without needing cast().
+
+    Args:
+        ctx: PipelineContext instance (generic over any metadata type)
+        key: Field name to retrieve
+        default: Default value if key not found or not a str
+
+    Returns:
+        String value from dynamic_fields, or default if not found/invalid
+    """
+    value = ctx.dynamic_fields.get(key, default)
+    return value if isinstance(value, str) else default
+
+
+def get_dict_from_checkpoint(data: dict[str, object], key: str) -> dict[str, object]:
+    """Safely extract a dict from checkpoint serialization data.
+
+    StateCheckpoint.to_dict() returns dict[str, object], so nested dicts
+    need explicit type guards before indexing.
+
+    Args:
+        data: Checkpoint dict from to_dict()
+        key: Key to extract (e.g., "context", "metadata")
+
+    Returns:
+        Nested dict value if present and is a dict, otherwise empty dict
+    """
+    value = data.get(key, {})
+    return value if isinstance(value, dict) else {}
 
 
 @dataclass(frozen=False)
@@ -61,12 +126,12 @@ class MetadataFixture(PipelineMetadata):
     rel_path: str | None = None
     rel_noext: str | None = None
     test_exit_code: int | None = None
-    
+
     # Phase 0: Error tracking fields (inherited from Metadata)
     error_history: list["Error"] = field(default_factory=list)
     last_error: "Error | None" = None
 
-    def rehydrate_from_dict(self, data: dict[str, str]) -> None:
+    def rehydrate_from_dict(self, data: dict[str, object]) -> None:
         """Restore domain-specific fields from checkpoint data.
 
         This method is called by PipelineContext._rehydrate_from_checkpoint()
@@ -79,23 +144,73 @@ class MetadataFixture(PipelineMetadata):
         if "metadata" in data and isinstance(data["metadata"], dict):
             data = data["metadata"]
 
-        self.php_file = Path(data["php_file"]) if data.get("php_file") else None
-        self.rel_path = data.get("rel_path")
-        self.rel_noext = data.get("rel_noext")
-        self.test_exit_code = (
-            int(data["test_exit_code"])
-            if data.get("test_exit_code") is not None
+        php_file_val = data.get("php_file")
+        # SUPPRESS: External checkpoint data has no type info - cast needed after isinstance guard
+        self.php_file = (
+            Path(php_file_val)
+            if php_file_val is not None and isinstance(php_file_val, str)
             else None
         )
-        self.plan_status = PlanStatus(data.get("plan_status", PlanStatus.DRAFT))
-        self.implementation_status = ImplementationStatus(
-            data.get("implementation_status", ImplementationStatus.NOT_STARTED)
-        )
-        self.validation_status = ValidationStatus(
-            data.get("validation_status", ValidationStatus.NOT_STARTED)
-        )
-        
 
+        rel_path_val = data.get("rel_path")
+        self.rel_path = rel_path_val if isinstance(rel_path_val, str) else None
+
+        rel_noext_val = data.get("rel_noext")
+        self.rel_noext = rel_noext_val if isinstance(rel_noext_val, str) else None
+
+        test_exit_code_val = data.get("test_exit_code")
+        self.test_exit_code = (
+            int(test_exit_code_val)
+            if test_exit_code_val is not None
+            and isinstance(test_exit_code_val, int | str)
+            else None
+        )
+
+        plan_status_val = data.get("plan_status", PlanStatus.DRAFT)
+        self.plan_status = (
+            PlanStatus(plan_status_val)
+            if isinstance(plan_status_val, PlanStatus | str)
+            else PlanStatus.DRAFT
+        )
+
+        impl_status_val = data.get(
+            "implementation_status", ImplementationStatus.NOT_STARTED
+        )
+        self.implementation_status = (
+            ImplementationStatus(impl_status_val)
+            if isinstance(impl_status_val, ImplementationStatus | str)
+            else ImplementationStatus.NOT_STARTED
+        )
+
+        val_status_val = data.get("validation_status", ValidationStatus.NOT_STARTED)
+        self.validation_status = (
+            ValidationStatus(val_status_val)
+            if isinstance(val_status_val, ValidationStatus | str)
+            else ValidationStatus.NOT_STARTED
+        )
+
+        plan_status_val = data.get("plan_status", PlanStatus.DRAFT)
+        self.plan_status = (
+            PlanStatus(plan_status_val)
+            if isinstance(plan_status_val, PlanStatus | str)
+            else PlanStatus.DRAFT
+        )
+
+        impl_status_val = data.get(
+            "implementation_status", ImplementationStatus.NOT_STARTED
+        )
+        self.implementation_status = (
+            ImplementationStatus(impl_status_val)
+            if isinstance(impl_status_val, ImplementationStatus | str)
+            else ImplementationStatus.NOT_STARTED
+        )
+
+        val_status_val = data.get("validation_status", ValidationStatus.NOT_STARTED)
+        self.validation_status = (
+            ValidationStatus(val_status_val)
+            if isinstance(val_status_val, ValidationStatus | str)
+            else ValidationStatus.NOT_STARTED
+        )
 
 
 class MockCommandRunner:
@@ -115,10 +230,12 @@ class MockCommandRunner:
     def __init__(
         self, project_root: Path | None = None, oc_run_path: Path | None = None
     ) -> None:
-        self.calls: list[tuple[str, ...]] = []
-        self.return_codes: dict[str, str] = {}
-        self.project_root = project_root or Path("/fake/project/root")
-        self.oc_run_path = oc_run_path or self.project_root / ".opencode/bin/oc-run.sh"
+        self.calls: list[str] = []
+        self.return_codes: dict[str, str | int] = {}
+        self.project_root: Path = project_root or Path("/fake/project/root")
+        self.oc_run_path: Path = (
+            oc_run_path or self.project_root / ".opencode/bin/oc-run.sh"
+        )
 
     def register_capture(
         self, cmd: list[str], stdout: str = "", exit_code: int = 0
@@ -136,58 +253,87 @@ class MockCommandRunner:
         """Helper to register return values for run_ddev."""
         self.return_codes["ddev"] = exit_code
 
-    def run(self, cmd: list[str], log_file: Path | None = None, **kwargs) -> int:
+    def run(
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
+    ) -> int:
         """Execute command and track calls."""
-        call_args: tuple[str, ...] = ("run", tuple(cmd), kwargs)
-        self.calls.append(call_args)
+        self.calls.append(f"run: {' '.join(cmd)}")
         cmd_key = cmd[0]
         if cmd_key == "python3" and "-m" in cmd:
             idx = cmd.index("-m")
             if len(cmd) > idx + 1:
                 cmd_key = cmd[idx + 1]
-        result: int = (
-            self.return_codes.get(cmd_key, 0)
-            if isinstance(self.return_codes.get(cmd_key), int)
-            else 0
-        )
+        raw_result = self.return_codes.get(cmd_key, 0)
+        result: int = raw_result if isinstance(raw_result, int) else 0
         return result
 
     def run_oc(
-        self, agent: str, prompt: str, pipeline_name: str | None = None, **kwargs: Any
+        self,
+        agent: str,
+        prompt: str,
+        pipeline_name: str | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
     ) -> int:
         """Simulate OpenCode agent execution."""
-        self.calls.append(("run_oc", agent, prompt))
+        self.calls.append(f"run_oc: {agent}")
         raw_result = self.return_codes.get(f"oc:{agent}", 0)
         result: int = raw_result if isinstance(raw_result, int) else 0
         return result
 
     def run_ddev(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
     ) -> tuple[int, str]:
         """Execute ddev command and return exit code + output."""
-        call_args: tuple[str, ...] = ("run_ddev", tuple(cmd), log_file)
-        self.calls.append(call_args)
+        self.calls.append(f"run_ddev: {' '.join(cmd)}")
         if log_file:
             log_file.parent.mkdir(parents=True, exist_ok=True)
             log_file.touch()
-        ec = self.return_codes.get("ddev", 0)
-        stdout = self.return_codes.get("ddev:stdout", "")
+        ec_val = self.return_codes.get("ddev", 0)
+        ec = ec_val if isinstance(ec_val, int) else 0
+        stdout_val = self.return_codes.get("ddev:stdout", "")
+        stdout = stdout_val if isinstance(stdout_val, str) else ""
         return ec, stdout
 
     def run_captured(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
     ) -> tuple[int, str]:
         """Execute command and capture output."""
-        call_args: tuple[str, ...] = ("run_captured", tuple(cmd), log_file, kwargs)
-        self.calls.append(call_args)
+        self.calls.append(f"run_captured: {' '.join(cmd)}")
         cmd_key = cmd[0]
         if cmd_key == "python3" and "-m" in cmd:
             idx = cmd.index("-m")
             if len(cmd) > idx + 1:
                 cmd_key = cmd[idx + 1]
 
-        stdout = self.return_codes.get(f"{cmd_key}:stdout", "")
-        ec = self.return_codes.get(cmd_key, 0)
+        stdout_val = self.return_codes.get(f"{cmd_key}:stdout", "")
+        stdout = stdout_val if isinstance(stdout_val, str) else ""
+        ec_val = self.return_codes.get(cmd_key, 0)
+        ec = ec_val if isinstance(ec_val, int) else 0
         return ec, stdout
 
 
@@ -366,15 +512,6 @@ FakeRunner = MockCommandRunner
 # Ephemeral Testing Fixtures - Shared Across All Test Modules
 # ============================================================================
 
-import shutil
-import tempfile
-from pathlib import Path
-from typing import Generator
-
-import pytest
-
-from opencode_pipelines.core.utils.backup_manager import BackupManager
-
 
 @pytest.fixture
 def isolated_temp_dir() -> Generator[Path, None, None]:
@@ -397,7 +534,9 @@ def isolated_temp_dir() -> Generator[Path, None, None]:
 
 
 @pytest.fixture
-def backup_manager_fixture(isolated_temp_dir: Path) -> Generator[BackupManager, None, None]:
+def backup_manager_fixture(
+    isolated_temp_dir: Path,
+) -> Generator[BackupManager, None, None]:
     """Create a BackupManager instance with isolated temp directory.
 
     This fixture ensures each test gets a fresh BackupManager with its own
@@ -421,7 +560,9 @@ def backup_manager_fixture(isolated_temp_dir: Path) -> Generator[BackupManager, 
 
 
 @pytest.fixture(autouse=True)
-def cleanup_tmp_after_test(isolated_temp_dir: Path):
+def cleanup_tmp_after_test(
+    isolated_temp_dir: Path,
+) -> Generator[None, None, None]:
     """Ensure no test leaves files in /tmp that could pollute other tests.
 
     This is an autouse fixture that runs for every test, ensuring isolation.
@@ -433,12 +574,8 @@ def cleanup_tmp_after_test(isolated_temp_dir: Path):
     # After each test, ensure no stray files were left in global temp locations
     standards_backup = Path(tempfile.gettempdir()) / "standards_enforcer_backups"
     if standards_backup.exists():
-        try:
+        with suppress(OSError):
             shutil.rmtree(standards_backup)
-        except OSError:
-            # Ignore errors during cleanup of global temp dir,
-            # as another test might be deleting it simultaneously.
-            pass
 
 
 @pytest.fixture
@@ -506,3 +643,24 @@ def nonexistent_path(tmp_path: Path) -> Generator[Path, None, None]:
             nonexistent.unlink(missing_ok=True)
     except OSError:
         pass
+
+
+@pytest.fixture
+def sample_checkpoint(tmp_path: Path) -> StateCheckpoint:
+    """Provide a sample StateCheckpoint instance for testing.
+
+    This fixture creates a minimal checkpoint with standard test values
+    that can be used across multiple checkpoint-related tests.
+
+    Returns:
+        StateCheckpoint instance with sample data
+    """
+    return StateCheckpoint(
+        php_file=str(tmp_path / "test.php"),
+        rel_path="test.php",
+        rel_noext="test",
+        run_dir=str(tmp_path),
+        total_loops=5,
+        dynamic_fields={"loop_a": 3},
+        test_exit_code=0,
+    )

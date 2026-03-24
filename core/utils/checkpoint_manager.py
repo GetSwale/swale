@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 
-from opencode_pipelines.core.checkpoint import StepStateManager
+from opencode_pipelines.core.checkpoint import StepState, StepStateManager
 
 
 @dataclass(frozen=False)
@@ -37,7 +37,9 @@ class CheckpointManager:
     """
 
     run_id: str
-    _step_manager: StepStateManager = field(default_factory=lambda: StepStateManager())
+    _step_manager: StepStateManager[StepState] = field(
+        default_factory=lambda: StepStateManager[StepState]()
+    )
 
     def __post_init__(self) -> None:
         """Initialize checkpoint directory structure."""

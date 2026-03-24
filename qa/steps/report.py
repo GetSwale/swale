@@ -21,8 +21,8 @@ from typing import Any as TypingAny
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.step_base import BasePipelineStep
-from opencode_pipelines.qa.models import QACtx
+from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.qa.models import QACtx, QAMetadata
 
 # ── Data classes ──────────────────────────────────────────────────────────────
 
@@ -319,12 +319,14 @@ def _format_failed_section(
     lines = ["## Failed", ""]
 
     # Create a mapping of test names to results for quick lookup
-    test_results_map = {}
-    if evaluate_data and "results" in evaluate_data:
-        for result in evaluate_data["results"]:
-            # Use the full test name as the key for better matching
-            full_name = result.get("name", "")
-            test_results_map[full_name] = result
+    test_results_map: dict[str, dict[str, object]] = {}
+    if evaluate_data:
+        results_list = evaluate_data.get("results")
+        if isinstance(results_list, list):
+            for result in results_list:
+                if isinstance(result, dict):
+                    full_name = str(result.get("name", ""))
+                    test_results_map[full_name] = result
 
     for g in failed:
         lines.append(f"### ❌ {g.description}")
@@ -386,9 +388,10 @@ def _format_failed_section(
                     lines.append("**Details:**")
                     lines.append("```")
                     details = matched_result.get("details", "")
-                    lines.append(
-                        details[:500] + "..." if len(details) > 500 else details
-                    )
+                    if isinstance(details, str):
+                        lines.append(
+                            details[:500] + "..." if len(details) > 500 else details
+                        )
                     lines.append("```")
                     lines.append("")
 
@@ -477,20 +480,21 @@ def _format_activity_section(activity: str) -> str:
     return f"## Activity Log\n\n{activity}"
 
 
-def run(context: PipelineContext[Any], pipeline_outcome: str = "complete") -> Path:
+def run(
+    context: QACtx, pipeline_outcome: str = "complete"
+) -> ExecutionResult[QACtx]:
     """Execute report step."""
     step = ReportStep()
     return step._execute(context, pipeline_outcome)
 
 
-class ReportStep(BasePipelineStep):
+class ReportStep(BaseStep[QAMetadata]):
     """Report step that reviews testing plans."""
 
     def __init__(self) -> None:
-        super().__init__(slug="report", name="Review")
+        super().__init__(name="Review", slug="report")
 
-    def should_run(self, context: PipelineContext[Any]) -> bool:
-        # type: ignore[override]
+    def should_run(self, ctx: QACtx) -> bool:
         """Determine if this step should run in the current context."""
         return True
 
@@ -507,7 +511,7 @@ class ReportStep(BasePipelineStep):
 
     def _execute(
         self, ctx: QACtx, pipeline_outcome: str = "complete"
-    ) -> ExecutionResult[QACtx]:  # type: ignore[override]
+    ) -> ExecutionResult[QACtx]:
         """
         Generate report.md in ctx.run_dir.
 
@@ -681,25 +685,28 @@ def main() -> None:
     plan_path = Path(args.plan_file).resolve()
     run_dir = Path(args.run_dir).resolve()
 
-    # Create a basic PipelineContext
-    ctx: PipelineContext[object] = PipelineContext(
-        runner=runner,
+    # Create metadata with required fields
+    metadata = QAMetadata(
         php_file=Path("unknown.php"),  # Not used in report generation
         rel_path="unknown.php",
         rel_noext="unknown",
+        analysis_file=Path("unknown.analysis.md"),  # Not used in report generation
+    )
+
+    # Create a basic PipelineContext with QAMetadata
+    ctx: QACtx = PipelineContext(
+        runner=runner,
         plan=plan_path,
         run_dir=run_dir,
-        analysis_file=Path("unknown.analysis.md"),  # Not used in report generation
+        metadata=metadata,
         start_at=None,
-        gating=None,
-        strategic_loop=1,
-        tactical_loop=1,
         force=False,
     )
 
     # Run the report generation
-    report_path = run(ctx, args.outcome)
-    print(f"Report generated at: {report_path}")
+    result = run(ctx, args.outcome)
+    if result.success and result.data is not None:
+        print(f"Report generated at: {result.data.run_dir / 'report.md'}")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,4 @@
 # Test for Pipeline Manager functionality
-from typing import Any
-
 from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
 from opencode_pipelines.core.pipeline_manager import PipelineManager
 
@@ -14,9 +12,9 @@ def test_pipeline_manager() -> None:
 
     # Create a mock pipeline class
     class MockPipeline:
-        config: Any | None
+        config: dict[str, object] | None
 
-        def __init__(self, **kwargs: dict[str, Any]) -> None:
+        def __init__(self, **kwargs: dict[str, object]) -> None:
             self.config = kwargs.get("config")
 
     # Register pipeline

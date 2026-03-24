@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar, cast
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.executor import PipelineExecutor
@@ -32,7 +32,7 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         step: BaseStep[T],
         context: PipelineContext[T],
         executor: PipelineExecutor[T],
-    ) -> object:  # Returns ExecutionResult[PipelineContext[T]] or raises RuntimeError
+    ) -> PipelineContext[T]:
         """Execute a simple step and return result.
 
         Args:
@@ -61,11 +61,9 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             if hasattr(fn_step, "_execute"):
                 result = fn_step._execute(context)
             else:
-                raise AttributeError(
-                    f"Step '{fn_step.slug}' has no _execute method"
-                )
+                raise AttributeError(f"Step '{fn_step.slug}' has no _execute method")
 
-            return result
+            return cast("PipelineContext[T]", result)
 
         except Exception as e:
             # Exceptions are now captured in ExecutionResult by FnStep, so this shouldn't happen

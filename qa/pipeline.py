@@ -6,6 +6,7 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 from opencode_pipelines.core.models.execution_result import ExecutionResult
+from opencode_pipelines.core.models.models import PipelineContext
 from opencode_pipelines.core.orchestrator import PipelineOrchestrator
 from opencode_pipelines.core.plan import (
     BasePipeline,
@@ -209,7 +210,11 @@ class QAPipeline(BasePipeline["QAMetadata"]):
     ) -> None:
         """Run the pipeline with a specific configuration."""
         orchestrator = PipelineOrchestrator(self.registry, config)
-        orchestrator.run_pipeline_with_config(context, config)
+        # QACtx (PipelineContext[QAMetadata]) is compatible at runtime since
+        # orchestrator only accesses generic context fields. Type cast is safe.
+        orchestrator.run_pipeline_with_config(
+            cast("PipelineContext[object]", context), config
+        )
 
     def get_step_sequence(self) -> list[str]:
         """Get the default step sequence for QA pipeline, derived from registered steps."""

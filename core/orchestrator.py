@@ -1,5 +1,6 @@
 # Generic Pipeline Orchestrator
 
+from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
@@ -72,11 +73,9 @@ class PipelineOrchestrator:
         # Store PHP file info in metadata if available (domain-specific data)
         # This allows domain implementations like QAMetadata to store these values
         if metadata is not None and php_file is not None:
-            try:
-                # Try to set php_file on metadata if it supports it (custom slots)
+            # Try to set php_file on metadata if it supports it (custom slots)
+            with suppress(AttributeError):
                 object.__setattr__(metadata, "php_file", php_file)
-            except AttributeError:
-                pass  # Metadata doesn't support this attribute
 
         ctx: PipelineContext[object] = PipelineContext[object](
             runner=self.runner,
@@ -97,13 +96,7 @@ class PipelineOrchestrator:
 
         for slug in step_slugs:
             step = self.registry.get_step(slug)
-            if (
-                step
-                and hasattr(step, "should_run")
-                and not step.should_run(context)
-            ):
+            if step and hasattr(step, "should_run") and not step.should_run(context):
                 continue
             if step:
                 step._execute(context)
-
-

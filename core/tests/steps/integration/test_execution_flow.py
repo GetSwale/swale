@@ -5,7 +5,6 @@
 from collections.abc import Callable
 from dataclasses import field
 from pathlib import Path
-from typing import Any
 
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps import FnStep, LoopSequence, StepSequence
@@ -21,7 +20,7 @@ class ExecutionContext(PipelineContext[MetadataFixture]):
     max_tactical_retries: int = 2
     strategic_loop: int = 0
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, **kwargs: object) -> None:
         """Initialize with support for arbitrary kwargs to allow dynamic attributes.
 
         This enables the test pattern of reconstructing contexts with additional
@@ -39,27 +38,27 @@ class ExecutionContext(PipelineContext[MetadataFixture]):
         gating = kwargs.pop("gating", None)
 
         metadata = kwargs.pop("metadata", None) or MetadataFixture(
-            php_file=php_file,
-            rel_path=rel_path,
-            rel_noext=rel_noext,
+            php_file=php_file,  # type: ignore[arg-type]
+            rel_path=rel_path,  # type: ignore[arg-type]
+            rel_noext=rel_noext,  # type: ignore[arg-type]
         )
 
         # Initialize base class first
         super().__init__(
-            runner=runner,
-            plan=plan,
-            run_dir=run_dir,
-            metadata=metadata,
-            start_at=start_at,
-            force=force,
-            gating=gating,
+            runner=runner,  # type: ignore[arg-type]
+            plan=plan,  # type: ignore[arg-type]
+            run_dir=run_dir,  # type: ignore[arg-type]
+            metadata=metadata,  # type: ignore[arg-type]
+            start_at=start_at,  # type: ignore[arg-type]
+            force=force,  # type: ignore[arg-type]
+            gating=gating,  # type: ignore[arg-type]
         )
 
         # Set ExecutionContext-specific fields
-        self.executed_steps = kwargs.pop("executed_steps", [])
-        self.tactical_loop = kwargs.pop("tactical_loop", 0)
-        self.max_tactical_retries = kwargs.pop("max_tactical_retries", 2)
-        self.strategic_loop = kwargs.pop("strategic_loop", 0)
+        self.executed_steps = kwargs.pop("executed_steps", [])  # type: ignore[assignment]
+        self.tactical_loop = kwargs.pop("tactical_loop", 0)  # type: ignore[assignment]
+        self.max_tactical_retries = kwargs.pop("max_tactical_retries", 2)  # type: ignore[assignment]
+        self.strategic_loop = kwargs.pop("strategic_loop", 0)  # type: ignore[assignment]
 
         # Set any additional dynamic attributes (like loop iteration counters)
         for key, value in kwargs.items():
@@ -175,7 +174,7 @@ class TestFullHierarchyExecution:
         ) -> PipelineContext[MetadataFixture]:
             return ctx.replace(total_loops=ctx.total_loops + 1)
 
-        inner: StepSequence[MetadataFixture] = StepSequence().add_step(
+        inner: StepSequence[MetadataFixture] = StepSequence[MetadataFixture]().add_step(
             FnStep("increment", "inc", increment_loops)
         )
 
@@ -196,7 +195,7 @@ class TestFullHierarchyExecution:
         ctx = ExecutionContext(total_loops=0)
         from opencode_pipelines.core.executor import PipelineExecutor
 
-        executor: PipelineExecutor[Any] = PipelineExecutor()
+        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
         result = executor.execute(loop_seq, ctx)
 
         assert result.total_loops == 2
@@ -242,7 +241,7 @@ class TestFullHierarchyExecution:
         ctx = ExecutionContext(total_loops=0)
         from opencode_pipelines.core.executor import PipelineExecutor
 
-        executor: PipelineExecutor[Any] = PipelineExecutor()
+        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
         executor.execute(outer_seq, ctx)
 
         # Iteration 1: total_loops=1. cond(1 < 2) True.
@@ -261,9 +260,9 @@ class TestExecutionFlowWithConditionals:
 
         class ConditionalStep(FnStep[MetadataFixture]):
             def __init__(
-                self, *args: Any, condition: bool = True, **kwargs: Any
+                self, *args: object, condition: bool = True, **kwargs: object
             ) -> None:
-                super().__init__(*args, **kwargs)
+                super().__init__(*args, **kwargs)  # type: ignore[arg-type]
                 self._condition = condition
 
             def should_run(self, ctx: PipelineContext[MetadataFixture]) -> bool:
@@ -280,11 +279,13 @@ class TestExecutionFlowWithConditionals:
         seq.add_step(FnStep("always", "a", step_always))
 
         # Manually create a step that returns its context
-        class SkipStep(FnStep[Any]):
-            def should_run(self, ctx: PipelineContext[Any]) -> bool:
+        class SkipStep(FnStep[MetadataFixture]):
+            def should_run(self, ctx: PipelineContext[MetadataFixture]) -> bool:
                 return False
 
-        def step_conditional(ctx: PipelineContext[Any]) -> PipelineContext[Any]:
+        def step_conditional(
+            ctx: PipelineContext[MetadataFixture],
+        ) -> PipelineContext[MetadataFixture]:
             executed.append("conditional")
             return ctx
 
@@ -302,7 +303,7 @@ class TestExecutionFlowWithConditionals:
         ctx = ExecutionContext()
         from opencode_pipelines.core.executor import PipelineExecutor
 
-        executor: PipelineExecutor[Any] = PipelineExecutor()
+        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
         executor.execute(seq, ctx)
 
         assert executed == ["always", "also_always"], (
@@ -348,7 +349,7 @@ class TestExecutionFlowWithConditionals:
 
         from opencode_pipelines.core.executor import PipelineExecutor
 
-        executor: PipelineExecutor[Any] = PipelineExecutor()
+        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
         executor.execute(seq, ctx)
 
         # Should skip plan, review; run tactical (because it contains impl slug)
@@ -368,7 +369,9 @@ class TestExecutionFlowEdgeCases:
         result = seq._execute(ctx)
 
         assert result.success is True, "Empty sequence should succeed"
-        assert result.data is not None, "ExecutionResult should have data for successful execution"
+        assert result.data is not None, (
+            "ExecutionResult should have data for successful execution"
+        )
         assert result.data.start_at == ctx.start_at, (
             "Empty sequence should preserve context properties"
         )
@@ -410,21 +413,27 @@ class TestExecutionFlowEdgeCases:
             return step_fn
 
         # Level 5 (deepest)
-        l5: StepSequence[Any] = StepSequence().add_step(
+        l5: StepSequence[MetadataFixture] = StepSequence[MetadataFixture]().add_step(
             FnStep("step", "l5s", make_step("step", 5))
         )
 
         # Level 4
-        l4: StepSequence[Any] = StepSequence().add_sequence(l5)
+        l4: StepSequence[MetadataFixture] = StepSequence[
+            MetadataFixture
+        ]().add_sequence(l5)
 
         # Level 3
-        l3: StepSequence[Any] = StepSequence().add_sequence(l4)
+        l3: StepSequence[MetadataFixture] = StepSequence[
+            MetadataFixture
+        ]().add_sequence(l4)
 
         # Level 2
-        l2: StepSequence[Any] = StepSequence().add_sequence(l3)
+        l2: StepSequence[MetadataFixture] = StepSequence[
+            MetadataFixture
+        ]().add_sequence(l3)
 
         # Level 1 (outermost)
-        l1: StepSequence[Any] = StepSequence()
+        l1: StepSequence[MetadataFixture] = StepSequence[MetadataFixture]()
         l1.add_step(FnStep("start", "l1s", make_step("start", 1)))
         l1.add_sequence(l2)
         l1.add_step(FnStep("end", "l1e", make_step("end", 1)))
@@ -455,7 +464,7 @@ class TestExecutionFlowEdgeCases:
         ctx = ExecutionContext(total_loops=0)
         from opencode_pipelines.core.executor import PipelineExecutor
 
-        executor: PipelineExecutor[Any] = PipelineExecutor()
+        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
         result = executor.execute(seq, ctx)
 
         # Should still count iterations even with empty inner sequence

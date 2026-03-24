@@ -1,8 +1,14 @@
 """Command runner protocol for pipeline execution abstraction."""
 
-from enum import Enum
+from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Generic, Protocol, Sequence, TypeVar, TypedDict, runtime_checkable
+from typing import (
+    TYPE_CHECKING,
+    Protocol,
+    TypedDict,
+    TypeVar,
+    runtime_checkable,
+)
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.interfaces.step import StepStateProtocol
@@ -171,7 +177,7 @@ class StepStateManagerProtocol(Protocol):
     ) -> list[str]: ...
 
 
-T = TypeVar("T")
+T = TypeVar("T", covariant=True)
 
 
 @runtime_checkable
@@ -180,7 +186,7 @@ class GenericStepStateManagerProtocol(Protocol[T]):
 
     This is a domain-specific extension that allows subclasses to specify their exact
     StepState subclass, enabling proper covariant return types without type ignore comments.
-    
+
     Usage in domain implementations:
         class BlueprintStepStateManager(GenericStepStateManagerProtocol[BlueprintStepState]):
             def get_all(self) -> Sequence[BlueprintStepState]: ...
@@ -196,11 +202,11 @@ class GenericStepStateManagerProtocol(Protocol[T]):
 
 
 __all__ = [
+    "AuditEntryProtocol",
     "CommandArgs",
     "CommandRunnerProtocol",
     "GatingManagerProtocol",
-    "RetryStrategyProtocol",
-    "AuditEntryProtocol",
-    "StepStateManagerProtocol",
     "GenericStepStateManagerProtocol",
+    "RetryStrategyProtocol",
+    "StepStateManagerProtocol",
 ]

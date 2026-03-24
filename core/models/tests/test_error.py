@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import pytest
-from opencode_pipelines.core.models.error import ErrorCategory, Error, StepError
+
+from opencode_pipelines.core.models.error import Error, ErrorCategory, StepError
 
 
 class TestErrorCategoryEnum:
@@ -29,7 +30,9 @@ class TestErrorCategoryEnum:
 
     def test_pipeline_validation_error_value(self) -> None:
         """AC-01.02.A: PIPELINE_VALIDATION_ERROR category has namespaced value."""
-        assert ErrorCategory.PIPELINE_VALIDATION_ERROR.value == "pipeline.validation_error"
+        assert (
+            ErrorCategory.PIPELINE_VALIDATION_ERROR.value == "pipeline.validation_error"
+        )
 
     def test_all_categories_have_string_values(self) -> None:
         """All categories must have string values for JSON serialization."""
@@ -46,7 +49,7 @@ class TestBaseErrorClass:
         error = Error(
             category=ErrorCategory.SYSTEM_ERROR,
             message="test message",
-            details={"key": "value"}
+            details={"key": "value"},
         )
 
         assert error.category == ErrorCategory.SYSTEM_ERROR
@@ -60,14 +63,11 @@ class TestBaseErrorClass:
 
     def test_error_is_frozen(self) -> None:
         """AC-01.02.B: Error must be frozen (immutable)."""
-        error = Error(
-            category=ErrorCategory.SYSTEM_ERROR,
-            message="test"
-        )
+        error = Error(category=ErrorCategory.SYSTEM_ERROR, message="test")
 
         # Frozen dataclasses raise AttributeError on direct mutation
         with pytest.raises(AttributeError):
-            error.message = "new message"
+            error.message = "new message"  # type: ignore[misc]
 
 
 class TestStepErrorExtension:
@@ -79,7 +79,7 @@ class TestStepErrorExtension:
             category=ErrorCategory.STEP_VALIDATION_ERROR,
             message="validation failed",
             step_slug="implement",
-            attempt_count=3
+            attempt_count=3,
         )
 
         assert error.category == ErrorCategory.STEP_VALIDATION_ERROR
@@ -90,8 +90,7 @@ class TestStepErrorExtension:
     def test_step_error_defaults(self) -> None:
         """StepError step_slug defaults to None, attempt_count to 1."""
         error = StepError(
-            category=ErrorCategory.STEP_EXECUTION_ERROR,
-            message="execution failed"
+            category=ErrorCategory.STEP_EXECUTION_ERROR, message="execution failed"
         )
 
         assert error.step_slug is None
@@ -99,19 +98,13 @@ class TestStepErrorExtension:
 
     def test_step_error_inherits_from_error(self) -> None:
         """StepError must be instance of Error."""
-        error = StepError(
-            category=ErrorCategory.SYSTEM_ERROR,
-            message="test"
-        )
+        error = StepError(category=ErrorCategory.SYSTEM_ERROR, message="test")
 
         assert isinstance(error, Error)
 
     def test_step_error_is_frozen(self) -> None:
         """AC-01.02.C: StepError must inherit frozen immutability."""
-        error = StepError(
-            category=ErrorCategory.SYSTEM_ERROR,
-            message="test"
-        )
+        error = StepError(category=ErrorCategory.SYSTEM_ERROR, message="test")
 
         with pytest.raises(AttributeError):
-            error.attempt_count = 5
+            error.attempt_count = 5  # type: ignore[misc]  # type: ignore[misc]

@@ -5,7 +5,6 @@ while supporting checkpoint rehydration through Protocol-based metadata design.
 """
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -25,10 +24,10 @@ class TestDomainAbstraction:
         from unittest.mock import MagicMock
 
         mock_runner = MagicMock()
-        metadata: Any = None
+        metadata: object = None
 
         # Should work with core-only parameters
-        ctx = PipelineContext[Any](
+        ctx = PipelineContext[object](
             runner=mock_runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -59,7 +58,7 @@ class TestDomainAbstraction:
 
         metadata = MockMetadata()
 
-        ctx = PipelineContext[Any](
+        ctx = PipelineContext[object](
             runner=mock_runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -67,7 +66,8 @@ class TestDomainAbstraction:
         )
 
         # Domain fields accessible via metadata only
-        assert ctx.metadata.php_file == php_file
+        # Type assertion needed since MockMetadata is not statically typed
+        assert metadata.php_file == php_file  # pyright: ignore[reportAttributeAccessIssue]
 
         # Direct access should fail (AttributeError from slots)
         with pytest.raises(AttributeError):
@@ -81,9 +81,9 @@ class TestDomainAbstraction:
         from unittest.mock import MagicMock
 
         mock_runner = MagicMock()
-        metadata: Any = None
+        metadata: object = None
 
-        ctx = PipelineContext[Any](
+        ctx = PipelineContext[object](
             runner=mock_runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
@@ -115,19 +115,19 @@ class TestDomainAbstraction:
             def __init__(self) -> None:
                 self.php_file = Path("/test.php")
 
-            def to_dict(self) -> dict[str, Any]:
+            def to_dict(self) -> dict[str, object]:
                 return {"php_file": "/test.php"}
 
         metadata = MockMetadata()
 
-        ctx = PipelineContext[Any](
+        ctx = PipelineContext[object](
             runner=mock_runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
             metadata=metadata,
         )
 
-        ctx_dict: dict[str, Any] = ctx.to_dict()
+        ctx_dict: dict[str, object] = ctx.to_dict()
 
         # Core fields present at top level
         assert "plan" in ctx_dict

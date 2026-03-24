@@ -8,9 +8,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from functools import total_ordering
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
-
-T = TypeVar("T", covariant=True)
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 # Protocol imports for type checking
 if TYPE_CHECKING:
@@ -20,12 +18,13 @@ if TYPE_CHECKING:
     )
     from opencode_pipelines.core.models.error import Error
 
-T = TypeVar("T")  # Bound checked at runtime in executor via MetadataProtocol
 from opencode_pipelines.core.domain_types import (
     ImplementationStatus,
     PlanStatus,
     ValidationStatus,
 )
+
+T = TypeVar("T")  # Bound checked at runtime in executor via Metadata Protocol
 
 # Priority ordering constant (module-level for reuse across comparisons)
 _PRIORITY_ORDER: dict[str, int] = {"high": 0, "medium": 1, "low": 2}
@@ -181,10 +180,10 @@ class PipelineMetadata:
     tactical_iteration: int = 0
     strategic_max_loops: int = 10
     tactical_max_loops: int = 5
-    
+
     # Phase 0: Error tracking fields for functional result pattern
-    error_history: list["Error"] = field(default_factory=list)
-    last_error: "Error | None" = None
+    error_history: list[Error] = field(default_factory=list)
+    last_error: Error | None = None
 
     def replace(
         self,
@@ -195,8 +194,8 @@ class PipelineMetadata:
         tactical_iteration: int | None = None,
         strategic_max_loops: int | None = None,
         tactical_max_loops: int | None = None,
-        error_history: list["Error"] | None = None,
-        last_error: "Error | None" = None,
+        error_history: list[Error] | None = None,
+        last_error: Error | None = None,
     ) -> PipelineMetadata:
         """Create a new instance with specified fields updated.
 
@@ -216,19 +215,27 @@ class PipelineMetadata:
         """
         return type(self)(
             plan_status=plan_status if plan_status is not None else self.plan_status,
-            implementation_status=implementation_status 
-                if implementation_status is not None else self.implementation_status,
-            validation_status=validation_status 
-                if validation_status is not None else self.validation_status,
-            strategic_iteration=strategic_iteration 
-                if strategic_iteration is not None else self.strategic_iteration,
-            tactical_iteration=tactical_iteration 
-                if tactical_iteration is not None else self.tactical_iteration,
-            strategic_max_loops=strategic_max_loops 
-                if strategic_max_loops is not None else self.strategic_max_loops,
-            tactical_max_loops=tactical_max_loops 
-                if tactical_max_loops is not None else self.tactical_max_loops,
-            error_history=error_history if error_history is not None else self.error_history,
+            implementation_status=implementation_status
+            if implementation_status is not None
+            else self.implementation_status,
+            validation_status=validation_status
+            if validation_status is not None
+            else self.validation_status,
+            strategic_iteration=strategic_iteration
+            if strategic_iteration is not None
+            else self.strategic_iteration,
+            tactical_iteration=tactical_iteration
+            if tactical_iteration is not None
+            else self.tactical_iteration,
+            strategic_max_loops=strategic_max_loops
+            if strategic_max_loops is not None
+            else self.strategic_max_loops,
+            tactical_max_loops=tactical_max_loops
+            if tactical_max_loops is not None
+            else self.tactical_max_loops,
+            error_history=error_history
+            if error_history is not None
+            else self.error_history,
             last_error=last_error if last_error is not None else self.last_error,
         )
 
