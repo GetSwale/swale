@@ -80,7 +80,7 @@ class TestGatingManagerWithTokens:
     def test_step_token_generation(self) -> None:
         """Verify StepExecutionToken creates unique IDs."""
         step_slug = "implement"
-        token = generate_step_token(step_slug, "strategic-1")  # type: StepExecutionToken
+        token = generate_step_token(step_slug, "strategic-1")
 
         assert token.step_slug == "implement"
         assert token.context_path == "strategic-1"

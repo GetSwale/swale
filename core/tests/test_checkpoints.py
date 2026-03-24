@@ -7,12 +7,12 @@ from dataclasses import replace
 from pathlib import Path
 import shutil
 import tempfile
-from typing import Any
 
 import pytest
 
 from opencode_pipelines.core.checkpoint import StateCheckpoint
 from opencode_pipelines.core.domain_types import ImplementationStatus
+from opencode_pipelines.core.tests.conftest import get_dict_from_checkpoint
 
 # Resolve PROJECT_ROOT for tests
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -74,9 +74,11 @@ class TestCheckpointCreation:
 
         assert "metadata" in data
         assert "context" in data
-        assert data["context"]["total_loops"] == 3
-        assert data["context"]["test_exit_code"] == 0
-        assert data["context"]["dynamic_fields"]["my_custom_loop_iteration"] == 1
+        context = get_dict_from_checkpoint(data, "context")
+        assert context["total_loops"] == 3
+        assert context["test_exit_code"] == 0
+        dynamic_fields = get_dict_from_checkpoint(context, "dynamic_fields")
+        assert dynamic_fields["my_custom_loop_iteration"] == 1
 
     def test_checkpoint_from_dict_deserializes_correctly(self, tmp_dir: Path) -> None:
         """Verify checkpoint deserializes from dictionary correctly.
@@ -522,7 +524,7 @@ class TestExecutorCheckpointIntegration:
         step = FnStep(name="Run Tests", slug="run_tests", fn=set_test_result)
 
         # Execute step (should create checkpoint with middleware enabled)
-        executor: PipelineExecutor[Any] = PipelineExecutor()
+        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
         executor.add_checkpoint_middleware()
         executor.execute(step, ctx)
 

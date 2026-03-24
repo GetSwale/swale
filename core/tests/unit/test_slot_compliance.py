@@ -5,7 +5,6 @@ while supporting checkpoint persistence via Protocol-based metadata design.
 """
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -52,11 +51,11 @@ class TestSlotCompliance:
         This is the primary purpose of __slots__ - to enforce schema compliance
         and prevent accidental state leakage.
         """
-        runner: Any = None
-        metadata: Any = None
+        runner: object = None
+        metadata: object = None
 
-        ctx = PipelineContext[Any](
-            runner=runner,
+        ctx = PipelineContext[object](
+            runner=runner,  # type: ignore[arg-type]  # SUPPRESS: Testing with None runner; protocol mismatch intentional for slot testing
             plan=Path("plan.md"),
             run_dir=Path("./run"),
             metadata=metadata,
@@ -68,10 +67,10 @@ class TestSlotCompliance:
 
         # Invalid attribute addition should raise AttributeError
         with pytest.raises(AttributeError):
-            ctx.php_file = Path("bar.php")  # type: ignore[attr-defined]  # Not in slots
+            ctx.php_file = Path("bar.php")  # type: ignore[attr-defined]  # SUPPRESS: Testing __slots__ enforcement; attribute intentionally invalid
 
         with pytest.raises(AttributeError):
-            ctx.rel_path = "src/Bar.php"  # type: ignore[attr-defined]  # Not in slots
+            ctx.rel_path = "src/Bar.php"  # type: ignore[attr-defined]  # SUPPRESS: Testing __slots__ enforcement; attribute intentionally invalid
 
     def test_to_dict_excludes_non_serializable(self) -> None:
         """Verify that to_dict() only serializes slot fields.
@@ -82,16 +81,15 @@ class TestSlotCompliance:
         from unittest.mock import MagicMock
 
         mock_runner = MagicMock(spec=[])  # Use empty spec to avoid to_dict
-        metadata: Any = None
 
-        ctx = PipelineContext[Any](
+        ctx = PipelineContext[object](
             runner=mock_runner,
             plan=Path("plan.md"),
             run_dir=Path("./run"),
-            metadata=metadata,
+            metadata=None,
         )
 
-        ctx_dict: dict[str, Any] = ctx.to_dict()
+        ctx_dict: dict[str, object] = ctx.to_dict()
 
         # Core fields should be present
         assert "plan" in ctx_dict
@@ -106,26 +104,26 @@ class TestSlotCompliance:
 
         This provides early error detection for typos and schema violations.
         """
-        runner: Any = None
-        metadata: Any = None
+        runner: object = None
+        metadata: object = None
 
-        ctx = PipelineContext[Any](
-            runner=runner,
+        ctx = PipelineContext[object](
+            runner=runner,  # type: ignore[arg-type]  # SUPPRESS: Testing with None runner; protocol mismatch intentional for slot testing
             plan=Path("plan.md"),
             run_dir=Path("./run"),
             metadata=metadata,
         )
 
         # Valid field update should work
-        new_ctx: PipelineContext[Any] = ctx.replace(total_loops=10)
+        new_ctx: PipelineContext[object] = ctx.replace(total_loops=10)
         assert new_ctx.total_loops == 10
 
         # Invalid field name should raise TypeError immediately
         with pytest.raises(TypeError, match="unexpected keyword argument"):
-            ctx.replace(fake_field="value")
+            ctx.replace(fake_field="value")  # type: ignore[call-arg]  # SUPPRESS: Testing replace() validation; invalid field intentional
 
         with pytest.raises(TypeError, match="unexpected keyword argument"):
-            ctx.replace(fake_field="value")
+            ctx.replace(fake_field="value")  # type: ignore[call-arg]  # SUPPRESS: Testing replace() validation; invalid field intentional
 
     def test_memory_footprint(self) -> None:
         """Verify that __slots__ reduces memory overhead.
@@ -135,11 +133,11 @@ class TestSlotCompliance:
         """
         import sys
 
-        runner: Any = None
-        metadata: Any = None
+        runner: object = None
+        metadata: object = None
 
-        ctx = PipelineContext[Any](
-            runner=runner,
+        ctx = PipelineContext[object](
+            runner=runner,  # type: ignore[arg-type]  # SUPPRESS: Testing with None runner; protocol mismatch intentional for slot testing
             plan=Path("plan.md"),
             run_dir=Path("./run"),
             metadata=metadata,
@@ -158,11 +156,11 @@ class TestSlotCompliance:
 
         This maintains immutability semantics and prevents accidental state changes.
         """
-        runner: Any = None
-        metadata: Any = None
+        runner: object = None
+        metadata: object = None
 
-        ctx1 = PipelineContext[Any](
-            runner=runner,
+        ctx1 = PipelineContext[object](
+            runner=runner,  # type: ignore[arg-type]  # SUPPRESS: Testing with None runner; protocol mismatch intentional for slot testing
             plan=Path("plan.md"),
             run_dir=Path("./run"),
             metadata=metadata,
@@ -172,7 +170,7 @@ class TestSlotCompliance:
         assert ctx1.total_loops == 0
 
         # Replace creates new instance
-        ctx2: PipelineContext[Any] = ctx1.replace(total_loops=5)
+        ctx2: PipelineContext[object] = ctx1.replace(total_loops=5)
 
         assert ctx2 is not ctx1, "replace() should return new instance"
         assert ctx2.total_loops == 5

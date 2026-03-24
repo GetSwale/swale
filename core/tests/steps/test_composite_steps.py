@@ -3,7 +3,7 @@
 """Unit tests for CompositeStep, LoopSequence, and StepSequence classes."""
 
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import TypeVar
 
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps.composite import (
@@ -197,7 +197,7 @@ class TestLoopSequenceBasic:
         ) -> PipelineContext[TestMetadata]:
             return ctx
 
-        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
+        inner_seq: StepSequence[TestMetadata] = StepSequence[TestMetadata]().add_step(
             FnStep("increment", "inc", increment_loop)
         )
 
@@ -212,7 +212,7 @@ class TestLoopSequenceBasic:
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
             total_loops=0, runner=fake_runner, metadata=TestMetadata()
         )
-        executor: PipelineExecutor[Any] = PipelineExecutor(trace_enabled=False)
+        executor: PipelineExecutor[TestMetadata] = PipelineExecutor(trace_enabled=False)
         result: PipelineContext[TestMetadata] = executor.execute(seq, ctx)
 
         assert result.total_loops == 3
@@ -229,7 +229,7 @@ class TestLoopSequenceBasic:
         ) -> PipelineContext[TestMetadata]:
             return ctx
 
-        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
+        inner_seq: StepSequence[TestMetadata] = StepSequence[TestMetadata]().add_step(
             FnStep("increment", "inc", increment_loop)
         )
 
@@ -244,7 +244,7 @@ class TestLoopSequenceBasic:
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
             total_loops=0, runner=fake_runner, metadata=TestMetadata()
         )
-        executor: PipelineExecutor[Any] = PipelineExecutor(trace_enabled=False)
+        executor: PipelineExecutor[TestMetadata] = PipelineExecutor(trace_enabled=False)
         result: PipelineContext[TestMetadata] = executor.execute(seq, ctx)
 
         assert result.total_loops == 5
@@ -266,7 +266,7 @@ class TestLoopSequenceBasic:
             executed.append("inner")
             return ctx
 
-        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
+        inner_seq: StepSequence[TestMetadata] = StepSequence[TestMetadata]().add_step(
             FnStep("inner", "i", run_inner)
         )
 
@@ -281,7 +281,7 @@ class TestLoopSequenceBasic:
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
             total_loops=0, runner=fake_runner, metadata=TestMetadata()
         )
-        executor: PipelineExecutor[Any] = PipelineExecutor(trace_enabled=False)
+        executor: PipelineExecutor[TestMetadata] = PipelineExecutor(trace_enabled=False)
         executor.execute(seq, ctx)
 
         assert executed == ["inner", "inner"], f"Should execute twice: {executed}"
@@ -303,7 +303,7 @@ class TestLoopSequenceBasic:
             executed.append("run")
             return ctx
 
-        inner_seq: StepSequence[TestMetadata] = StepSequence().add_step(
+        inner_seq: StepSequence[TestMetadata] = StepSequence[TestMetadata]().add_step(
             FnStep("once", "o", run_once)
         )
 
@@ -316,9 +316,9 @@ class TestLoopSequenceBasic:
         )
 
         ctx: MockPipelineContext[TestMetadata] = MockPipelineContext(
-            runner=fake_runner, metadata=TestMetadata()
+            total_loops=0, runner=fake_runner, metadata=TestMetadata()
         )
-        executor: PipelineExecutor[Any] = PipelineExecutor(trace_enabled=False)
+        executor: PipelineExecutor[TestMetadata] = PipelineExecutor(trace_enabled=False)
         executor.execute(seq, ctx)
 
         assert executed == ["run"], f"Should execute at least once: {executed}"

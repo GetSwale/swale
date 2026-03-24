@@ -44,7 +44,6 @@ class TestFnStepCreation(TestFnStepBase):
 
     def test_fn_step_execute_returns_execution_result(self) -> None:
         """AC-01.03.A: _execute() must return ExecutionResult[PipelineContext[T]]."""
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
 
         def dummy_fn(ctx):
             return ctx
@@ -64,7 +63,6 @@ class TestFnStepErrorHandling(TestFnStepBase):
 
     def test_fn_step_catches_exceptions_and_returns_error(self) -> None:
         """FnStep _execute() must catch exceptions and return Error instance."""
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
 
         def failing_fn(ctx: object) -> NoReturn:
             raise ValueError("Test error")

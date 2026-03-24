@@ -7,7 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 import shutil
 import tempfile
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -50,7 +50,7 @@ class TestSchema:
 
 
 @pytest.fixture
-def tmp_dir() -> Generator[Path, Any, None]:
+def tmp_dir() -> Generator[Path, None, None]:
     """Create temporary directory for test files."""
     tmp = Path(tempfile.mkdtemp())
     yield tmp

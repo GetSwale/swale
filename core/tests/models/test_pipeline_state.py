@@ -44,12 +44,12 @@ class TestPipelineStateDataclass:
         """Verify PipelineState is immutable (frozen=True)."""
         state = PipelineState()
 
-        # Verify that read-only properties raise AttributeError when accessed via setattr
+        # Verify that read-only properties raise AttributeError when assigned
         with pytest.raises(AttributeError):
-            state.plan_status = PlanStatus.REVIEW_COMPLETE
+            state.plan_status = PlanStatus.REVIEW_COMPLETE  # type: ignore[misc]
 
         with pytest.raises(AttributeError):
-            state.implementation_status = ImplementationStatus.COMPLETE
+            state.implementation_status = ImplementationStatus.COMPLETE  # type: ignore[misc]
 
     def test_custom_values(self) -> None:
         """Test creating PipelineState with custom values."""

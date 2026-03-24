@@ -937,7 +937,10 @@ def apply_loop_counters_to_context(ctx: object, counters: dict[str, int]) -> Non
         object.__setattr__(ctx, attr_name, value)
 
 
-def filter_non_serializable(obj: object) -> object:
+from typing import Any
+
+
+def filter_non_serializable(obj: object) -> dict[str, object] | list[object] | str | int | float | bool | None:
     """Recursively convert non-serializable objects to JSON-compatible format.
 
     This handles Path objects by converting them to strings and recursively processes nested structures."""
@@ -951,4 +954,4 @@ def filter_non_serializable(obj: object) -> object:
         return [filter_non_serializable(item) for item in obj]
     if isinstance(obj, dict):
         return {k: filter_non_serializable(v) for k, v in obj.items()}
-    return obj
+    return obj  # type: ignore[return-value]  # SUPPRESS: obj is object type from function parameter — mandatory for handling arbitrary objects

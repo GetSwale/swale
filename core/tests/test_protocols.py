@@ -5,7 +5,6 @@ protocols using isinstance() checks, ensuring structural typing works correctly.
 """
 
 from pathlib import Path
-from typing import Any
 from unittest.mock import Mock
 
 import pytest
@@ -15,6 +14,7 @@ from opencode_pipelines.core.interfaces import (
     CommandRunnerProtocol,
     GatingManagerProtocol,
 )
+from opencode_pipelines.core.tests.conftest import MetadataFixture
 from opencode_pipelines.qa.steps.preflight import PreflightStep
 
 
@@ -133,12 +133,12 @@ class TestExplicitDependencyInjection:
         runner = Mock()  # type: Mock
 
         # Explicit None gating is OK when no start_at
-        ctx: PipelineContext[Any] = PipelineContext(
+        ctx = PipelineContext[MetadataFixture](
             runner=runner,
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
             gating=None,  # Explicit None is OK
-            metadata=object(),
+            metadata=MetadataFixture(),
         )
 
         assert ctx.gating is None
@@ -156,13 +156,13 @@ class TestExplicitDependencyInjection:
         gating = create_gating_manager_from_context("implement")  # type: GatingManager
 
         # Both provided explicitly - this is the correct pattern
-        ctx: PipelineContext[Any] = PipelineContext(
+        ctx = PipelineContext[MetadataFixture](
             runner=runner,
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
             gating=gating,  # Explicit injection
             start_at="implement",
-            metadata=object(),
+            metadata=MetadataFixture(),
         )
 
         assert ctx.gating is not None

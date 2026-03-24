@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -28,7 +27,7 @@ class TestRehydrationLogic:
             metadata=metadata,
         )
 
-        checkpoint_data: dict[str, Any] = {
+        checkpoint_data: dict[str, object] = {
             "context": {
                 "total_loops": 5,
                 "php_file": "/new/path.php",
@@ -58,7 +57,7 @@ class TestRehydrationLogic:
 
         # Create metadata that will fail on rehydration
         class FailingMetadata(QAMetadata):
-            def rehydrate_from_dict(self, data: dict[str, Any]) -> None:
+            def rehydrate_from_dict(self, data: dict[str, object]) -> None:
                 raise RuntimeError("Intentional failure")
 
         metadata = FailingMetadata()
@@ -70,7 +69,7 @@ class TestRehydrationLogic:
             metadata=metadata,
         )
 
-        checkpoint_data: dict[str, Any] = {
+        checkpoint_data: dict[str, object] = {
             "context": {"total_loops": 10, "php_file": "/path.php"}
         }
 
@@ -121,7 +120,7 @@ class TestRehydrationLogic:
             metadata=metadata1,
         )
 
-        flat_checkpoint: dict[str, Any] = {
+        flat_checkpoint: dict[str, object] = {
             "context": {"php_file": "/flat/path.php", "rel_path": "src/Flat.php"}
         }
         ctx1._rehydrate_from_checkpoint(flat_checkpoint)
@@ -136,7 +135,7 @@ class TestRehydrationLogic:
             metadata=metadata2,
         )
 
-        nested_checkpoint: dict[str, Any] = {
+        nested_checkpoint: dict[str, object] = {
             "context": {
                 "metadata": {
                     "php_file": "/nested/path.php",

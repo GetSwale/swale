@@ -14,7 +14,7 @@ class TestExecutionWithFunctionalErrorHandling:
     """Integration tests to verify functional error handling works correctly."""
 
     @pytest.fixture
-    def mock_context(self, tmp_path: Path) -> PipelineContext[object]:
+    def mock_context(self, tmp_path: Path) -> PipelineContext[PipelineMetadata]:
         """Create a minimal context with proper metadata for testing."""
 
         return PipelineContext(
@@ -31,10 +31,12 @@ class TestExecutionWithFunctionalErrorHandling:
         """Verify exceptions are captured with original_exception for isinstance() checks."""
         from opencode_pipelines.core.steps.fn import FnStep
 
-        def failing_step(ctx: PipelineContext) -> PipelineContext:
+        def failing_step(
+            ctx: PipelineContext[PipelineMetadata],
+        ) -> PipelineContext[PipelineMetadata]:
             raise ValueError("Test error")
 
-        ctx = PipelineContext(
+        ctx = PipelineContext[PipelineMetadata](
             runner=MagicMock(),
             plan=tmp_path / "test.md",
             run_dir=tmp_path / "run",
@@ -60,10 +62,12 @@ class TestExecutionWithFunctionalErrorHandling:
         """Verify exceptions include metadata for cross-language access."""
         from opencode_pipelines.core.steps.fn import FnStep
 
-        def failing_step(ctx: PipelineContext) -> PipelineContext:
+        def failing_step(
+            ctx: PipelineContext[PipelineMetadata],
+        ) -> PipelineContext[PipelineMetadata]:
             raise TypeError("Original error")
 
-        ctx = PipelineContext(
+        ctx = PipelineContext[PipelineMetadata](
             runner=MagicMock(),
             plan=tmp_path / "test.md",
             run_dir=tmp_path / "run",
@@ -95,19 +99,23 @@ class TestMiddlewareExceptionHandling:
             MiddlewareChain,
         )
 
-        class FailingMiddleware(ExecutionMiddleware[object]):
+        class FailingMiddleware(ExecutionMiddleware[PipelineMetadata]):
             def on_exception(
                 self,
                 step: object | None,
-                ctx: PipelineContext[object],
+                ctx: PipelineContext[PipelineMetadata],
                 exception: Exception,
             ) -> None:
                 raise AttributeError("Middleware error")
 
-        chain = MiddlewareChain([FailingMiddleware()])
+        chain: MiddlewareChain[PipelineMetadata] = MiddlewareChain(
+            [FailingMiddleware()]
+        )
         mock_runner = MagicMock()
-        step = FnStep(name="test", slug="test_step", fn=lambda ctx: ctx)
-        ctx = PipelineContext[object](
+        step: FnStep[PipelineMetadata] = FnStep(
+            name="test", slug="test_step", fn=lambda ctx: ctx
+        )
+        ctx = PipelineContext[PipelineMetadata](
             runner=mock_runner,
             plan=tmp_path / "test.md",
             run_dir=tmp_path / "run",
@@ -129,7 +137,7 @@ def test_checkpoint_middleware_type_compatibility(tmp_path: Path) -> None:
     )
 
     mock_runner = MagicMock()
-    ctx = PipelineContext[object](
+    ctx = PipelineContext[PipelineMetadata](
         runner=mock_runner,
         plan=tmp_path / "test.md",
         run_dir=tmp_path / "run",

@@ -79,13 +79,12 @@ class TestCheckpointRehydration:
         metadata = QAMetadata()
 
         # Old format: domain fields at top level of context
-        old_format_checkpoint = {
-            "context": {
-                "total_loops": 5,
-                "php_file": "/legacy/path.php",  # Old location
-                "rel_path": "src/Legacy.php",  # Old location
-            }
+        context_data: dict[str, object] = {
+            "total_loops": 5,
+            "php_file": "/legacy/path.php",  # Old location
+            "rel_path": "src/Legacy.php",  # Old location
         }
+        old_format_checkpoint: dict[str, object] = {"context": context_data}
 
         ctx = PipelineContext[QAMetadata](
             runner=mock_runner,

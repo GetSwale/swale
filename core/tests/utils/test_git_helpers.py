@@ -2,6 +2,7 @@
 
 """Unit tests for git utility functions: in_git_repo, enforce_tests_only_diff."""
 
+from collections.abc import Generator
 from pathlib import Path
 import shutil
 import tempfile
@@ -13,7 +14,7 @@ from opencode_pipelines.core.runner import CommandRunner
 
 
 @pytest.fixture
-def tmp_dir() -> Path:
+def tmp_dir() -> Generator[Path, None, None]:
     """Create temporary directory for test files."""
     tmp = Path(tempfile.mkdtemp())
     yield tmp

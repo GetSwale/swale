@@ -1,7 +1,6 @@
 """Tests for the PipelineExecutor class."""
 
 from pathlib import Path
-from typing import Any
 from unittest.mock import MagicMock
 
 from opencode_pipelines.core.executor import PipelineExecutor
@@ -27,12 +26,26 @@ class MockCommandRunner:
         return Path("/tmp/test/oc-run")
 
     def run(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
     ) -> int:
         return 0
 
     def run_captured(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
     ) -> tuple[int, str]:
         return (0, "")
 
@@ -41,12 +54,23 @@ class MockCommandRunner:
         agent: str,
         prompt: str,
         pipeline_name: str | None = None,
-        **kwargs: object,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
     ) -> int:
         return 0
 
     def run_ddev(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
+        self,
+        cmd: list[str],
+        log_file: Path | None = None,
+        cwd: Path | str | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+        text: bool = False,
+        timeout: int | None = None,
     ) -> tuple[int, str]:
         return (0, "")
 
@@ -64,15 +88,19 @@ def test_executor_basic_execution() -> None:
     """Test that executor can execute steps without gating."""
     executed: list[str] = []
 
-    def step1(ctx: PipelineContext[Any]) -> PipelineContext[Any]:
+    def step1(
+        ctx: PipelineContext[MetadataFixture],
+    ) -> PipelineContext[MetadataFixture]:
         executed.append("step1")
         return ctx
 
-    def step2(ctx: PipelineContext[Any]) -> PipelineContext[Any]:
+    def step2(
+        ctx: PipelineContext[MetadataFixture],
+    ) -> PipelineContext[MetadataFixture]:
         executed.append("step2")
         return ctx
 
-    seq: StepSequence[Any] = StepSequence()
+    seq: StepSequence[MetadataFixture] = StepSequence()
     seq.add_step(FnStep("step1", "Step 1", step1))
     seq.add_step(FnStep("step2", "Step 2", step2))
 
@@ -83,7 +111,7 @@ def test_executor_basic_execution() -> None:
         run_dir=Path("/tmp/test"),
         metadata=MetadataFixture(),
     )
-    executor: PipelineExecutor[Any] = PipelineExecutor(trace_enabled=True)
+    executor: PipelineExecutor[MetadataFixture] = PipelineExecutor(trace_enabled=True)
     executor.execute(seq, ctx)
 
     assert executed == ["step1", "step2"], (
@@ -95,15 +123,19 @@ def test_executor_skips_before_start_at() -> None:
     """Verify executor skips steps before start_at slug."""
     executed: list[str] = []
 
-    def step1(ctx: PipelineContext[Any]) -> PipelineContext[Any]:
+    def step1(
+        ctx: PipelineContext[MetadataFixture],
+    ) -> PipelineContext[MetadataFixture]:
         executed.append("step1")
         return ctx
 
-    def step2(ctx: PipelineContext[Any]) -> PipelineContext[Any]:
+    def step2(
+        ctx: PipelineContext[MetadataFixture],
+    ) -> PipelineContext[MetadataFixture]:
         executed.append("step2")
         return ctx
 
-    seq: StepSequence[Any] = StepSequence()
+    seq: StepSequence[MetadataFixture] = StepSequence()
     seq.add_step(FnStep("Step 1", "step1", step1))
     seq.add_step(FnStep("Step 2", "step2", step2))
 
@@ -115,7 +147,7 @@ def test_executor_skips_before_start_at() -> None:
         start_at="step2",
         force=False,
     )
-    executor: PipelineExecutor[Any] = PipelineExecutor(trace_enabled=True)
+    executor: PipelineExecutor[MetadataFixture] = PipelineExecutor(trace_enabled=True)
     executor.execute(seq, ctx)
 
     assert executed == ["step2"], f"Expected ['step2'], got {executed}"
@@ -129,14 +161,16 @@ def test_executor_nested_sequence_gating() -> None:
     """
     executed: list[str] = []
 
-    def inner_step(ctx: PipelineContext[Any]) -> PipelineContext[Any]:
+    def inner_step(
+        ctx: PipelineContext[MetadataFixture],
+    ) -> PipelineContext[MetadataFixture]:
         executed.append("inner")
         return ctx
 
-    outer_seq: StepSequence[Any] = StepSequence()
+    outer_seq: StepSequence[MetadataFixture] = StepSequence()
     outer_seq.add_step(FnStep("outer-before", "outer_before", lambda c: c))
 
-    inner_seq: StepSequence[Any] = StepSequence()
+    inner_seq: StepSequence[MetadataFixture] = StepSequence()
     inner_seq.add_step(FnStep("inner", "inner", inner_step))
 
     # Note: The old `add()` method has been removed from StepSequence.
@@ -152,7 +186,7 @@ def test_executor_nested_sequence_gating() -> None:
         start_at="inner",
         force=False,
     )
-    executor: PipelineExecutor[Any] = PipelineExecutor()
+    executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
     executor.execute(outer_seq, ctx)
 
     assert "inner" in executed, f"Expected 'inner' to be executed, got {executed}"
@@ -162,14 +196,8 @@ class TestExecutorExecutionResultHandling:
     """AC-02: Executor passes through ExecutionResult without raising exceptions."""
 
     def test_handle_result_success_execution_result(self) -> None:
-        """Test that executor returns data field from successful ExecutionResult."""
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        """Test that executor stores successful ExecutionResult in metadata."""
 
-        error = Error(
-            category=ErrorCategory.STEP_EXECUTION_ERROR, message="Test failure"
-        )
-
-        # Create a simple context for testing _handle_result directly
         runner: MockCommandRunner = _get_mock_runner()
         ctx: PipelineContext[MetadataFixture] = PipelineContext[MetadataFixture](
             runner=runner,
@@ -178,10 +206,10 @@ class TestExecutorExecutionResultHandling:
             metadata=MetadataFixture(),
         )
 
-        executor: PipelineExecutor[Any] = PipelineExecutor()
+        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
 
         # Test successful ExecutionResult with data
-        new_meta = ResultMetadata(error_history=[], last_error=None)
+        new_meta = MetadataFixture()
         new_ctx = ctx.replace(metadata=new_meta)
         success_result = ExecutionResult(success=True, data=new_ctx)
 
@@ -205,10 +233,10 @@ class TestExecutorExecutionResultHandling:
             metadata=MetadataFixture(),
         )
 
-        executor: PipelineExecutor[Any] = PipelineExecutor()
+        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
 
         # Test failed ExecutionResult - should NOT raise exception
-        fail_result = ExecutionResult(success=False, error=error)
+        fail_result: ExecutionResult[None] = ExecutionResult(success=False, error=error)
 
         # Should NOT raise exception - should return context with error in metadata
         result_ctx = executor._handle_result(ctx, fail_result)
@@ -226,10 +254,12 @@ class TestExecutorExecutionResultHandling:
             metadata=MetadataFixture(),
         )
 
-        executor: PipelineExecutor[Any] = PipelineExecutor()
+        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
 
         # Test successful ExecutionResult with no data
-        success_no_data = ExecutionResult(success=True, data=None)
+        success_no_data: ExecutionResult[None] = ExecutionResult(
+            success=True, data=None
+        )
 
         result_ctx = executor._handle_result(ctx, success_no_data)
 

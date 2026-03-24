@@ -1,13 +1,21 @@
 # Test for Pipeline Registry functionality
-from typing import Any, TypeVar
+from typing import TypeVar
 
 if __name__ != "__main__":
+    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.models.execution_result import ExecutionResult
+    from opencode_pipelines.core.models.models import PipelineMetadata
     from opencode_pipelines.core.pipeline_registry import PipelineRegistry
     from opencode_pipelines.core.steps.base import BaseStep
 
-    T = TypeVar("T")
+    T = TypeVar("T", bound=PipelineMetadata)
 
-    class MockStep(BaseStep[Any]):
+    class RunMetadata(PipelineMetadata):
+        """Test metadata for registry tests."""
+
+        pass
+
+    class MockStep(BaseStep[RunMetadata]):
         should_run_result: bool
         run_called: bool
 
@@ -18,19 +26,21 @@ if __name__ != "__main__":
             self.should_run_result = should_run_result
             self.run_called = False
 
-        def should_run(self, ctx: object) -> bool:
+        def should_run(self, ctx: PipelineContext[RunMetadata]) -> bool:
             return self.should_run_result
 
-        def _execute(self, ctx: object) -> None:
+        def _execute(
+            self, ctx: PipelineContext[RunMetadata]
+        ) -> ExecutionResult[PipelineContext[RunMetadata]]:
             self.run_called = True
-            return ctx
+            return ExecutionResult(success=True, data=ctx)
 
         def contains_slug(self, slug: str) -> bool:
             return self.slug == slug
 
     def test_pipeline_registry() -> None:
         """Test the PipelineRegistry functionality."""
-        registry: PipelineRegistry[Any] = PipelineRegistry()
+        registry: PipelineRegistry[RunMetadata] = PipelineRegistry()
 
         # Test registering steps
         step1 = MockStep(slug="step1", name="Step 1")
@@ -69,7 +79,7 @@ if __name__ != "__main__":
 
     def test_pipeline_registry_empty() -> None:
         """Test empty registry behavior."""
-        registry: PipelineRegistry[Any] = PipelineRegistry()
+        registry: PipelineRegistry[RunMetadata] = PipelineRegistry()
 
         assert len(registry.get_all_steps()) == 0
         assert len(registry.get_step_slugs()) == 0

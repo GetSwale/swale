@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 from unittest.mock import Mock, patch
 
 import pytest
@@ -24,7 +23,10 @@ from opencode_pipelines.core.executor import ExecutionTrace, PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
 from opencode_pipelines.core.steps.fn import FnStep
-from opencode_pipelines.core.tests.conftest import MetadataFixture
+from opencode_pipelines.core.tests.conftest import (
+    MetadataFixture,
+    get_dict_from_checkpoint,
+)
 
 # ============================================================================
 # FIXTURES
@@ -637,6 +639,8 @@ class TestLoopBoundaryConditions:
         ) -> PipelineContext[MetadataFixture]:
             # Use dynamic_fields for persistence across iterations
             current_value = ctx.dynamic_fields.get("accumulated", 0)
+            if not isinstance(current_value, int):
+                current_value = 0
             new_value = current_value + 1
             ctx = ctx.replace(
                 dynamic_fields={**ctx.dynamic_fields, "accumulated": new_value}
@@ -735,9 +739,10 @@ class TestCheckpointFailurePaths:
 
         # Convert to dict and verify Path is serialized as string
         data = checkpoint.to_dict()
+        context = get_dict_from_checkpoint(data, "context")
 
-        assert isinstance(data["context"]["php_file"], str)
-        assert data["context"]["php_file"] == path_str
+        assert isinstance(context["php_file"], str)
+        assert context["php_file"] == path_str
 
     @pytest.mark.slow  # Filesystem operations
     def test_checkpoint_recovery_from_partial_writes(self, tmp_run_dir: Path) -> None:
@@ -925,20 +930,21 @@ class TestGenericStepHandling:
 
         # Create a mock step object that looks like a step but lacks _execute
         class MockStep:
-            slug = "mock_step"
+            slug: str = "mock_step"
 
             def __init__(self) -> None:
-                self.name = "Mock Step"
+                self.name: str = "Mock Step"
 
-        mock_step: Any = MockStep()
+        mock_step = MockStep()
 
         executor_no_trace: PipelineExecutor[MetadataFixture] = PipelineExecutor(
             trace_enabled=True
         )
 
         # The error is raised directly without wrapping (no double-wrapping)
+        # SUPPRESS: Test intentionally passes invalid type to verify error handling
         with pytest.raises(ValueError, match="No execution strategy registered"):
-            executor_no_trace.execute(mock_step, pipeline_context_with_gating)
+            executor_no_trace.execute(mock_step, pipeline_context_with_gating)  # type: ignore[arg-type]
 
 
 # ============================================================================

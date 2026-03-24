@@ -51,6 +51,20 @@ class ResultMetadata:
     error_history: list[Error] = field(default_factory=list, repr=False)
     last_error: Error | None = None
 
+    @property
+    def test_exit_code(self) -> int | None:
+        """Get test exit code from metadata.
+
+        Returns:
+            Test exit code if present, None otherwise
+        """
+        value = self._data.get("test_exit_code")
+        if value is None:
+            return None
+        if isinstance(value, int):
+            return value
+        return int(str(value))
+
     def get(self, key: str, default: object | None = None) -> object | None:
         """Get value by key with optional default.
 
