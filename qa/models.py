@@ -184,7 +184,7 @@ class QAMetadata(PipelineMetadata):
             if field_name in data and data[field_name] is not None:
                 try:
                     converted_value = converters[field_name](data[field_name])
-                    setattr(self, field_name, converted_value)  # type: ignore[assignment]
+                    setattr(self, field_name, converted_value)
                 except Exception as _e:
                     print(f"  ⚠️ Failed to convert {field_name}: {_e}")
 

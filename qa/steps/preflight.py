@@ -186,6 +186,7 @@ def main(runner: CommandRunner | None = None) -> None:
     step = PreflightStep()
     result = step._execute(ctx)
     if not result.success:
+        assert result.error is not None, "Error must be present when success is False"
         print(f"Preflight failed: {result.error.message}", file=sys.stderr)
         sys.exit(1)
 

@@ -274,6 +274,7 @@ def main(runner: CommandRunner | None = None) -> None:
             step = ImplementStep()
             result = step._execute(ctx)
             if not result.success:
+                assert result.error is not None, "Error must be present when success is False"
                 print(f"    ⚠️  Implementation failed for {plan}: {result.error.message}")
                 errors += 1
                 exit_code = 1

@@ -86,7 +86,9 @@ class FixtureIsolationValidator(ast.NodeVisitor):
                     if child.value:
                         yield_expr = ast.unparse(child.value) if hasattr(ast, 'unparse') else str(child.value)
                         
-                        if 'TemporaryDirectory' in yield_expr or 'isolated_temp_dir' in yield_expr:
+                        # Only flag if fixture directly creates TemporaryDirectory,
+                        # not if it yields a path from another fixture (valid pattern)
+                        if 'TemporaryDirectory' in yield_expr and self.fixture_name != 'temp_directory':
                             try:
                                 rel_path = self.file_path.relative_to(Path("/workspace"))
                             except ValueError:

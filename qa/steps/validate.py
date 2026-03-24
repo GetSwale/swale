@@ -145,7 +145,7 @@ class ValidateStep(BaseStep[QAMetadata]):
                         "log_path": str(log),
                     },
                 ),
-                metadata=Metadata.from_dict({"retryable": True}),  # Can retry validator
+                metadata=ResultMetadata.from_dict({"retryable": True}),  # Can retry validator
             )
 
         # Post-agent programmatic update

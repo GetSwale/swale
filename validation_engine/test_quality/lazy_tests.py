@@ -66,38 +66,55 @@ def analyze_test_function(test_path: Path, func_node: ast.FunctionDef) -> list[T
         ))
 
     # Pattern 3: uninvoked_mocks - Mock created but never actually used (called as method or passed to function)
+    
+    # First, build a mapping of variable names that hold mocks
+    mock_var_names = {}  # Maps variable name -> whether it's a mock
     for call in all_calls:
         if isinstance(call.func, ast.Name):
             func_id = call.func.id.lower()
-            # Check for common mock patterns: MagicMock, Mock, patch, etc.
             is_mock_call = any(mock_kw in func_id for mock_kw in ['mock', 'patch'])
             
             if is_mock_call:
-                mock_name = call.func.id
-                
-                # Check if this mock is used anywhere (as argument to another function or method called on it)
-                mock_used = False
+                # Find what variable this MagicMock is assigned to
                 for node_in_test in ast.walk(func_node):
-                    # Check if mock name appears as argument to a Call
-                    if isinstance(node_in_test, ast.Call):
-                        for arg in node_in_test.args:
-                            if isinstance(arg, ast.Name) and arg.id == mock_name:
-                                mock_used = True
-                                break
-                        if mock_used:
-                            break
-                    # Check if method is called on the mock (e.g., mock.method())
-                    if isinstance(node_in_test, ast.Attribute):
-                        if isinstance(node_in_test.value, ast.Name) and node_in_test.value.id == mock_name:
-                            mock_used = True
-                            break
-                
-                if not mock_used:
-                    issues.append(TestIssue(
-                        pattern='uninvoked_mocks',
-                        severity='warning',
-                        message=f'Mock created but never used: {mock_name}'
-                    ))
+                    if isinstance(node_in_test, ast.Assign):
+                        for target in node_in_test.targets:
+                            if isinstance(target, ast.Name):
+                                mock_var_names[target.id] = True
+    
+    # Now check if each mock-holding variable is used
+    for var_name, is_mock in mock_var_names.items():
+        mock_used = False
+        
+        # Check various ways a mock can be used:
+        for node_in_test in ast.walk(func_node):
+            # Used as argument to function call
+            if isinstance(node_in_test, ast.Call):
+                for arg in node_in_test.args:
+                    if isinstance(arg, ast.Name) and arg.id == var_name:
+                        mock_used = True
+                        break
+                if mock_used:
+                    break
+            
+            # Method called on the mock (e.g., mock.method())
+            if isinstance(node_in_test, ast.Attribute):
+                if isinstance(node_in_test.value, ast.Name) and node_in_test.value.id == var_name:
+                    mock_used = True
+                    break
+            
+            # Assigned to an attribute (e.g., ctx.runner = runner uses the 'runner' variable)
+            if isinstance(node_in_test, ast.Assign):
+                if isinstance(node_in_test.value, ast.Name) and node_in_test.value.id == var_name:
+                    mock_used = True
+                    break
+        
+        if not mock_used:
+            issues.append(TestIssue(
+                pattern='uninvoked_mocks',
+                severity='warning',
+                message=f'Mock created but never used: {var_name}'
+            ))
 
     # Pattern 4: hasattr_workaround - Uses hasattr() as type workaround (policy violation)
     for node in ast.walk(func_node):
