@@ -87,7 +87,11 @@ def deserialize_error(
         category = category_key
 
     details_value = data.get("details", {})
-    details = cast("dict[str, object]", details_value) if isinstance(details_value, dict) else {}
+    details = (
+        cast("dict[str, object]", details_value)
+        if isinstance(details_value, dict)
+        else {}
+    )
 
     return Error(
         category=cast("ErrorCategory", category),
@@ -135,7 +139,9 @@ def deserialize_execution_result(
     # Reconstruct error if present
     error = None
     if data.get("error") is not None:
-        error = deserialize_error(cast("dict[str, object]", data["error"]), category_enum)
+        error = deserialize_error(
+            cast("dict[str, object]", data["error"]), category_enum
+        )
 
     # Reconstruct metadata
     metadata_data = data.get("metadata", {})

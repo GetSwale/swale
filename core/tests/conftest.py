@@ -1,11 +1,12 @@
 """Test fixtures with explicit dependency injection patterns."""
 
 from collections.abc import Generator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 import shutil
 import tempfile
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 import pytest
 
@@ -137,7 +138,9 @@ class MockCommandRunner:
         """Helper to register return values for run_ddev."""
         self.return_codes["ddev"] = exit_code
 
-    def run(self, cmd: list[str], log_file: Path | None = None, **kwargs) -> int:
+    def run(
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
+    ) -> int:
         """Execute command and track calls."""
         call_args: tuple[str, ...] = ("run", tuple(cmd), kwargs)
         self.calls.append(call_args)
@@ -154,7 +157,11 @@ class MockCommandRunner:
         return result
 
     def run_oc(
-        self, agent: str, prompt: str, pipeline_name: str | None = None, **kwargs: Any
+        self,
+        agent: str,
+        prompt: str,
+        pipeline_name: str | None = None,
+        **kwargs: object,
     ) -> int:
         """Simulate OpenCode agent execution."""
         self.calls.append(("run_oc", agent, prompt))
@@ -163,7 +170,7 @@ class MockCommandRunner:
         return result
 
     def run_ddev(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
     ) -> tuple[int, str]:
         """Execute ddev command and return exit code + output."""
         call_args: tuple[str, ...] = ("run_ddev", tuple(cmd), log_file)
@@ -176,7 +183,7 @@ class MockCommandRunner:
         return ec, stdout
 
     def run_captured(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
     ) -> tuple[int, str]:
         """Execute command and capture output."""
         call_args: tuple[str, ...] = ("run_captured", tuple(cmd), log_file, kwargs)
@@ -415,7 +422,7 @@ def backup_manager_fixture(
 
 
 @pytest.fixture(autouse=True)
-def cleanup_tmp_after_test(isolated_temp_dir: Path):
+def cleanup_tmp_after_test(isolated_temp_dir: Path) -> None:
     """Ensure no test leaves files in /tmp that could pollute other tests.
 
     This is an autouse fixture that runs for every test, ensuring isolation.
@@ -427,12 +434,8 @@ def cleanup_tmp_after_test(isolated_temp_dir: Path):
     # After each test, ensure no stray files were left in global temp locations
     standards_backup = Path(tempfile.gettempdir()) / "standards_enforcer_backups"
     if standards_backup.exists():
-        try:
+        with suppress(OSError):
             shutil.rmtree(standards_backup)
-        except OSError:
-            # Ignore errors during cleanup of global temp dir,
-            # as another test might be deleting it simultaneously.
-            pass
 
 
 @pytest.fixture

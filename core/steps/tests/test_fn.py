@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import NoReturn
 from unittest.mock import MagicMock
 
+from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.models.models import PipelineContext
 from opencode_pipelines.core.steps.fn import FnStep
 
@@ -10,7 +12,7 @@ from opencode_pipelines.core.steps.fn import FnStep
 class TestFnStepBase:
     """Base test class with helper methods."""
 
-    def _create_mock_context(self):
+    def _create_mock_context(self) -> PipelineContext[object]:
         """Helper to create a minimal PipelineContext for testing."""
         return PipelineContext(
             runner=MagicMock(), plan=Path(), run_dir=Path(), metadata=None
@@ -64,7 +66,7 @@ class TestFnStepErrorHandling(TestFnStepBase):
         """FnStep _execute() must catch exceptions and return Error instance."""
         from opencode_pipelines.core.models.execution_result import ExecutionResult
 
-        def failing_fn(ctx):
+        def failing_fn(ctx: object) -> NoReturn:
             raise ValueError("Test error")
 
         step = FnStep(name="Failing", slug="failing", fn=failing_fn)

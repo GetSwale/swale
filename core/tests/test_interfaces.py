@@ -22,9 +22,9 @@ def test_audit_entry_protocol_defined() -> None:
     """AC-06.0.C: AuditEntryProtocol exists with required attributes."""
     from opencode_pipelines.core.interfaces import AuditEntryProtocol
 
-    assert "timestamp" in AuditEntryProtocol.__protocol_attrs__
-    assert "event_type" in AuditEntryProtocol.__protocol_attrs__
-    assert "details" in AuditEntryProtocol.__protocol_attrs__
+    assert "timestamp" in AuditEntryProtocol.__protocol_attrs__  # type: ignore[attr-defined]
+    assert "event_type" in AuditEntryProtocol.__protocol_attrs__  # type: ignore[attr-defined]
+    assert "details" in AuditEntryProtocol.__protocol_attrs__  # type: ignore[attr-defined]
 
 
 def test_step_state_manager_protocol_defined() -> None:
@@ -41,7 +41,7 @@ def test_step_state_protocol_attributes() -> None:
     from opencode_pipelines.core.interfaces import StepStateProtocol
 
     expected_attrs = {"step_id", "status", "retry_count", "max_retries"}
-    assert expected_attrs.issubset(StepStateProtocol.__protocol_attrs__)
+    assert expected_attrs.issubset(StepStateProtocol.__protocol_attrs__)  # type: ignore[attr-defined]
 
 
 def test_step_state_protocol_methods() -> None:
@@ -106,4 +106,4 @@ def test_audit_entry_details_type() -> None:
     """AC-06.0.C: AuditEntryProtocol details is dict[str, object]."""
     from opencode_pipelines.core.interfaces import AuditEntryProtocol
 
-    assert "details" in AuditEntryProtocol.__protocol_attrs__
+    assert "details" in AuditEntryProtocol.__protocol_attrs__  # type: ignore[attr-defined]

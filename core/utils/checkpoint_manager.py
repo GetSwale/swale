@@ -37,7 +37,9 @@ class CheckpointManager:
     """
 
     run_id: str
-    _step_manager: StepStateManager[StepState] = field(default_factory=lambda: StepStateManager[StepState]())
+    _step_manager: StepStateManager[StepState] = field(
+        default_factory=lambda: StepStateManager[StepState]()
+    )
 
     def __post_init__(self) -> None:
         """Initialize checkpoint directory structure."""

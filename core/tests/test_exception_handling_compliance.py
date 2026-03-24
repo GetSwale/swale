@@ -2,6 +2,7 @@
 
 import ast
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -10,7 +11,7 @@ class TestExceptionHandlingCompliance:
     """Verify exception handling follows AGENTS.md standards."""
 
     # Define production source files to check (exclude test files)
-    PRODUCTION_FILES = [
+    PRODUCTION_FILES: ClassVar[list[str]] = [
         "opencode_pipelines/core/executor.py",
         "opencode_pipelines/core/execution/middleware.py",
     ]
@@ -94,14 +95,18 @@ class TestExceptionHandlingCompliance:
 
         # Acceptable patterns: except Exception followed by raise or meaningful handling
         for node in ast.walk(tree):
-            if isinstance(node, ast.ExceptHandler) and node.type:
-                if isinstance(node.type, ast.Name) and node.type.id == "Exception":
-                    # Check if this is acceptable (re-raising with context)
-                    has_raise = any(isinstance(stmt, ast.Raise) for stmt in node.body)
-                    if not has_raise:
-                        pytest.fail(
-                            f"Bare except Exception without re-raise at executor.py:{node.lineno}"
-                        )
+            if (
+                isinstance(node, ast.ExceptHandler)
+                and node.type
+                and isinstance(node.type, ast.Name)
+                and node.type.id == "Exception"
+            ):
+                # Check if this is acceptable (re-raising with context)
+                has_raise = any(isinstance(stmt, ast.Raise) for stmt in node.body)
+                if not has_raise:
+                    pytest.fail(
+                        f"Bare except Exception without re-raise at executor.py:{node.lineno}"
+                    )
 
     def test_no_suppress_exception_in_executor(self) -> None:
         """Verify executor.py has no contextlib.suppress(Exception)."""
@@ -111,18 +116,16 @@ class TestExceptionHandlingCompliance:
         for node in ast.walk(tree):
             if isinstance(node, ast.With):
                 for item in node.items:
-                    if isinstance(item.context_expr, ast.Call):
-                        if (
-                            isinstance(item.context_expr.func, ast.Attribute)
-                            and item.context_expr.func.attr == "suppress"
-                        ):
-                            if (
-                                isinstance(item.context_expr.args[0], ast.Name)
-                                and item.context_expr.args[0].id == "Exception"
-                            ):
-                                pytest.fail(
-                                    f"contextlib.suppress(Exception) found at executor.py:{node.lineno}"
-                                )
+                    if (
+                        isinstance(item.context_expr, ast.Call)
+                        and isinstance(item.context_expr.func, ast.Attribute)
+                        and item.context_expr.func.attr == "suppress"
+                        and isinstance(item.context_expr.args[0], ast.Name)
+                        and item.context_expr.args[0].id == "Exception"
+                    ):
+                        pytest.fail(
+                            f"contextlib.suppress(Exception) found at executor.py:{node.lineno}"
+                        )
 
     def test_no_suppress_exception_in_middleware(self) -> None:
         """Verify middleware.py has no contextlib.suppress(Exception)."""
@@ -132,15 +135,13 @@ class TestExceptionHandlingCompliance:
         for node in ast.walk(tree):
             if isinstance(node, ast.With):
                 for item in node.items:
-                    if isinstance(item.context_expr, ast.Call):
-                        if (
-                            isinstance(item.context_expr.func, ast.Attribute)
-                            and item.context_expr.func.attr == "suppress"
-                        ):
-                            if (
-                                isinstance(item.context_expr.args[0], ast.Name)
-                                and item.context_expr.args[0].id == "Exception"
-                            ):
-                                pytest.fail(
-                                    f"contextlib.suppress(Exception) found at middleware.py:{node.lineno}"
-                                )
+                    if (
+                        isinstance(item.context_expr, ast.Call)
+                        and isinstance(item.context_expr.func, ast.Attribute)
+                        and item.context_expr.func.attr == "suppress"
+                        and isinstance(item.context_expr.args[0], ast.Name)
+                        and item.context_expr.args[0].id == "Exception"
+                    ):
+                        pytest.fail(
+                            f"contextlib.suppress(Exception) found at middleware.py:{node.lineno}"
+                        )

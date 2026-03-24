@@ -148,7 +148,7 @@ class TestSlotCompliance:
         # Check that __dict__ doesn't exist (slots optimization)
         assert not hasattr(ctx, "__dict__"), "__slots__ should eliminate __dict__"
 
-        # Estimate memory footprint: 11 slots × 8 bytes = ~88 bytes
+        # Estimate memory footprint: 11 slots x 8 bytes = ~88 bytes
         # Actual size may vary slightly due to object overhead
         size: int = sys.getsizeof(ctx)
         assert size < 200, f"Memory footprint too large: {size} bytes (expected ~88)"

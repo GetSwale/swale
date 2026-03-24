@@ -5,7 +5,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.models.models import PipelineMetadata
 from opencode_pipelines.core.steps.fn import FnStep
@@ -31,8 +30,6 @@ class TestExecutionWithFunctionalErrorHandling:
     ) -> None:
         """Verify exceptions are captured with original_exception for isinstance() checks."""
         from opencode_pipelines.core.steps.fn import FnStep
-
-        executor = PipelineExecutor[object]()
 
         def failing_step(ctx: PipelineContext) -> PipelineContext:
             raise ValueError("Test error")
@@ -62,8 +59,6 @@ class TestExecutionWithFunctionalErrorHandling:
     def test_executor_handles_runtime_error_with_metadata(self, tmp_path: Path) -> None:
         """Verify exceptions include metadata for cross-language access."""
         from opencode_pipelines.core.steps.fn import FnStep
-
-        executor = PipelineExecutor[object]()
 
         def failing_step(ctx: PipelineContext) -> PipelineContext:
             raise TypeError("Original error")

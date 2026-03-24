@@ -1,13 +1,19 @@
 """Test cases for checkpoint_manager module."""
 
+from __future__ import annotations
+
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pytest import fixture
 
+if TYPE_CHECKING:
+    from pytest import MonkeyPatch
+
 
 @fixture
-def mock_checkpoint_dir(tmp_path: Path, monkeypatch):
+def mock_checkpoint_dir(tmp_path: Path, monkeypatch: MonkeyPatch) -> Path:
     """Mock the checkpoint directory to use a temporary path."""
     checkpoint_dir = tmp_path / "runs" / "test_run" / "checkpoints"
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
@@ -16,11 +22,11 @@ def mock_checkpoint_dir(tmp_path: Path, monkeypatch):
     # to use this temporary directory.
     from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
-    original_init = CheckpointManager.__post_init__
+    _original_init = CheckpointManager.__post_init__
 
-    def mocked_post_init(self):
-        self.checkpoint_dir = checkpoint_dir
-        self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    def mocked_post_init(self: object) -> None:
+        object.__setattr__(self, "checkpoint_dir", checkpoint_dir)
+        checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
     monkeypatch.setattr(CheckpointManager, "__post_init__", mocked_post_init)
     return checkpoint_dir
@@ -29,7 +35,7 @@ def mock_checkpoint_dir(tmp_path: Path, monkeypatch):
 class TestCheckpointManager:
     """Test cases for CheckpointManager class (AC-03.1)."""
 
-    def test_checkpoint_manager_creation(self, mock_checkpoint_dir):
+    def test_checkpoint_manager_creation(self, mock_checkpoint_dir: Path) -> None:
         """Verify CheckpointManager can be instantiated."""
         from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
@@ -37,14 +43,16 @@ class TestCheckpointManager:
         assert manager.run_id == "test_run"
         assert isinstance(manager.checkpoint_dir, Path)
 
-    def test_checkpoint_manager_creates_directory(self, mock_checkpoint_dir):
+    def test_checkpoint_manager_creates_directory(
+        self, mock_checkpoint_dir: Path
+    ) -> None:
         """Verify checkpoint directory is created on initialization."""
         from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
         manager = CheckpointManager(run_id="test_run")
         assert manager.checkpoint_dir.exists()
 
-    def test_save_file_checkpoint_creates_json(self, mock_checkpoint_dir):
+    def test_save_file_checkpoint_creates_json(self, mock_checkpoint_dir: Path) -> None:
         """Verify save_file_checkpoint creates JSON file (AC-03.1)."""
         from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
@@ -58,7 +66,9 @@ class TestCheckpointManager:
         checkpoint_file = manager.checkpoint_dir / "test_missing_return_type.json"
         assert checkpoint_file.exists()
 
-    def test_save_file_checkpoint_json_structure(self, mock_checkpoint_dir):
+    def test_save_file_checkpoint_json_structure(
+        self, mock_checkpoint_dir: Path
+    ) -> None:
         """Verify save_file_checkpoint creates correct JSON structure (AC-03.1)."""
         from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
@@ -80,7 +90,9 @@ class TestCheckpointManager:
         assert isinstance(content.get("timestamp"), str)
         assert content.get("error_count") == 5
 
-    def test_restore_file_checkpoint_returns_dict(self, mock_checkpoint_dir):
+    def test_restore_file_checkpoint_returns_dict(
+        self, mock_checkpoint_dir: Path
+    ) -> None:
         """Verify restore_file_checkpoint returns checkpoint dict (AC-03.1)."""
         from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
@@ -98,7 +110,9 @@ class TestCheckpointManager:
         assert isinstance(restored, dict)
         assert restored["status"] == "success"
 
-    def test_restore_nonexistent_checkpoint_returns_none(self, mock_checkpoint_dir):
+    def test_restore_nonexistent_checkpoint_returns_none(
+        self, mock_checkpoint_dir: Path
+    ) -> None:
         """Verify restore returns None for missing checkpoint (AC-03.1)."""
         from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
@@ -110,7 +124,7 @@ class TestCheckpointManager:
 
         assert result is None
 
-    def test_save_phase_checkpoint(self, mock_checkpoint_dir):
+    def test_save_phase_checkpoint(self, mock_checkpoint_dir: Path) -> None:
         """Verify save_phase_checkpoint creates phase checkpoint (AC-03.1)."""
         from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
@@ -128,13 +142,13 @@ class TestCheckpointManager:
 class TestSaveCheckpoint:
     """Test cases for save_checkpoint function (AC-03.2)."""
 
-    def test_save_checkpoint_function_exists(self):
+    def test_save_checkpoint_function_exists(self) -> None:
         """Verify save_checkpoint function exists (AC-03.2)."""
         from opencode_pipelines.core.utils.checkpoint_manager import save_checkpoint
 
         assert callable(save_checkpoint)
 
-    def test_save_checkpoint_creates_file(self, mock_checkpoint_dir):
+    def test_save_checkpoint_creates_file(self, mock_checkpoint_dir: Path) -> None:
         """Verify save_checkpoint creates checkpoint file."""
         from opencode_pipelines.core.utils.checkpoint_manager import save_checkpoint
 
@@ -148,7 +162,7 @@ class TestSaveCheckpoint:
         checkpoint_file = mock_checkpoint_dir / "test_missing_return_type.json"
         assert checkpoint_file.exists()
 
-    def test_save_checkpoint_includes_details(self, mock_checkpoint_dir):
+    def test_save_checkpoint_includes_details(self, mock_checkpoint_dir: Path) -> None:
         """Verify save_checkpoint merges details correctly."""
         from opencode_pipelines.core.utils.checkpoint_manager import save_checkpoint
 
@@ -170,13 +184,15 @@ class TestSaveCheckpoint:
 class TestShouldRollback:
     """Test cases for should_rollback function (AC-03.3)."""
 
-    def test_should_rollback_function_exists(self):
+    def test_should_rollback_function_exists(self) -> None:
         """Verify should_rollback function exists (AC-03.3)."""
         from opencode_pipelines.core.utils.checkpoint_manager import should_rollback
 
         assert callable(should_rollback)
 
-    def test_should_rollback_returns_false_on_success(self, mock_checkpoint_dir):
+    def test_should_rollback_returns_false_on_success(
+        self, mock_checkpoint_dir: Path
+    ) -> None:
         """Verify should_rollback returns False when status is success (AC-03.3)."""
         from opencode_pipelines.core.utils.checkpoint_manager import (
             save_checkpoint,
@@ -195,7 +211,9 @@ class TestShouldRollback:
         )
         assert result is False
 
-    def test_should_rollback_returns_true_on_rollback_needed(self, mock_checkpoint_dir):
+    def test_should_rollback_returns_true_on_rollback_needed(
+        self, mock_checkpoint_dir: Path
+    ) -> None:
         """Verify should_rollback returns True when rollback needed (AC-03.3)."""
         from opencode_pipelines.core.utils.checkpoint_manager import (
             save_checkpoint,
@@ -214,7 +232,9 @@ class TestShouldRollback:
         )
         assert result is True
 
-    def test_should_rollback_returns_true_on_no_checkpoint(self, mock_checkpoint_dir):
+    def test_should_rollback_returns_true_on_no_checkpoint(
+        self, mock_checkpoint_dir: Path
+    ) -> None:
         """Verify should_rollback returns True when no checkpoint exists."""
         from opencode_pipelines.core.utils.checkpoint_manager import should_rollback
 

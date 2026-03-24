@@ -66,7 +66,7 @@ class TestArtifactRecord:
         """RED: Verify from_dict() reconstructs ArtifactRecord correctly."""
         from opencode_pipelines.core.models.artifact_record import ArtifactRecord
 
-        data = {
+        data: dict[str, object] = {
             "artifact_id": "test-005",
             "artifact_type": "config_file",
             "source_subtask": "ST-04.subtask_01",
@@ -87,7 +87,10 @@ class TestArtifactRecord:
         """GREEN: Verify from_dict() uses sensible defaults for missing fields."""
         from opencode_pipelines.core.models.artifact_record import ArtifactRecord
 
-        minimal_data = {"artifact_id": "test-006", "artifact_type": "documentation"}
+        minimal_data: dict[str, object] = {
+            "artifact_id": "test-006",
+            "artifact_type": "documentation",
+        }
 
         record = ArtifactRecord.from_dict(minimal_data)
 
@@ -141,7 +144,9 @@ class TestArtifactRecord:
         )
 
         data = record.to_dict()
-        data["dependencies"].append("dep-2")  # Mutate returned dict
+        deps_data = data["dependencies"]
+        if isinstance(deps_data, list):
+            deps_data.append("dep-2")  # Mutate returned dict
 
         assert "dep-2" not in record.dependencies  # Original unchanged
 

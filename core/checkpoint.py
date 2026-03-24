@@ -70,7 +70,9 @@ class AuditEntry:
             Falls back to auto-generated values if any field is missing.
         """
         _details = data.get("details")
-        _details_dict: dict[str, object] = {} if not isinstance(_details, dict) else _details
+        _details_dict: dict[str, object] = (
+            {} if not isinstance(_details, dict) else _details
+        )
         return cls(
             timestamp=str(data.get("timestamp", "")),
             event_type=str(data.get("event_type", "")),
@@ -304,19 +306,27 @@ class StepState:
             for entry in _audit_entries_raw:
                 if isinstance(entry, dict):
                     _entry_details = entry.get("details", {})
-                    entry_details: dict[str, object] = _entry_details if isinstance(_entry_details, dict) else {}
-                    audit_entries.append(AuditEntry(
-                        timestamp=str(entry.get("timestamp", "")),
-                        event_type=str(entry.get("event_type", "")),
-                        details=entry_details,
-                    ))
+                    entry_details: dict[str, object] = (
+                        _entry_details if isinstance(_entry_details, dict) else {}
+                    )
+                    audit_entries.append(
+                        AuditEntry(
+                            timestamp=str(entry.get("timestamp", "")),
+                            event_type=str(entry.get("event_type", "")),
+                            details=entry_details,
+                        )
+                    )
         else:
             audit_entries = []
 
         _retry_count_raw = data.get("retry_count", 0)
-        retry_count = int(_retry_count_raw) if isinstance(_retry_count_raw, (int, float)) else 0
+        retry_count = (
+            int(_retry_count_raw) if isinstance(_retry_count_raw, (int, float)) else 0
+        )
         _max_retries_raw = data.get("max_retries", 3)
-        max_retries = int(_max_retries_raw) if isinstance(_max_retries_raw, (int, float)) else 3
+        max_retries = (
+            int(_max_retries_raw) if isinstance(_max_retries_raw, (int, float)) else 3
+        )
 
         return cls(
             step_id=str(data["step_id"]),

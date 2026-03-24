@@ -14,7 +14,8 @@ Slow Tests: Marked with @pytest.mark.slow for filesystem/loop operations
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import Any
 from unittest.mock import Mock, patch
 
 import pytest
@@ -24,9 +25,6 @@ from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
 from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.tests.conftest import MetadataFixture
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 # ============================================================================
 # FIXTURES
@@ -777,7 +775,7 @@ class TestCheckpointFailurePaths:
         saved_path = checkpoint.save(tmp_run_dir)
 
         # Simulate concurrent read/write (file locked/modified)
-        with open(saved_path, "w") as f:
+        with Path(saved_path).open("w") as f:
             f.write('{"context": {"php_file": "concurrent_test.php"}}')
 
         # Load should handle the modification

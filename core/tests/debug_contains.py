@@ -2,6 +2,7 @@ from typing import Any
 
 from opencode_pipelines.core.steps import LoopSequence, StepSequence
 from opencode_pipelines.core.steps.base import BaseStep
+from opencode_pipelines.core.steps.fn import FnStep
 
 inner_seq: StepSequence[BaseStep[Any]] = StepSequence()
 step = inner_seq.add_step(FnStep("implement", "Implement", lambda c: c))

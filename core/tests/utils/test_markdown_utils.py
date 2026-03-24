@@ -1,6 +1,10 @@
 """GREEN Phase Tests for MarkdownParserUtility - All tests should PASS after implementation."""
 
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.utils.markdown_utils import TestResult
 
 
 class TestMarkdownParserUtility:
@@ -26,7 +30,7 @@ class TestMarkdownParserUtility:
         """GREEN: Verify single test result formatted correctly."""
         from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
 
-        results = [
+        results: list[TestResult] = [
             {
                 "name": "test_example",
                 "state": "PASSED",
@@ -51,7 +55,7 @@ class TestMarkdownParserUtility:
         """GREEN: Verify table format includes proper headers."""
         from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
 
-        results = [
+        results: list[TestResult] = [
             {
                 "name": "test_example",
                 "state": "FAILED",
@@ -59,6 +63,8 @@ class TestMarkdownParserUtility:
                 "module": None,
                 "assertion_count": 3,
                 "status": "failed",
+                "message": None,
+                "line": None,
             }
         ]
 
@@ -79,9 +85,12 @@ class TestMarkdownParserUtility:
         with tempfile.TemporaryDirectory() as tmpdir:
             md_path = Path(tmpdir) / "test.md"
 
-            json_data = {"key": "value", "nested": {"inner": 123}}
+            json_data: dict[str, object] = {
+                "key": "value",
+                "nested": {"inner": 123},
+            }
 
-            md_result, json_result = MarkdownParserUtility.save_bidirectional(
+            _md_result, json_result = MarkdownParserUtility.save_bidirectional(
                 md_path=md_path, json_data=json_data
             )
 
@@ -99,7 +108,7 @@ class TestMarkdownParserUtility:
             json_path = Path(tmpdir) / "test.json"
 
             # First save JSON file
-            json_data = {"status": "complete", "count": 42}
+            json_data: dict[str, object] = {"status": "complete", "count": 42}
             MarkdownParserUtility.save_bidirectional(
                 md_path=Path(tmpdir) / "test.md", json_data=json_data
             )

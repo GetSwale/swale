@@ -13,6 +13,7 @@ Slow Tests: Filesystem operations marked @pytest.mark.slow
 
 from __future__ import annotations
 
+from contextlib import suppress
 from datetime import datetime
 import json
 from pathlib import Path
@@ -87,12 +88,11 @@ class TestCheckpointErrorPaths:
         )
 
         # Mock os.mkdir to raise PermissionError
-        with patch("os.mkdir", side_effect=PermissionError("Permission denied")):
-            try:
-                checkpoint.save(tmp_run_dir)
-            except PermissionError:
-                # Expected - the method doesn't catch this, it propagates
-                pass
+        with (
+            patch("os.mkdir", side_effect=PermissionError("Permission denied")),
+            suppress(PermissionError),
+        ):
+            checkpoint.save(tmp_run_dir)
 
     @pytest.mark.slow  # Filesystem operations
     def test_corrupted_json_load_failure(self, tmp_path: Path) -> None:
@@ -132,7 +132,8 @@ class TestCheckpointErrorPaths:
         """
         nonexistent = tmp_path / "does_not_exist.json"
 
-        pytest.raises(FileNotFoundError, lambda: StateCheckpoint.load(nonexistent))
+        with pytest.raises(FileNotFoundError):
+            StateCheckpoint.load(nonexistent)
 
     @pytest.mark.slow  # Filesystem operations
     def test_load_latest_nonexistent_directory(self, tmp_path: Path) -> None:
@@ -192,10 +193,8 @@ class TestCheckpointErrorPaths:
         # Create a broken symlink
         latest_link = tmp_run_dir / "checkpoint_latest.json"
         if latest_link.is_symlink() or latest_link.exists():
-            try:
+            with suppress(FileNotFoundError):
                 latest_link.unlink(missing_ok=True)
-            except FileNotFoundError:
-                pass
         fake_target = tmp_run_dir / "nonexistent_checkpoint.json"
         latest_link.symlink_to(fake_target)
 

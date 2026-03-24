@@ -1,11 +1,12 @@
 # Test for Pipeline Registry functionality
-from typing import Any
+from opencode_pipelines.core.pipeline_registry import PipelineRegistry
+from opencode_pipelines.core.steps.base import BaseStep
 
 from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 from opencode_pipelines.core.steps.base import BaseStep
 
 
-class MockStep(BaseStep[Any]):
+class MockStep(BaseStep[object]):
     should_run_result: bool
     run_called: bool
 
@@ -14,17 +15,13 @@ class MockStep(BaseStep[Any]):
         self.should_run_result = should_run_result
         self.run_called = False
 
-    def _execute(self, ctx: object) -> Any:
-        self.run_called = True
-        return ctx
-
     def contains_slug(self, slug: str) -> bool:
         return self.slug == slug
 
 
 def test_pipeline_registry() -> None:
     """Test the PipelineRegistry functionality."""
-    registry: PipelineRegistry[Any] = PipelineRegistry[Any]()
+    registry: PipelineRegistry[object] = PipelineRegistry[object]()
 
     # Test registering steps
     step1 = MockStep("step1", "Step 1")

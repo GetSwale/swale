@@ -90,10 +90,14 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                         hasattr(context, "dynamic_fields")
                         and f"max_{safe_slug}_loops" in context.dynamic_fields
                     ):
-                        _max_loops_val = context.dynamic_fields[f"max_{safe_slug}_loops"]
+                        _max_loops_val = context.dynamic_fields[
+                            f"max_{safe_slug}_loops"
+                        ]
                         if isinstance(_max_loops_val, int):
                             max_loops = _max_loops_val
-                        elif isinstance(_max_loops_val, str) and _max_loops_val.isdigit():
+                        elif (
+                            isinstance(_max_loops_val, str) and _max_loops_val.isdigit()
+                        ):
                             max_loops = int(_max_loops_val)
                     else:
                         _ctx_max = getattr(context, f"max_{safe_slug}_loops", None)

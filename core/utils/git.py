@@ -57,9 +57,7 @@ def _module_root_from_rel(rel_path: str) -> str:
     return str(Path(rel_path).parent)
 
 
-def _git_changed_files(
-    scope: str, runner: CommandRunnerProtocol
-) -> list[str]:
+def _git_changed_files(scope: str, runner: CommandRunnerProtocol) -> list[str]:
     """List modified and untracked files in git scope.
 
     Args:

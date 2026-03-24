@@ -26,21 +26,27 @@ class MockCommandRunner:
     def oc_run_path(self) -> Path:
         return Path("/tmp/test/oc-run")
 
-    def run(self, cmd: list[str], log_file: Path | None = None, **kwargs) -> int:
+    def run(
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
+    ) -> int:
         return 0
 
     def run_captured(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
     ) -> tuple[int, str]:
         return (0, "")
 
     def run_oc(
-        self, agent: str, prompt: str, pipeline_name: str | None = None, **kwargs: Any
+        self,
+        agent: str,
+        prompt: str,
+        pipeline_name: str | None = None,
+        **kwargs: object,
     ) -> int:
         return 0
 
     def run_ddev(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
     ) -> tuple[int, str]:
         return (0, "")
 
@@ -186,6 +192,7 @@ class TestExecutorExecutionResultHandling:
 
     def test_handle_result_failed_execution_result_stores_error(self) -> None:
         """Test that executor stores failed ExecutionResult in metadata instead of raising."""
+
         error = Error(
             category=ErrorCategory.STEP_EXECUTION_ERROR, message="Test failure"
         )

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -114,8 +115,8 @@ def test_full_qa_sim() -> None:
     """Simulate the full QA pipeline structure."""
     executed: list[str] = []
 
-    def step_fn(slug: str) -> Any:
-        def fn(ctx: object) -> None:
+    def step_fn(slug: str) -> Callable[[object], object]:
+        def fn(ctx: object) -> object:
             executed.append(slug)
             return ctx
 

@@ -21,7 +21,7 @@ class ExecutionContext(PipelineContext[MetadataFixture]):
     max_tactical_retries: int = 2
     strategic_loop: int = 0
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, **kwargs: object) -> None:
         """Initialize with support for arbitrary kwargs to allow dynamic attributes.
 
         This enables the test pattern of reconstructing contexts with additional
@@ -261,7 +261,7 @@ class TestExecutionFlowWithConditionals:
 
         class ConditionalStep(FnStep[MetadataFixture]):
             def __init__(
-                self, *args: Any, condition: bool = True, **kwargs: Any
+                self, *args: object, condition: bool = True, **kwargs: object
             ) -> None:
                 super().__init__(*args, **kwargs)
                 self._condition = condition

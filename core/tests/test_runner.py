@@ -9,7 +9,6 @@ Covers path translation and mode dispatch. All subprocess.run calls mocked.
 from contextlib import redirect_stdout
 import io
 from pathlib import Path
-from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -18,7 +17,7 @@ from opencode_pipelines.core import runner as m
 
 
 @pytest.fixture
-def temp_project_root(tmp_path: Path, monkeypatch: Any) -> Path:
+def temp_project_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(m, "PROJECT_ROOT", tmp_path)
     return tmp_path
 

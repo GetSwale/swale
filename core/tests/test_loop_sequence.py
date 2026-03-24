@@ -23,7 +23,6 @@ on the PipelineContext dataclass via replace() pattern with object.__setattr__()
 
 import contextlib
 from pathlib import Path
-from typing import Any
 
 from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
@@ -48,21 +47,27 @@ class MockCommandRunner:
     def oc_run_path(self) -> Path:
         return Path("/workspace/oc-run.sh")
 
-    def run(self, cmd: list[str], log_file: Path | None = None, **kwargs) -> int:
+    def run(
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
+    ) -> int:
         return 0
 
     def run_captured(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
     ) -> tuple[int, str]:
         return (0, "")
 
     def run_oc(
-        self, agent: str, prompt: str, pipeline_name: str | None = None, **kwargs: Any
+        self,
+        agent: str,
+        prompt: str,
+        pipeline_name: str | None = None,
+        **kwargs: object,
     ) -> int:
         return 0
 
     def run_ddev(
-        self, cmd: list[str], log_file: Path | None = None, **kwargs: Any
+        self, cmd: list[str], log_file: Path | None = None, **kwargs: object
     ) -> tuple[int, str]:
         return (0, "")
 
