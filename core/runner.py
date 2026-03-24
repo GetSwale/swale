@@ -155,15 +155,14 @@ class CommandRunner:
             build_env["PYTHONPATH"] = python_path
 
         if log_file is not None:
-            with open(log_file, "a", encoding="utf-8") as fh:
-                with subprocess.Popen(
-                    cmd,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    cwd=effective_cwd,
-                    env=build_env,
-                ) as proc:
+            with Path(log_file).open("a", encoding="utf-8") as fh, subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                cwd=effective_cwd,
+                env=build_env,
+            ) as proc:
                     output = []
                     if proc.stdout is not None:
                         for line in proc.stdout:

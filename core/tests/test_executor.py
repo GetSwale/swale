@@ -4,8 +4,6 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
-import pytest
-
 from opencode_pipelines.core.executor import PipelineExecutor
 
 # Add source directory to path
@@ -162,10 +160,9 @@ class TestExecutorExecutionResultHandling:
         from opencode_pipelines.core.models.metadata import ResultMetadata
 
         error = Error(
-            category=ErrorCategory.STEP_EXECUTION_ERROR,
-            message="Test failure"
+            category=ErrorCategory.STEP_EXECUTION_ERROR, message="Test failure"
         )
-        
+
         # Create a simple context for testing _handle_result directly
         runner: MockCommandRunner = _get_mock_runner()
         ctx: PipelineContext[MetadataFixture] = PipelineContext[MetadataFixture](
@@ -183,17 +180,16 @@ class TestExecutorExecutionResultHandling:
         success_result = ExecutionResult(success=True, data=new_ctx)
 
         result_ctx = executor._handle_result(ctx, success_result)
-        
+
         assert result_ctx is not None
         # Should return the data field from ExecutionResult
 
     def test_handle_result_failed_execution_result_stores_error(self) -> None:
         """Test that executor stores failed ExecutionResult in metadata instead of raising."""
         error = Error(
-            category=ErrorCategory.STEP_EXECUTION_ERROR,
-            message="Test failure"
+            category=ErrorCategory.STEP_EXECUTION_ERROR, message="Test failure"
         )
-        
+
         runner: MockCommandRunner = _get_mock_runner()
         ctx: PipelineContext[MetadataFixture] = PipelineContext[MetadataFixture](
             runner=runner,

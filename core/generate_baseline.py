@@ -17,10 +17,9 @@ Usage:
 from dataclasses import dataclass, field
 from datetime import datetime
 import os
+from pathlib import Path
 import re
 import subprocess
-from pathlib import Path
-from typing import Any
 
 
 @dataclass(frozen=False)
@@ -79,9 +78,9 @@ class BaselineGenerator:
         is_in_ddev = os.environ.get("IS_DDEV_PROJECT") == "true"
         path = Path(path_str)
 
-        if not is_in_ddev and str(path).startswith("/workspace"):
-            return Path(str(path).replace("/workspace", "/var/www/html", 1))
-        elif is_in_ddev and str(path).startswith("/workspace"):
+        if (not is_in_ddev and str(path).startswith("/workspace")) or (
+            is_in_ddev and str(path).startswith("/workspace")
+        ):
             return Path(str(path).replace("/workspace", "/var/www/html", 1))
 
         return path
@@ -91,7 +90,7 @@ class BaselineGenerator:
         is_in_ddev = os.environ.get("IS_DDEV_PROJECT") == "true"
 
         if not is_in_ddev and cwd is None:
-            cmd = ["ddev", "exec"] + cmd
+            cmd = ["ddev", "exec", *cmd]
 
         result = subprocess.run(
             cmd, capture_output=True, text=True, cwd=cwd or str(self.project_root)

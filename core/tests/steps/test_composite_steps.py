@@ -29,12 +29,9 @@ class TestBaseStepInheritance:
     def test_simplestep_is_base_step(self) -> None:
         """Verify SimpleStep is a valid BaseStep."""
         from opencode_pipelines.core.steps.base import BaseStep
-        step: FnStep[TestMetadata] = FnStep(
-            name="Test", slug="test", fn=lambda c: c
-        )
-        assert isinstance(step, BaseStep), (
-            "SimpleStep should inherit from BaseStep"
-        )
+
+        step: FnStep[TestMetadata] = FnStep(name="Test", slug="test", fn=lambda c: c)
+        assert isinstance(step, BaseStep), "SimpleStep should inherit from BaseStep"
 
     def test_compositestep_is_base_step(self) -> None:
         """Verify CompositeStep inherits from BaseStep."""
@@ -59,9 +56,7 @@ class TestContainsSlug:
 
     def test_fnstep_does_not_contain_other_slugs(self) -> None:
         """Test that SimpleStep doesn't contain unrelated slugs."""
-        step: FnStep[TestMetadata] = FnStep(
-            name="Test", slug="test", fn=lambda c: c
-        )
+        step: FnStep[TestMetadata] = FnStep(name="Test", slug="test", fn=lambda c: c)
         assert step.contains_slug("other-slug") is False
 
     def test_contains_slug_nested_sequence(self) -> None:
@@ -90,7 +85,9 @@ class TestStepSequence:
         ) -> PipelineContext[TestMetadata]:
             return ctx
 
-        result: StepSequence[TestMetadata] = seq.add_step(FnStep("Name", "slug", step_fn))
+        result: StepSequence[TestMetadata] = seq.add_step(
+            FnStep("Name", "slug", step_fn)
+        )
 
         assert len(seq.steps) == 1, "Should have one step"
         assert isinstance(seq.steps[0], FnStep), "Added step should be FnStep"

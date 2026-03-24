@@ -21,8 +21,8 @@ import pytest
 
 from opencode_pipelines.core.executor import ExecutionTrace, PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
+from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.tests.conftest import MetadataFixture
 
 if TYPE_CHECKING:
@@ -842,6 +842,7 @@ class TestGenericStepHandling:
         are caught and returned as ExecutionResult(success=False). The executor processes these
         results without re-raising - errors are tracked via metadata.error_history instead.
         """
+
         def raising_step(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
@@ -853,12 +854,12 @@ class TestGenericStepHandling:
 
         # Execute and verify the result completes successfully (FnStep catches exceptions)
         result = executor.execute(step, pipeline_context_with_gating)
-        
+
         # Execution completes without raising - exception captured in FnStep's ExecutionResult
         assert result is not None
-        
+
         # Verify error was tracked in metadata.error_history
-        assert hasattr(result.metadata, 'error_history')
+        assert hasattr(result.metadata, "error_history")
 
     def test_unexpected_exception_wrapping(
         self,
@@ -871,6 +872,7 @@ class TestGenericStepHandling:
         with success=False rather than raising exceptions directly. Errors are tracked
         via metadata.error_history for pipeline inspection.
         """
+
         def crashing_step(
             ctx: PipelineContext[MetadataFixture],
         ) -> PipelineContext[MetadataFixture]:
@@ -882,12 +884,12 @@ class TestGenericStepHandling:
 
         # Execute and verify the result completes without raising
         result = executor.execute(step, pipeline_context_with_gating)
-        
+
         # Should complete without raising - exception captured in ExecutionResult
         assert result is not None
-        
+
         # Verify error was tracked in metadata.error_history
-        assert hasattr(result.metadata, 'error_history')
+        assert hasattr(result.metadata, "error_history")
 
     def test_fallback_executor_import_failure(
         self, pipeline_context_with_gating: PipelineContext[MetadataFixture]

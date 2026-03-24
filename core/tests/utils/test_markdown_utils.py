@@ -1,6 +1,5 @@
 """GREEN Phase Tests for MarkdownParserUtility - All tests should PASS after implementation."""
 
-import pytest
 from pathlib import Path
 
 
@@ -14,10 +13,9 @@ class TestMarkdownParserUtility:
     def test_serialize_results_to_markdown_bullets_with_empty_results(self) -> None:
         """GREEN: Verify empty results produces appropriate output."""
         from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
-        
+
         result = MarkdownParserUtility.serialize_results_to_markdown_bullets(
-            results=[],
-            exit_code=0
+            results=[], exit_code=0
         )
 
         assert "# Test Results Summary" in result
@@ -27,21 +25,22 @@ class TestMarkdownParserUtility:
     def test_serialize_results_to_markdown_bullets_with_single_result(self) -> None:
         """GREEN: Verify single test result formatted correctly."""
         from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
-        
-        results = [{
-            "name": "test_example",
-            "state": "PASSED",
-            "category": "unit",
-            "module": "src/module.py",
-            "assertion_count": 5,
-            "status": "passed",
-            "message": None,
-            "line": 42
-        }]
+
+        results = [
+            {
+                "name": "test_example",
+                "state": "PASSED",
+                "category": "unit",
+                "module": "src/module.py",
+                "assertion_count": 5,
+                "status": "passed",
+                "message": None,
+                "line": 42,
+            }
+        ]
 
         result = MarkdownParserUtility.serialize_results_to_markdown_bullets(
-            results=results,
-            exit_code=0
+            results=results, exit_code=0
         )
 
         assert "**Test**: test_example" in result
@@ -51,36 +50,39 @@ class TestMarkdownParserUtility:
     def test_serialize_results_to_markdown_table_format(self) -> None:
         """GREEN: Verify table format includes proper headers."""
         from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
-        
-        results = [{
-            "name": "test_example",
-            "state": "FAILED",
-            "category": "integration",
-            "module": None,
-            "assertion_count": 3,
-            "status": "failed"
-        }]
+
+        results = [
+            {
+                "name": "test_example",
+                "state": "FAILED",
+                "category": "integration",
+                "module": None,
+                "assertion_count": 3,
+                "status": "failed",
+            }
+        ]
 
         result = MarkdownParserUtility.serialize_results_to_markdown_table(
-            results=results,
-            exit_code=2
+            results=results, exit_code=2
         )
 
-        assert "| Test Name | State | Category | Module | Assertions | Status |" in result
+        assert (
+            "| Test Name | State | Category | Module | Assertions | Status |" in result
+        )
 
     def test_save_bidirectional_creates_both_files(self) -> None:
         """GREEN: Verify save_bidirectional creates both .md and .json files."""
-        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
-        
         import tempfile
+
+        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
+
         with tempfile.TemporaryDirectory() as tmpdir:
             md_path = Path(tmpdir) / "test.md"
 
             json_data = {"key": "value", "nested": {"inner": 123}}
 
             md_result, json_result = MarkdownParserUtility.save_bidirectional(
-                md_path=md_path,
-                json_data=json_data
+                md_path=md_path, json_data=json_data
             )
 
             assert md_path.exists()
@@ -89,20 +91,20 @@ class TestMarkdownParserUtility:
 
     def test_load_bidirectional_from_json(self) -> None:
         """GREEN: Verify load_bidirectional correctly loads JSON format."""
-        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
-        
         import tempfile
+
+        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
+
         with tempfile.TemporaryDirectory() as tmpdir:
             json_path = Path(tmpdir) / "test.json"
 
             # First save JSON file
             json_data = {"status": "complete", "count": 42}
             MarkdownParserUtility.save_bidirectional(
-                md_path=Path(tmpdir) / "test.md",
-                json_data=json_data
+                md_path=Path(tmpdir) / "test.md", json_data=json_data
             )
 
-            # Load from JSON path  
+            # Load from JSON path
             data, source = MarkdownParserUtility.load_bidirectional(json_path)
 
             assert source == "json"
@@ -110,9 +112,10 @@ class TestMarkdownParserUtility:
 
     def test_load_bidirectional_missing_file_returns_empty(self) -> None:
         """GREEN: Verify missing file returns empty dict and unknown format."""
-        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
-        
         import tempfile
+
+        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
+
         with tempfile.TemporaryDirectory() as tmpdir:
             missing_path = Path(tmpdir) / "nonexistent.md"
 
@@ -126,6 +129,6 @@ class TestMarkdownParserUtility:
 # ==================
 # Run these tests AFTER implementation - they SHOULD ALL PASS.
 # This confirms the implementation meets RED phase requirements.
-# 
+#
 # Command to run GREEN phase:
 # ddev exec python3 -m pytest core/tests/utils/test_markdown_utils_green_phase.py::TestMarkdownParserUtility -v --tb=short

@@ -1,11 +1,9 @@
 """Tests for StepStateManager implementation."""
 
-from pathlib import Path
-
 
 def test_step_state_manager_get_or_create() -> None:
     """AC-06.2.A: StepStateManager.get_or_create creates new state if not exists."""
-    from opencode_pipelines.core.checkpoint import StepState, StepStateManager
+    from opencode_pipelines.core.checkpoint import StepStateManager
 
     manager = StepStateManager()
     state1 = manager.get_or_create("_00")

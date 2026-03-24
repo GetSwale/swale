@@ -71,20 +71,17 @@ class TestExceptionHandlingCompliance:
 
         for node in ast.walk(tree):
             if isinstance(node, ast.ExceptHandler):
-                has_raise = any(
-                    isinstance(stmt, ast.Raise) for stmt in node.body
-                )
+                has_raise = any(isinstance(stmt, ast.Raise) for stmt in node.body)
                 has_logging = any(
-                    isinstance(stmt, ast.Expr)
-                    and isinstance(stmt.value, ast.Call)
+                    isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call)
                     for stmt in node.body
                 )
                 has_return = any(isinstance(stmt, ast.Return) for stmt in node.body)
 
                 # Exception handler is meaningful if it raises, logs, returns, or has multiple statements
-                assert (
-                    has_raise or has_logging or has_return or len(node.body) > 1
-                ), f"Meaningless exception handler at executor.py:{node.lineno}"
+                assert has_raise or has_logging or has_return or len(node.body) > 1, (
+                    f"Meaningless exception handler at executor.py:{node.lineno}"
+                )
 
     def test_specific_exceptions_captured(self) -> None:
         """Verify specific exceptions are caught instead of bare Exception.
@@ -100,9 +97,7 @@ class TestExceptionHandlingCompliance:
             if isinstance(node, ast.ExceptHandler) and node.type:
                 if isinstance(node.type, ast.Name) and node.type.id == "Exception":
                     # Check if this is acceptable (re-raising with context)
-                    has_raise = any(
-                        isinstance(stmt, ast.Raise) for stmt in node.body
-                    )
+                    has_raise = any(isinstance(stmt, ast.Raise) for stmt in node.body)
                     if not has_raise:
                         pytest.fail(
                             f"Bare except Exception without re-raise at executor.py:{node.lineno}"
@@ -121,9 +116,10 @@ class TestExceptionHandlingCompliance:
                             isinstance(item.context_expr.func, ast.Attribute)
                             and item.context_expr.func.attr == "suppress"
                         ):
-                            if isinstance(
-                                item.context_expr.args[0], ast.Name
-                            ) and item.context_expr.args[0].id == "Exception":
+                            if (
+                                isinstance(item.context_expr.args[0], ast.Name)
+                                and item.context_expr.args[0].id == "Exception"
+                            ):
                                 pytest.fail(
                                     f"contextlib.suppress(Exception) found at executor.py:{node.lineno}"
                                 )
@@ -141,9 +137,10 @@ class TestExceptionHandlingCompliance:
                             isinstance(item.context_expr.func, ast.Attribute)
                             and item.context_expr.func.attr == "suppress"
                         ):
-                            if isinstance(
-                                item.context_expr.args[0], ast.Name
-                            ) and item.context_expr.args[0].id == "Exception":
+                            if (
+                                isinstance(item.context_expr.args[0], ast.Name)
+                                and item.context_expr.args[0].id == "Exception"
+                            ):
                                 pytest.fail(
                                     f"contextlib.suppress(Exception) found at middleware.py:{node.lineno}"
                                 )

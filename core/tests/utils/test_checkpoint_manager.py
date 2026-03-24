@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+
 from pytest import fixture
 
 
@@ -51,9 +52,7 @@ class TestCheckpointManager:
 
         test_file = Path("src/test.py")
         manager.save_file_checkpoint(
-            file_path=test_file,
-            error_class="missing_return_type",
-            status="success"
+            file_path=test_file, error_class="missing_return_type", status="success"
         )
 
         checkpoint_file = manager.checkpoint_dir / "test_missing_return_type.json"
@@ -70,7 +69,7 @@ class TestCheckpointManager:
             file_path=test_file,
             error_class="missing_return_type",
             status="success",
-            details={"error_count": 5}
+            details={"error_count": 5},
         )
 
         checkpoint_file = manager.checkpoint_dir / "test_missing_return_type.json"
@@ -89,14 +88,11 @@ class TestCheckpointManager:
 
         test_file = Path("src/test.py")
         manager.save_file_checkpoint(
-            file_path=test_file,
-            error_class="missing_return_type",
-            status="success"
+            file_path=test_file, error_class="missing_return_type", status="success"
         )
 
         restored = manager.restore_file_checkpoint(
-            file_path=test_file,
-            error_class="missing_return_type"
+            file_path=test_file, error_class="missing_return_type"
         )
 
         assert isinstance(restored, dict)
@@ -109,8 +105,7 @@ class TestCheckpointManager:
         manager = CheckpointManager(run_id="test_run")
 
         result = manager.restore_file_checkpoint(
-            file_path=Path("nonexistent.py"),
-            error_class="missing_return_type"
+            file_path=Path("nonexistent.py"), error_class="missing_return_type"
         )
 
         assert result is None
@@ -147,7 +142,7 @@ class TestSaveCheckpoint:
             run_id="test_run",
             file_path=Path("src/test.py"),
             error_class="missing_return_type",
-            status="success"
+            status="success",
         )
 
         checkpoint_file = mock_checkpoint_dir / "test_missing_return_type.json"
@@ -162,7 +157,7 @@ class TestSaveCheckpoint:
             file_path=Path("src/test.py"),
             error_class="missing_return_type",
             status="success",
-            details={"error_count": 5}
+            details={"error_count": 5},
         )
 
         checkpoint_file = mock_checkpoint_dir / "test_missing_return_type.json"
@@ -183,35 +178,47 @@ class TestShouldRollback:
 
     def test_should_rollback_returns_false_on_success(self, mock_checkpoint_dir):
         """Verify should_rollback returns False when status is success (AC-03.3)."""
-        from opencode_pipelines.core.utils.checkpoint_manager import save_checkpoint, should_rollback
+        from opencode_pipelines.core.utils.checkpoint_manager import (
+            save_checkpoint,
+            should_rollback,
+        )
 
         save_checkpoint(
             run_id="test_run",
             file_path=Path("src/test.py"),
             error_class="missing_return_type",
-            status="success"
+            status="success",
         )
 
-        result = should_rollback(Path("src/test.py"), "missing_return_type", run_id="test_run")
+        result = should_rollback(
+            Path("src/test.py"), "missing_return_type", run_id="test_run"
+        )
         assert result is False
 
     def test_should_rollback_returns_true_on_rollback_needed(self, mock_checkpoint_dir):
         """Verify should_rollback returns True when rollback needed (AC-03.3)."""
-        from opencode_pipelines.core.utils.checkpoint_manager import save_checkpoint, should_rollback
+        from opencode_pipelines.core.utils.checkpoint_manager import (
+            save_checkpoint,
+            should_rollback,
+        )
 
         save_checkpoint(
             run_id="test_run",
             file_path=Path("src/test.py"),
             error_class="missing_return_type",
-            status="rollback_needed"
+            status="rollback_needed",
         )
 
-        result = should_rollback(Path("src/test.py"), "missing_return_type", run_id="test_run")
+        result = should_rollback(
+            Path("src/test.py"), "missing_return_type", run_id="test_run"
+        )
         assert result is True
 
     def test_should_rollback_returns_true_on_no_checkpoint(self, mock_checkpoint_dir):
         """Verify should_rollback returns True when no checkpoint exists."""
         from opencode_pipelines.core.utils.checkpoint_manager import should_rollback
 
-        result = should_rollback(Path("nonexistent.py"), "missing_return_type", run_id="test_run")
+        result = should_rollback(
+            Path("nonexistent.py"), "missing_return_type", run_id="test_run"
+        )
         assert result is True

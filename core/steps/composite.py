@@ -71,8 +71,6 @@ class CompositeStep(BaseStep[T], Generic[T]):
         super().__init__(name=name, slug=slug)
         self.steps: list[BaseStep[T]] = []
 
-
-
     def contains_slug(self, slug: str) -> bool:
         """Recursively check all child steps for the slug."""
         return any(step.contains_slug(slug) for step in self.steps)

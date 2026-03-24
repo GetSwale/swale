@@ -36,7 +36,7 @@ class ResultMetadata:
     ---------------------------------
     - ResultMetadata: Lightweight dict wrapper for ExecutionResult data
     - PipelineMetadata: Base class for domain metadata (QA, Blueprint extend this)
-    
+
     They serve different purposes and should NOT be consolidated.
 
     Future Expansion:
@@ -48,8 +48,8 @@ class ResultMetadata:
     """
 
     _data: dict[str, object] = field(default_factory=dict, repr=False)
-    error_history: list["Error"] = field(default_factory=list, repr=False)
-    last_error: "Error | None" = None
+    error_history: list[Error] = field(default_factory=list, repr=False)
+    last_error: Error | None = None
 
     def get(self, key: str, default: object | None = None) -> object | None:
         """Get value by key with optional default.
@@ -138,11 +138,11 @@ class ResultMetadata:
         return cls(_data=data)
 
     def replace(
-        self, 
-        _data: dict[str, object] | None = None, 
-        error_history: list["Error"] | None = None,
-        last_error: "Error | None" = None,
-        **additional: object
+        self,
+        _data: dict[str, object] | None = None,
+        error_history: list[Error] | None = None,
+        last_error: Error | None = None,
+        **additional: object,
     ) -> ResultMetadata:
         """Create a new instance with changes applied.
 
@@ -162,8 +162,10 @@ class ResultMetadata:
 
         return type(self)(
             _data=new_data,
-            error_history=error_history if error_history is not None else self.error_history,
-            last_error=last_error if last_error is not None else self.last_error
+            error_history=error_history
+            if error_history is not None
+            else self.error_history,
+            last_error=last_error if last_error is not None else self.last_error,
         )
 
 

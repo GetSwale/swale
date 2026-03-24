@@ -29,7 +29,6 @@ from opencode_pipelines.core.steps.composite import (
     LoopSequence,
     StepSequence,
 )
-from opencode_pipelines.core.steps.composite import CompositeStep
 from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.qa.models import QAMetadata
 
@@ -125,9 +124,7 @@ class TestLoopBoundaryConditions:
         LoopSequence.should_run() uses dynamic_fields for iteration count storage.
         Direct attributes are not supported due to __slots__ on PipelineContext.
         """
-        step: FnStep[QAMetadata] = FnStep(
-            name="Test", slug="test_attr", fn=lambda c: c
-        )
+        step: FnStep[QAMetadata] = FnStep(name="Test", slug="test_attr", fn=lambda c: c)
 
         loop: LoopSequence[Any] = LoopSequence(
             name="Attribute Test",
@@ -301,9 +298,7 @@ class TestLegacyAPIEdgeCases:
         CompositeStep.contains_slug() should recursively search through deeply nested structures.
         """
         # Create 4 levels of nesting
-        level4: FnStep[Any] = FnStep(
-            name="L4", slug="level_4_step", fn=lambda c: c
-        )
+        level4: FnStep[Any] = FnStep(name="L4", slug="level_4_step", fn=lambda c: c)
 
         seq: StepSequence[object] = StepSequence()
         seq.add_step(level4)
@@ -568,9 +563,7 @@ class TestCompositeStepBaseBehavior:
         Sequences should recursively find slugs in their children.
         """
         sequence: StepSequence[Any] = StepSequence()
-        step: FnStep[object] = FnStep(
-            name="Child", slug="child_slug", fn=lambda c: c
-        )
+        step: FnStep[object] = FnStep(name="Child", slug="child_slug", fn=lambda c: c)
         sequence.add_step(step)
 
         assert sequence.contains_slug("child_slug") is True

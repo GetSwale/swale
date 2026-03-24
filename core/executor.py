@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar, cast
 
 from opencode_pipelines.core.execution.base import (
     StrategyRegistry,
     get_strategy_registry,
 )
 from opencode_pipelines.core.execution.middleware import MiddlewareChain
-from opencode_pipelines.core.steps import FnStep, LoopSequence, StepSequence
+from opencode_pipelines.core.steps import LoopSequence, StepSequence
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.models import PipelineContext
@@ -133,7 +133,12 @@ class PipelineExecutor(Generic[T]):
             Current iteration count as integer
         """
         if hasattr(ctx, "dynamic_fields") and iteration_attr in ctx.dynamic_fields:
-            return int(ctx.dynamic_fields[iteration_attr])  # type: ignore[arg-type]
+            val = ctx.dynamic_fields[iteration_attr]
+            if isinstance(val, int):
+                return val
+            if isinstance(val, str) and val.isdigit():
+                return int(val)
+            return 0
 
         try:
             return getattr(ctx, iteration_attr, 0)
@@ -214,14 +219,19 @@ class PipelineExecutor(Generic[T]):
                     f"No execution strategy registered for {type(step).__name__}"
                 )
 
-            result = strategy.execute(step, ctx, self)  # type: ignore[arg-type, assignment]
+            # SUPPRESS: arg-type — Architectural type system limitation.
+            # StrategyRegistry[T] returns ExecutionStrategy[object] because it stores heterogeneous
+            # strategy types (Simple, Sequence, Loop) under a single registry. BaseStep[T] is
+            # invariant (T used in both input/output positions), so BaseStep[T] is not compatible
+            # with BaseStep[object]. No structural alternative exists without refactoring the
+            # entire execution strategy hierarchy to use Protocols instead of inheritance.
+            result = strategy.execute(step, ctx, self)  # type: ignore[arg-type]
             final_ctx = self._handle_result(ctx, result)
 
             self._middleware_chain.after_step(step, final_ctx)
             return final_ctx
 
         except Exception as e:
-
             import traceback
 
             print(f"❌ Step '{step.slug}' failed with {type(e).__name__}: {e}")
@@ -232,7 +242,9 @@ class PipelineExecutor(Generic[T]):
             except (AttributeError, TypeError) as middleware_error:
                 import traceback
 
-                print(f"⚠️  Middleware on_exception failed for '{step.slug}': {middleware_error}")
+                print(
+                    f"⚠️  Middleware on_exception failed for '{step.slug}': {middleware_error}"
+                )
                 print(traceback.format_exc())
 
             raise
@@ -253,7 +265,7 @@ class PipelineExecutor(Generic[T]):
         # Skip validation if metadata is None (tests may not provide it)
         if metadata is None:
             return
-            
+
         required_attrs = ("error_history", "last_error")
         required_methods = ("replace",)
 
@@ -292,13 +304,13 @@ class PipelineExecutor(Generic[T]):
 
         Returns:
             Updated PipelineContext with errors tracked in metadata
-        
+
         Raises:
             TypeError: If ctx.metadata doesn't implement required protocol methods
         """
         # Enforce MetadataProtocol contract at runtime for structural reliability
         self._validate_metadata_protocol(ctx.metadata)
-        
+
         from opencode_pipelines.core.models import PipelineContext, StepResult
         from opencode_pipelines.core.models.execution_result import ExecutionResult
 
@@ -306,17 +318,25 @@ class PipelineExecutor(Generic[T]):
         if isinstance(result, ExecutionResult):
             if not result.success:
                 # Store error in context metadata for pipeline inspection
-                new_error_history = ctx.metadata.error_history + ([result.error] if result.error else [])
-                return ctx.replace(
-                    metadata=ctx.metadata.replace(
-                        error_history=new_error_history,
-                        last_error=result.error
+                # Access error_history and last_error directly from ctx.metadata (typed as T)
+                # to avoid Protocol vs generic type parameter incompatibility
+                current_meta = ctx.metadata
+                if current_meta is not None:
+                    # SUPPRESS: attr-defined — Runtime validation (_validate_metadata_protocol)
+                    # ensures current_meta has error_history, last_error, and replace() methods
+                    new_error_history = current_meta.error_history + (  # type: ignore[attr-defined]
+                        [result.error] if result.error else []
                     )
-                )
+                    new_last_error = result.error
+                    # Use replace method on concrete metadata type
+                    updated_meta = current_meta.replace(  # type: ignore[attr-defined]
+                        error_history=new_error_history, last_error=new_last_error
+                    )
+                    return ctx.replace(metadata=updated_meta)
 
             # Success case - return data field if present
             if result.data is not None:
-                return result.data
+                return cast("PipelineContext[T]", result.data)
 
             return ctx
 

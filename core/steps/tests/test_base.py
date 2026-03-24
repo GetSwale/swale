@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import inspect
-import pytest
+
 from opencode_pipelines.core.steps.base import BaseStep
 
 

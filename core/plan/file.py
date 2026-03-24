@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -52,12 +53,6 @@ class PlanFile:
             PipelineState with values extracted from plan file
         """
         if not self.path.exists():
-            from opencode_pipelines.core.models import (
-                ImplementationStatus,
-                PlanStatus,
-                ValidationStatus,
-            )
-
             return PipelineState(
                 plan_status=PlanStatus.DRAFT,
                 implementation_status=ImplementationStatus.NOT_STARTED,
@@ -90,24 +85,12 @@ class PlanFile:
 
         mapping = self.schema.field_mapping
 
-        # Build state dict dynamically from schema mapping
-        state_kwargs: dict[str, object] = {}
-
-        from opencode_pipelines.core.models import (
-            ImplementationStatus,
-            PipelineState,
-            PlanStatus,
-            ValidationStatus,
-        )
-
         # Plan status
         plan_status: PlanStatus = PlanStatus.DRAFT
         plan_status_str = extract(mapping.get("plan_status", "Plan status"))
         if plan_status_str:
-            try:
+            with suppress(ValueError):
                 plan_status = PlanStatus(plan_status_str)
-            except ValueError:
-                pass
 
         # Implementation status
         impl_status_str = extract(
@@ -177,7 +160,7 @@ class PlanFile:
 
         mapping = self.schema.field_mapping
 
-        def get_val(v):  # type: ignore[no-untyped-def]
+        def get_val(v: object) -> str:
             if hasattr(v, "value"):
                 return str(v.value)
             return str(v)
@@ -280,14 +263,11 @@ class PlanFile:
         state = self.read_state()
         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-        # Update metadata fields if present in schema
+        # Update last_action if present in schema
         mapping = self.schema.field_mapping
-        updates: dict[str, str] = {}
 
         if "last_action" in mapping:
-            updates["last_action"] = f"{agent_slug}-orchestrator — {ts}"
-
-        state = replace(state, **updates)
+            state = replace(state, last_action=f"{agent_slug}-orchestrator — {ts}")
 
         self.write_state(state)
         self.append_activity(log_message)

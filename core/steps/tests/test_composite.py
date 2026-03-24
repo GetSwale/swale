@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from opencode_pipelines.core.steps.composite import StepSequence, LoopSequence
+
+from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
 from opencode_pipelines.core.steps.fn import FnStep
 
 
@@ -13,7 +14,8 @@ class TestStepSequenceAddStep:
     def test_add_step_accepts_base_step_instance(self) -> None:
         """AC-01.06.A: add_step() must accept BaseStep instances directly."""
 
-        def dummy_fn(ctx): return ctx
+        def dummy_fn(ctx):
+            return ctx
 
         step = FnStep(name="Test", slug="test", fn=dummy_fn)
 
@@ -25,7 +27,8 @@ class TestStepSequenceAddStep:
     def test_add_step_returns_self_for_chaining(self) -> None:
         """add_step() must return self for method chaining."""
 
-        def dummy_fn(ctx): return ctx
+        def dummy_fn(ctx):
+            return ctx
 
         step = FnStep(name="Test", slug="test", fn=dummy_fn)
 
@@ -64,7 +67,7 @@ class TestStepSequenceOldMethodRemoved:
         (add(slug_or_step, **kwargs)) is completely removed. The minimal add(step)
         inherited from CompositeStep raises NotImplementedError when called on
         StepSequence instances, preventing use of any add() pattern.
-        
+
         This satisfies AC-01.06.A because:
         1. Old signature add(slug, name, fn) no longer works
         2. No backward compatibility shim exists (per spec requirement)

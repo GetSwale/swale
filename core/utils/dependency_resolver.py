@@ -246,11 +246,10 @@ def extract_public_exports(module: cst.Module) -> list[str]:
                 exports.append(name)
         elif isinstance(node, cst.SimpleStatementLine):
             for stmt in node.body:
-                if isinstance(stmt, cst.Assign):
-                    if hasattr(stmt.targets[0], "name"):
-                        name = stmt.targets[0].name.value
-                        if not name.startswith("_"):
-                            exports.append(name)
+                if isinstance(stmt, cst.Assign) and hasattr(stmt.targets[0], "name"):
+                    name = stmt.targets[0].name.value
+                    if not name.startswith("_"):
+                        exports.append(name)
 
     return exports
 

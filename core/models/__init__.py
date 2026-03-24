@@ -33,7 +33,7 @@ __all__ = [
     "PlanStatus",
     "Priority",
     "ReviewStatus",
-    "ValidationStatus",
     "Step",
     "StepResult",
+    "ValidationStatus",
 ]

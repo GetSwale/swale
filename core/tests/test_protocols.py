@@ -168,6 +168,7 @@ class TestExplicitDependencyInjection:
         assert ctx.gating is not None
         assert ctx.start_at == "implement"
 
+
 class TestTypeAnnotations:
     """Verify type annotations are correctly applied.
 

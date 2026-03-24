@@ -27,8 +27,8 @@ from typing import Any
 
 from opencode_pipelines.core.executor import PipelineExecutor
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
+from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.tests.conftest import MetadataFixture
 
 
@@ -96,9 +96,11 @@ class TestLoopSlugConvention:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -137,9 +139,11 @@ class TestLoopSlugConvention:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -216,9 +220,11 @@ class TestLoopSequenceBasic:
         # Test 1: No iteration set yet (defaults to 0) - should run since 0 < 3
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -251,9 +257,11 @@ class TestLoopSequenceBasic:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -307,9 +315,11 @@ class TestLoopSequenceIntegration:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -349,9 +359,11 @@ class TestLoopSequenceIntegration:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -393,9 +405,11 @@ class TestLoopSequenceIntegration:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -432,9 +446,11 @@ class TestLoopSequenceIntegration:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -495,9 +511,11 @@ class TestLoopSequenceIntegration:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -535,9 +553,11 @@ class TestLoopSequenceIntegration:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -572,9 +592,11 @@ class TestLoopGating:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -616,9 +638,11 @@ class TestLoopIterationContextInjection:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -655,9 +679,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -712,9 +738,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -749,9 +777,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -794,9 +824,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -837,9 +869,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,
@@ -875,9 +909,11 @@ class TestLoopEdgeCases:
 
         ctx: PipelineContext[MetadataFixture] = PipelineContext(
             runner=MockCommandRunner(),
-            metadata=MetadataFixture(php_file=Path("/tmp/test.php"),
-            rel_path="web/modules/custom/test/test.php",
-            rel_noext="test",),
+            metadata=MetadataFixture(
+                php_file=Path("/tmp/test.php"),
+                rel_path="web/modules/custom/test/test.php",
+                rel_noext="test",
+            ),
             plan=Path("/tmp/test-plan.md"),
             run_dir=Path("/tmp/run"),
             start_at=None,

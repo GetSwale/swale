@@ -7,15 +7,12 @@ from dataclasses import replace
 from pathlib import Path
 import shutil
 import tempfile
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pytest
 
 from opencode_pipelines.core.checkpoint import StateCheckpoint
 from opencode_pipelines.core.domain_types import ImplementationStatus
-
-if TYPE_CHECKING:
-    from opencode_pipelines.core.tests.conftest import MetadataFixture
 
 # Resolve PROJECT_ROOT for tests
 SCRIPT_DIR = Path(__file__).resolve().parent

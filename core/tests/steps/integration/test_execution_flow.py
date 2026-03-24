@@ -368,7 +368,9 @@ class TestExecutionFlowEdgeCases:
         result = seq._execute(ctx)
 
         assert result.success is True, "Empty sequence should succeed"
-        assert result.data is not None, "ExecutionResult should have data for successful execution"
+        assert result.data is not None, (
+            "ExecutionResult should have data for successful execution"
+        )
         assert result.data.start_at == ctx.start_at, (
             "Empty sequence should preserve context properties"
         )

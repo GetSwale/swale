@@ -2,8 +2,8 @@
 
 from typing import Any
 
-from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
+from opencode_pipelines.core.steps.fn import FnStep
 
 
 class TestLoopSequenceConstructor:
@@ -64,9 +64,7 @@ class TestLoopSequenceConstructor:
             steps=[],  # Empty list initially
         )
 
-        step: FnStep[Any] = FnStep(
-            name="Dynamic Step", slug="dynamic", fn=lambda c: c
-        )
+        step: FnStep[Any] = FnStep(name="Dynamic Step", slug="dynamic", fn=lambda c: c)
         loop.add_step(step)
 
         assert len(loop.steps) == 1

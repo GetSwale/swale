@@ -7,7 +7,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
-
 T = TypeVar("T")
 
 
@@ -70,7 +69,7 @@ class Step(Generic[T]):
     def slug(self, value: str | None) -> None:
         object.__setattr__(self, "_slug", value)
 
-    def execute(self, *args: Any, **kwargs: Any) -> StepResult[T]:
+    def execute(self, *args: object, **kwargs: object) -> StepResult[T]:
         """Execute the step logic.
 
         This is a stub implementation that returns an error result.

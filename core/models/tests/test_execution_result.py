@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import replace as dc_replace
 
 import pytest
+
 from opencode_pipelines.core.models.metadata import ResultMetadata
 
 

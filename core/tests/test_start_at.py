@@ -1,8 +1,8 @@
 from pathlib import Path
 from typing import Any
 
-from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.steps.composite import StepSequence
+from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.tests.conftest import (
     MetadataFixture,
     MockCommandRunner,
@@ -36,10 +36,10 @@ def test_step_sequence_start_at() -> None:
     seq.add_step(FnStep(name="Step 3", slug="step3", fn=step3))
 
     ctx: MockPipelineContext[MetadataFixture] = MockPipelineContext(
-        runner=runner, 
-        plan=tmp_path / "plan.md", 
+        runner=runner,
+        plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
-        metadata=MetadataFixture()
+        metadata=MetadataFixture(),
     )
     seq._execute(ctx)
     assert executed == ["step1", "step2", "step3"], (
@@ -127,8 +127,12 @@ def test_full_qa_sim() -> None:
     # Tactical sequence
     def get_tactical_sequence(ctx: object) -> StepSequence[Any]:
         seq: StepSequence[Any] = StepSequence()
-        seq.add_step(FnStep(name="Implement", slug="implement", fn=step_fn("implement")))
-        seq.add_step(FnStep(name="Run Tests", slug="run_tests", fn=step_fn("run_tests")))
+        seq.add_step(
+            FnStep(name="Implement", slug="implement", fn=step_fn("implement"))
+        )
+        seq.add_step(
+            FnStep(name="Run Tests", slug="run_tests", fn=step_fn("run_tests"))
+        )
         seq.add_step(FnStep(name="Validate", slug="validate", fn=step_fn("validate")))
         return seq
 
@@ -141,7 +145,7 @@ def test_full_qa_sim() -> None:
         seq.add_step(FnStep(name="Analyze", slug="analyze", fn=step_fn("analyze")))
         seq.add_step(FnStep(name="Plan", slug="plan", fn=step_fn("plan")))
         seq.add_step(FnStep(name="Review", slug="review", fn=step_fn("review")))
-        
+
         tactical_seq = get_tactical_sequence(ctx)
         seq.add_sequence(tactical_seq)
 

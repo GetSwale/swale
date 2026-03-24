@@ -3,10 +3,9 @@
 
 from pathlib import Path
 import tempfile
-import pytest
 
-from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
 from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
 
 
 class TestSaveBidirectional:
@@ -15,26 +14,27 @@ class TestSaveBidirectional:
     def test_save_bidirectional_with_dict(self) -> None:
         """Test save_bidirectional with dict input (AC-00.4)."""
         data = {"status": "complete", "count": 42}
-        
+
         with tempfile.TemporaryDirectory() as tmpdir:
             md_path = Path(tmpdir) / "test.md"
-            
+
             result_md, result_json = MarkdownParserUtility.save_bidirectional(
                 md_path=md_path, json_data=data
             )
-            
+
             assert result_md == md_path
             assert str(result_json).endswith(".json")
             assert result_md.exists()
             assert result_json.exists()
-            
+
             # Verify markdown content contains data
             md_content = result_md.read_text(encoding="utf-8")
             assert "status" in md_content
             assert "complete" in md_content
-            
+
             # Verify JSON content is valid
             import json
+
             json_content = result_json.read_text(encoding="utf-8")
             parsed = json.loads(json_content)
             assert parsed == data
@@ -46,23 +46,24 @@ class TestSaveBidirectional:
             artifact_type="utility_class",
             source_subtask="subtask_00",
             file_path="/path/to/file.py",
-            validation_status="PASS"
+            validation_status="PASS",
         )
-        
+
         with tempfile.TemporaryDirectory() as tmpdir:
             md_path = Path(tmpdir) / "artifact.md"
-            
+
             result_md, result_json = MarkdownParserUtility.save_bidirectional(
                 md_path=md_path, json_data=record
             )
-            
+
             assert result_md == md_path
             assert str(result_json).endswith(".json")
             assert result_md.exists()
             assert result_json.exists()
-            
+
             # Verify JSON content contains artifact data
             import json
+
             json_content = result_json.read_text(encoding="utf-8")
             parsed = json.loads(json_content)
             assert parsed["artifact_id"] == "test-artifact-1"
@@ -82,11 +83,11 @@ class TestArtifactRecordToMarkdown:
             validation_status="PASS",
             validated_at="2024-03-10T12:00:00",
             dependencies=["dep-1", "dep-2"],
-            description="Test artifact for validation"
+            description="Test artifact for validation",
         )
-        
+
         markdown = MarkdownParserUtility.artifact_record_to_markdown(record)
-        
+
         assert "### Validated Artifacts" in markdown
         assert "#### test-artifact-1 (utility_class)" in markdown
         assert "**Source Subtask**: subtask_00" in markdown
@@ -98,12 +99,11 @@ class TestArtifactRecordToMarkdown:
     def test_artifact_record_to_markdown_optional_fields(self) -> None:
         """Test artifact_record_to_markdown handles optional fields gracefully (AC-00.4)."""
         record = ArtifactRecord(
-            artifact_id="minimal-artifact",
-            artifact_type="test_file"
+            artifact_id="minimal-artifact", artifact_type="test_file"
         )
-        
+
         markdown = MarkdownParserUtility.artifact_record_to_markdown(record)
-        
+
         assert "### Validated Artifacts" in markdown
         assert "#### minimal-artifact (test_file)" in markdown
         assert "**Source Subtask**:" in markdown
@@ -118,28 +118,29 @@ class TestArtifactRecordToMarkdown:
             file_path="/src/test.py",
             validation_status="PASS",
             dependencies=["dep-a"],
-            description="Round-trip test"
+            description="Round-trip test",
         )
-        
+
         # Convert to markdown text
         markdown = MarkdownParserUtility.artifact_record_to_markdown(original)
-        
+
         assert "### Validated Artifacts" in markdown
         assert "roundtrip-test" in markdown
-        
+
         # Verify save_bidirectional creates both files and data persists correctly
         with tempfile.TemporaryDirectory() as tmpdir:
             md_path = Path(tmpdir) / "roundtrip.md"
-            
+
             MarkdownParserUtility.save_bidirectional(
                 md_path=md_path, json_data=original
             )
-            
+
             # Load from JSON file (the canonical data format)
-            import json
             json_path = Path(str(md_path).replace(".md", ".json"))
-            loaded_dict, source_format = MarkdownParserUtility.load_bidirectional(json_path)
-            
+            loaded_dict, source_format = MarkdownParserUtility.load_bidirectional(
+                json_path
+            )
+
             assert source_format == "json"
             assert loaded_dict["artifact_id"] == "roundtrip-test"
             assert loaded_dict["validation_status"] == "PASS"
@@ -160,7 +161,7 @@ class TestParseArtifactRecordFromMarkdown:
 - **Source Subtask**: ST-01
 - **File Path**: src/test.py
 """
-        
+
         result = MarkdownParserUtility.parse_artifact_record_from_markdown(md_content)
         assert len(result) == 1
         assert result[0].artifact_id == "ST-01/AC-01"
@@ -177,7 +178,7 @@ class TestParseArtifactRecordFromMarkdown:
 - **Source Subtask**: ST-01
 - **File Path**: src/utils.py
 """
-        
+
         result = MarkdownParserUtility.parse_artifact_record_from_markdown(md_content)
         assert len(result) == 2
         assert result[0].artifact_id == "ST-01/AC-01"
@@ -189,7 +190,7 @@ class TestParseArtifactRecordFromMarkdown:
 
 - **Source Subtask**: ST-01
 """
-        
+
         result = MarkdownParserUtility.parse_artifact_record_from_markdown(md_content)
         assert len(result) == 1
         assert result[0].artifact_id == "minimal"
@@ -202,7 +203,7 @@ class TestParseArtifactRecordFromMarkdown:
 - **Source Subtask**: ST-01
 - **Status:** *COMPLETED*
 """
-        
+
         result = MarkdownParserUtility.parse_artifact_record_from_markdown(md_content)
         assert len(result) == 1
         # Should strip italics: "COMPLETED" not "*COMPLETED*"
@@ -210,7 +211,7 @@ class TestParseArtifactRecordFromMarkdown:
     def test_parse_bidirectional_round_trip(self) -> None:
         """AC-01.2: Test full bidirectional cycle preserves all fields."""
         from datetime import datetime
-        
+
         original = ArtifactRecord(
             artifact_id="ST-01/AC-01",
             artifact_type="test_file",
@@ -219,15 +220,17 @@ class TestParseArtifactRecordFromMarkdown:
             validation_status="PASS",
             validated_at=datetime.now().isoformat(),
             dependencies=["ST-01/AC-00"],
-            description="Authentication tests"
+            description="Authentication tests",
         )
-        
+
         # Convert to markdown
         md_output = MarkdownParserUtility.artifact_record_to_markdown(original)
-        
+
         # Parse back from markdown
-        parsed_records = MarkdownParserUtility.parse_artifact_record_from_markdown(md_output)
-        
+        parsed_records = MarkdownParserUtility.parse_artifact_record_from_markdown(
+            md_output
+        )
+
         # Validate round-trip integrity for fields preserved by artifact_record_to_markdown format
         assert len(parsed_records) == 1
         assert parsed_records[0].artifact_id == original.artifact_id

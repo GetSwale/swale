@@ -1,7 +1,10 @@
 """Test fixtures with explicit dependency injection patterns."""
 
+from collections.abc import Generator
 from dataclasses import dataclass, field
 from pathlib import Path
+import shutil
+import tempfile
 from typing import TYPE_CHECKING, Any, TypeVar
 
 import pytest
@@ -13,7 +16,6 @@ from opencode_pipelines.core.interfaces import (
     CommandRunnerProtocol,
     GatingManagerProtocol,
 )
-from opencode_pipelines.core.models.metadata import ResultMetadata
 from opencode_pipelines.core.models.models import (
     ImplementationStatus,
     PipelineContext,
@@ -21,6 +23,7 @@ from opencode_pipelines.core.models.models import (
     PlanStatus,
     ValidationStatus,
 )
+from opencode_pipelines.core.utils.backup_manager import BackupManager
 
 T = TypeVar("T")
 M = TypeVar("M", bound=PipelineMetadata)
@@ -61,7 +64,7 @@ class MetadataFixture(PipelineMetadata):
     rel_path: str | None = None
     rel_noext: str | None = None
     test_exit_code: int | None = None
-    
+
     # Phase 0: Error tracking fields (inherited from Metadata)
     error_history: list["Error"] = field(default_factory=list)
     last_error: "Error | None" = None
@@ -94,8 +97,6 @@ class MetadataFixture(PipelineMetadata):
         self.validation_status = ValidationStatus(
             data.get("validation_status", ValidationStatus.NOT_STARTED)
         )
-        
-
 
 
 class MockCommandRunner:
@@ -366,15 +367,6 @@ FakeRunner = MockCommandRunner
 # Ephemeral Testing Fixtures - Shared Across All Test Modules
 # ============================================================================
 
-import shutil
-import tempfile
-from pathlib import Path
-from typing import Generator
-
-import pytest
-
-from opencode_pipelines.core.utils.backup_manager import BackupManager
-
 
 @pytest.fixture
 def isolated_temp_dir() -> Generator[Path, None, None]:
@@ -397,7 +389,9 @@ def isolated_temp_dir() -> Generator[Path, None, None]:
 
 
 @pytest.fixture
-def backup_manager_fixture(isolated_temp_dir: Path) -> Generator[BackupManager, None, None]:
+def backup_manager_fixture(
+    isolated_temp_dir: Path,
+) -> Generator[BackupManager, None, None]:
     """Create a BackupManager instance with isolated temp directory.
 
     This fixture ensures each test gets a fresh BackupManager with its own

@@ -92,8 +92,8 @@ class TestGatingManagerIntegration:
 
     def test_context_auto_initializes_gating(self, tmp_path: Path) -> None:
         """Verify PipelineContext creates GatingManager via factory."""
-        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         runner = Mock()  # type: Mock
@@ -123,8 +123,8 @@ class TestGatingManagerIntegration:
     def test_gating_persists_across_context_replacement(self, tmp_path: Path) -> None:
         """Verify gating state persists when context is replaced."""
 
-        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         runner = Mock()  # type: Mock

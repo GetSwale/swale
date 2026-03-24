@@ -10,4 +10,4 @@ from opencode_pipelines.core.steps.composite import (
 )
 from opencode_pipelines.core.steps.fn import FnStep
 
-__all__ = ["BaseStep", "CompositeStep", "LoopSequence", "FnStep", "StepSequence"]
+__all__ = ["BaseStep", "CompositeStep", "FnStep", "LoopSequence", "StepSequence"]

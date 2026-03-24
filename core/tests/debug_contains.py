@@ -1,6 +1,6 @@
 from typing import Any
 
-from opencode_pipelines.core.steps import LoopSequence, SimpleStep, StepSequence
+from opencode_pipelines.core.steps import LoopSequence, StepSequence
 from opencode_pipelines.core.steps.base import BaseStep
 
 inner_seq: StepSequence[BaseStep[Any]] = StepSequence()

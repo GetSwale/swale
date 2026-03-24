@@ -23,7 +23,7 @@ without knowing the concrete type. This protocol enforces that contract.
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.models.error import Error
@@ -35,7 +35,7 @@ class MetadataProtocol(Protocol):
 
     This protocol defines the minimum interface required by all metadata
     implementations to support pipeline execution patterns, particularly:
-    
+
     1. Error tracking via error_history and last_error fields
     2. Immutable updates via .replace() method
     3. Domain-specific field access (via inheritance or dynamic_fields)
@@ -62,13 +62,13 @@ class MetadataProtocol(Protocol):
         >>> assert isinstance(mock_meta, MetadataProtocol)  # True!
     """
 
-    error_history: list["Error"]
-    last_error: "Error | None"
+    error_history: list[Error]
+    last_error: Error | None
 
     def replace(
         self,
-        error_history: list["Error"] | None = ...,
-        last_error: "Error | None" = ...,
+        error_history: list[Error] | None = ...,
+        last_error: Error | None = ...,
         **additional: object,
     ) -> MetadataProtocol: ...
 

@@ -2,8 +2,6 @@
 
 from pathlib import Path
 
-import pytest
-
 
 class TestPriorityEnum:
     """AC-00.1: Priority Enum with Ordering Semantics."""
@@ -20,9 +18,9 @@ class TestPriorityEnum:
         """Same priority values should be equal."""
         from opencode_pipelines.core.models import Priority
 
-        assert Priority.HIGH == Priority("high")
-        assert Priority.MEDIUM == Priority("medium")
-        assert Priority.LOW == Priority("low")
+        assert Priority("high") == Priority.HIGH
+        assert Priority("medium") == Priority.MEDIUM
+        assert Priority("low") == Priority.LOW
 
     def test_priority_not_equal(self) -> None:
         """Different priority values should not be equal."""
@@ -67,7 +65,9 @@ class TestFileEntry:
         """with_retry_count() should preserve path and priority."""
         from opencode_pipelines.core.models import FileEntry, Priority
 
-        original = FileEntry(path=Path("original.py"), priority=Priority.MEDIUM, retry_count=0)
+        original = FileEntry(
+            path=Path("original.py"), priority=Priority.MEDIUM, retry_count=0
+        )
         updated = original.with_retry_count(5)
 
         assert updated.path == Path("original.py")
