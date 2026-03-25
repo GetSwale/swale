@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import contextlib
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING
 
 from opencode_pipelines.core.execution.base import ExecutionStrategy
 from opencode_pipelines.core.gating import (
@@ -17,10 +17,8 @@ if TYPE_CHECKING:
     from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.steps.base import BaseStep
 
-T = TypeVar("T")
 
-
-class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
+class SequenceExecutionStrategy(ExecutionStrategy):
     """Execution strategy for StepSequence instances.
 
     Handles execution of composite nodes with full gating support:
@@ -34,10 +32,10 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
     def execute(
         self,
-        step: BaseStep[T],
-        context: PipelineContext[T],
-        executor: PipelineExecutor[T],
-    ) -> PipelineContext[T]:
+        step: BaseStep[object],
+        context: PipelineContext[object],
+        executor: PipelineExecutor,
+    ) -> PipelineContext[object]:
         """Execute a sequence of steps with gating logic.
 
         Args:
@@ -53,7 +51,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
         """
         # Type-check and handle both StepSequence and plain lists
         if isinstance(step, StepSequence):
-            sequence_obj: StepSequence[T] | list[BaseStep[T]] = step
+            sequence_obj: StepSequence | list[BaseStep[object]] = step
         elif isinstance(step, list):
             sequence_obj = step
         else:
@@ -63,7 +61,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
         # Extract steps from sequence or use directly if already a list
         if isinstance(sequence_obj, StepSequence):
-            steps: list[BaseStep[T]] = sequence_obj.steps
+            steps: list[BaseStep[object]] = sequence_obj.steps
         elif isinstance(sequence_obj, list):
             steps = sequence_obj
         else:
@@ -100,10 +98,10 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
     def _execute_with_gating_manager(
         self,
-        steps: list[BaseStep[T]],
-        ctx: PipelineContext[T],
-        executor: PipelineExecutor[T],
-    ) -> PipelineContext[T]:
+        steps: list[BaseStep[object]],
+        ctx: PipelineContext[object],
+        executor: PipelineExecutor,
+    ) -> PipelineContext[object]:
         """Execute using GatingManager for slug and index-based gating.
 
         Args:
@@ -162,10 +160,10 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
     def _execute_index_gated_for_steps(
         self,
-        steps: list[BaseStep[T]],
-        ctx: PipelineContext[T],
-        executor: PipelineExecutor[T],
-    ) -> PipelineContext[T]:
+        steps: list[BaseStep[object]],
+        ctx: PipelineContext[object],
+        executor: PipelineExecutor,
+    ) -> PipelineContext[object]:
         """Execute starting from a specific index.
 
         Args:
@@ -199,10 +197,10 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
     def _execute_slug_gated_legacy_for_steps(
         self,
-        steps: list[BaseStep[T]],
-        ctx: PipelineContext[T],
-        executor: PipelineExecutor[T],
-    ) -> PipelineContext[T]:
+        steps: list[BaseStep[object]],
+        ctx: PipelineContext[object],
+        executor: PipelineExecutor,
+    ) -> PipelineContext[object]:
         """Legacy slug-based gating without GatingManager.
 
         Args:
@@ -252,7 +250,7 @@ class SequenceExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
         return ctx
 
-    def _contains_slug(self, step: BaseStep[T], slug: str) -> bool:
+    def _contains_slug(self, step: BaseStep[object], slug: str) -> bool:
         """Check if a step contains the given slug.
 
         Args:

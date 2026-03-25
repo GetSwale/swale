@@ -34,18 +34,18 @@ from opencode_pipelines.core.tests.conftest import (
 
 
 @pytest.fixture
-def executor() -> PipelineExecutor[MetadataFixture]:
+def executor() -> PipelineExecutor:
     """Create a PipelineExecutor instance for testing."""
-    return PipelineExecutor[MetadataFixture](trace_enabled=True)
+    return PipelineExecutor(trace_enabled=True)
 
 
 @pytest.fixture
-def basic_step() -> FnStep[MetadataFixture]:
+def basic_step() -> FnStep[object]:
     """Create a simple test step."""
 
     def dummy_fn(
-        ctx: PipelineContext[MetadataFixture],
-    ) -> PipelineContext[MetadataFixture]:
+        ctx: PipelineContext[object],
+    ) -> PipelineContext[object]:
         return ctx
 
     return FnStep(name="Dummy Step", slug="dummy_step", fn=dummy_fn)
@@ -60,7 +60,7 @@ def tmp_run_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def pipeline_context_with_gating(tmp_path: Path) -> PipelineContext[MetadataFixture]:
+def pipeline_context_with_gating(tmp_path: Path) -> PipelineContext[object]:
     """Create a fully configured PipelineContext with gating manager.
 
     Uses proper fixture pattern - returns context, doesn't call directly in tests.
@@ -76,7 +76,7 @@ def pipeline_context_with_gating(tmp_path: Path) -> PipelineContext[MetadataFixt
     runner: Mock = Mock()
     gating = create_gating_manager_from_context(None)
 
-    return PipelineContext[MetadataFixture](
+    return PipelineContext[object](
         runner=runner,
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
@@ -89,7 +89,7 @@ def pipeline_context_with_gating(tmp_path: Path) -> PipelineContext[MetadataFixt
 @pytest.fixture
 def pipeline_context_with_index_start(
     tmp_path: Path,
-) -> PipelineContext[MetadataFixture]:
+) -> PipelineContext[object]:
     """Create context with index-based start_at."""
     from opencode_pipelines.core.gating import create_gating_manager_from_context
 
@@ -102,7 +102,7 @@ def pipeline_context_with_index_start(
     runner: Mock = Mock()
     gating = create_gating_manager_from_context(2)  # Start at index 2
 
-    return PipelineContext[MetadataFixture](
+    return PipelineContext[object](
         runner=runner,
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
@@ -115,7 +115,7 @@ def pipeline_context_with_index_start(
 @pytest.fixture
 def pipeline_context_with_slug_start(
     tmp_path: Path,
-) -> PipelineContext[MetadataFixture]:
+) -> PipelineContext[object]:
     """Create context with slug-based start_at."""
     from opencode_pipelines.core.gating import create_gating_manager_from_context
 
@@ -128,7 +128,7 @@ def pipeline_context_with_slug_start(
     runner: Mock = Mock()
     gating = create_gating_manager_from_context("step_b")  # Start at slug 'step_b'
 
-    return PipelineContext[MetadataFixture](
+    return PipelineContext[object](
         runner=runner,
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
@@ -148,15 +148,15 @@ class TestIndexBasedStartAt:
 
     def test_negative_index_resolution(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
         tmp_path: Path,
     ) -> None:
         """Test that negative indices resolve from end of step list.
 
         start_at=-1 should execute only the last step in a sequence.
         """
-        steps: list[FnStep[MetadataFixture]] = [
+        steps: list[FnStep[object]] = [
             FnStep(name="Step A", slug="step_a", fn=lambda c: c),
             FnStep(name="Step B", slug="step_b", fn=lambda c: c),
             FnStep(name="Step C", slug="step_c", fn=lambda c: c),
@@ -165,7 +165,7 @@ class TestIndexBasedStartAt:
         # Set start_at to -1 (last step) using replace with valid slot key
         ctx = pipeline_context_with_gating.replace(start_at=-1)
 
-        sequence: StepSequence[MetadataFixture] = StepSequence()
+        sequence: StepSequence = StepSequence()
         for step in steps:
             sequence.add_step(step)
 
@@ -179,14 +179,14 @@ class TestIndexBasedStartAt:
 
     def test_out_of_bounds_negative_index(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test that out-of-bounds negative indices are handled gracefully.
 
         start_at=-100 on a 3-step sequence should execute all steps.
         """
-        steps: list[FnStep[MetadataFixture]] = [
+        steps: list[FnStep[object]] = [
             FnStep(name="Step A", slug="step_a", fn=lambda c: c),
             FnStep(name="Step B", slug="step_b", fn=lambda c: c),
             FnStep(name="Step C", slug="step_c", fn=lambda c: c),
@@ -194,7 +194,7 @@ class TestIndexBasedStartAt:
 
         ctx = pipeline_context_with_gating.replace(start_at=-100)  # Out of bounds
 
-        sequence: StepSequence[MetadataFixture] = StepSequence()
+        sequence: StepSequence = StepSequence()
         for step in steps:
             sequence.add_step(step)
 
@@ -206,14 +206,14 @@ class TestIndexBasedStartAt:
 
     def test_positive_out_of_bounds_index(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test that positive out-of-bounds indices result in no execution.
 
         start_at=9999 on a 3-step sequence should skip all steps.
         """
-        steps: list[FnStep[MetadataFixture]] = [
+        steps: list[FnStep[object]] = [
             FnStep(name="Step A", slug="step_a", fn=lambda c: c),
             FnStep(name="Step B", slug="step_b", fn=lambda c: c),
             FnStep(name="Step C", slug="step_c", fn=lambda c: c),
@@ -221,7 +221,7 @@ class TestIndexBasedStartAt:
 
         ctx = pipeline_context_with_gating.replace(start_at=9999)  # Out of bounds
 
-        sequence: StepSequence[MetadataFixture] = StepSequence()
+        sequence: StepSequence = StepSequence()
         for step in steps:
             sequence.add_step(step)
 
@@ -234,22 +234,22 @@ class TestIndexBasedStartAt:
 
     def test_non_existent_slug_resolution(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_slug_start: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_slug_start: PipelineContext[object],
     ) -> None:
         """Test that non-existent slugs result in all steps being skipped.
 
         When start_at points to a slug that doesn't exist in the sequence,
         all steps should be skipped gracefully.
         """
-        steps: list[FnStep[MetadataFixture]] = [
+        steps: list[FnStep[object]] = [
             FnStep(name="Step A", slug="step_a", fn=lambda c: c),
             FnStep(name="Step B", slug="step_b", fn=lambda c: c),
             FnStep(name="Step C", slug="step_c", fn=lambda c: c),
         ]
 
         # Context already has start_at="step_b" from fixture
-        sequence: StepSequence[MetadataFixture] = StepSequence()
+        sequence: StepSequence = StepSequence()
         for step in steps:
             sequence.add_step(step)
 
@@ -263,18 +263,18 @@ class TestIndexBasedStartAt:
 
     def test_mixed_index_slug_edge_cases(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test edge cases mixing index and slug resolution patterns."""
 
         # Test case 1: Index-based start with nested sequences
-        inner_steps: list[FnStep[MetadataFixture]] = [
+        inner_steps: list[FnStep[object]] = [
             FnStep(name="Inner A", slug="inner_a", fn=lambda c: c),
             FnStep(name="Inner B", slug="inner_b", fn=lambda c: c),
         ]
 
-        outer_sequence: StepSequence[MetadataFixture] = StepSequence()
+        outer_sequence: StepSequence = StepSequence()
         for step in inner_steps:
             outer_sequence.add_step(step)
 
@@ -289,18 +289,18 @@ class TestIndexBasedStartAt:
 
     def test_index_zero_execution(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test that start_at=0 executes all steps from beginning."""
-        steps: list[FnStep[MetadataFixture]] = [
+        steps: list[FnStep[object]] = [
             FnStep(name="Step A", slug="step_a", fn=lambda c: c),
             FnStep(name="Step B", slug="step_b", fn=lambda c: c),
         ]
 
         ctx = pipeline_context_with_gating.replace(start_at=0)
 
-        sequence: StepSequence[MetadataFixture] = StepSequence()
+        sequence: StepSequence = StepSequence()
         for step in steps:
             sequence.add_step(step)
 
@@ -313,18 +313,16 @@ class TestIndexBasedStartAt:
 
     def test_index_single_step_sequence(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test index gating with single-step sequences."""
-        step: FnStep[MetadataFixture] = FnStep(
-            name="Only Step", slug="only", fn=lambda c: c
-        )
+        step: FnStep[object] = FnStep(name="Only Step", slug="only", fn=lambda c: c)
 
         # Test start_at=0 (should execute)
         ctx = pipeline_context_with_gating.replace(start_at=0)
 
-        sequence: StepSequence[MetadataFixture] = StepSequence()
+        sequence: StepSequence = StepSequence()
         sequence.add_step(step)
 
         executor.execute(sequence, ctx)
@@ -351,8 +349,8 @@ class TestGatingIntegrationFailures:
 
     def test_missing_gating_configuration(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test execution when gating is None in context.
 
@@ -361,11 +359,11 @@ class TestGatingIntegrationFailures:
         # Remove gating from context using replace with valid slot key
         ctx = pipeline_context_with_gating.replace(gating=None)
 
-        step: FnStep[MetadataFixture] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Test Step", slug="test_step", fn=lambda c: c
         )
 
-        sequence: StepSequence[MetadataFixture] = StepSequence()
+        sequence: StepSequence = StepSequence()
         sequence.add_step(step)
 
         # Should not raise, should auto-initialize gating
@@ -375,8 +373,8 @@ class TestGatingIntegrationFailures:
 
     def test_dynamic_field_missing(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test loop execution when dynamic_fields are missing.
 
@@ -385,10 +383,10 @@ class TestGatingIntegrationFailures:
         # Remove dynamic_fields from context using replace
         ctx = pipeline_context_with_gating.replace(dynamic_fields={})
 
-        def condition(ctx: PipelineContext[MetadataFixture]) -> bool:
+        def condition(ctx: PipelineContext[object]) -> bool:
             return False  # Don't loop
 
-        loop = LoopSequence[MetadataFixture](
+        loop = LoopSequence(
             name="Test Loop",
             slug="test_loop",
             max_loops=5,
@@ -396,7 +394,7 @@ class TestGatingIntegrationFailures:
             steps=[],
         )
 
-        step: FnStep[MetadataFixture] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Inside Loop", slug="inside_loop", fn=lambda c: c
         )
         loop.add_step(step)
@@ -406,8 +404,8 @@ class TestGatingIntegrationFailures:
 
     def test_gate_condition_undefined_variable(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test gate condition evaluation with undefined variables.
 
@@ -415,11 +413,11 @@ class TestGatingIntegrationFailures:
         """
 
         # Create a step that references an undefined attribute in its condition
-        def failing_condition(ctx: PipelineContext[MetadataFixture]) -> bool:
+        def failing_condition(ctx: PipelineContext[object]) -> bool:
             # This will raise AttributeError if attribute doesn't exist
             return getattr(ctx, "nonexistent_attribute", False)
 
-        loop = LoopSequence[MetadataFixture](
+        loop = LoopSequence(
             name="Test Loop",
             slug="test_loop_undefined",
             max_loops=1,
@@ -427,7 +425,7 @@ class TestGatingIntegrationFailures:
             steps=[],
         )
 
-        step: FnStep[MetadataFixture] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Inside Loop", slug="inside_undefined", fn=lambda c: c
         )
         loop.add_step(step)
@@ -437,19 +435,19 @@ class TestGatingIntegrationFailures:
 
     def test_gating_bypass_scenarios(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_slug_start: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_slug_start: PipelineContext[object],
     ) -> None:
         """Test scenarios where gating is bypassed intentionally."""
 
         # When start_at matches exact slug, step should execute regardless of gating state
-        steps: list[FnStep[MetadataFixture]] = [
+        steps: list[FnStep[object]] = [
             FnStep(name="Step A", slug="step_a", fn=lambda c: c),
             FnStep(name="Step B", slug="step_b", fn=lambda c: c),
         ]
 
         # Context has start_at="step_b" from fixture
-        sequence: StepSequence[MetadataFixture] = StepSequence()
+        sequence: StepSequence = StepSequence()
         for step in steps:
             sequence.add_step(step)
 
@@ -461,8 +459,8 @@ class TestGatingIntegrationFailures:
 
     def test_dynamic_fields_type_conversion(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test that dynamic fields handle type conversion gracefully.
 
@@ -473,10 +471,10 @@ class TestGatingIntegrationFailures:
             dynamic_fields={"test_iteration": "5"}
         )
 
-        def condition(ctx: PipelineContext[MetadataFixture]) -> bool:
+        def condition(ctx: PipelineContext[object]) -> bool:
             return False
 
-        loop = LoopSequence[MetadataFixture](
+        loop = LoopSequence(
             name="Test Loop",
             slug="test_loop_type",
             max_loops=1,
@@ -484,9 +482,7 @@ class TestGatingIntegrationFailures:
             steps=[],
         )
 
-        step: FnStep[MetadataFixture] = FnStep(
-            name="Inside", slug="inside_type", fn=lambda c: c
-        )
+        step: FnStep[object] = FnStep(name="Inside", slug="inside_type", fn=lambda c: c)
         loop.add_step(step)
 
         # Should handle string-to-int conversion gracefully
@@ -503,8 +499,8 @@ class TestLoopBoundaryConditions:
 
     def test_max_loops_exit_boundary(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test that loops exit exactly at max_loops boundary.
 
@@ -513,16 +509,16 @@ class TestLoopBoundaryConditions:
         iteration_count = [0]
 
         def counting_fn(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             iteration_count[0] += 1
             return ctx
 
-        step: FnStep[MetadataFixture] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Counting Step", slug="counting_step", fn=counting_fn
         )
 
-        loop: LoopSequence[MetadataFixture] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Max Loops Test",
             slug="max_loops_test",
             max_loops=3,
@@ -537,8 +533,8 @@ class TestLoopBoundaryConditions:
 
     def test_nested_loop_counter_management(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test that nested loops maintain independent counters.
 
@@ -548,31 +544,31 @@ class TestLoopBoundaryConditions:
         inner_iterations: list[int] = [0]
 
         def outer_fn(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             outer_iterations[0] += 1
             return ctx
 
         def inner_fn(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             inner_iterations[0] += 1
             return ctx
 
-        outer_step: FnStep[MetadataFixture] = FnStep(
+        outer_step: FnStep[object] = FnStep(
             name="Outer", slug="outer_loop", fn=outer_fn
         )
-        inner_step: FnStep[MetadataFixture] = FnStep(
+        inner_step: FnStep[object] = FnStep(
             name="Inner", slug="inner_loop", fn=inner_fn
         )
 
         # Create nested loops: outer -> [inner -> step]
-        inner_loop: LoopSequence[MetadataFixture] = LoopSequence(
+        inner_loop: LoopSequence = LoopSequence(
             name="Inner Loop", slug="inner_loop", max_loops=2, condition=None, steps=[]
         )
         inner_loop.add_step(inner_step)
 
-        outer_loop: LoopSequence[MetadataFixture] = LoopSequence(
+        outer_loop: LoopSequence = LoopSequence(
             name="Outer Loop",
             slug="outer_loop",
             max_loops=2,
@@ -589,8 +585,8 @@ class TestLoopBoundaryConditions:
 
     def test_double_gating_scenario(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test double-gating exit logic (max_loops OR condition fails).
 
@@ -598,17 +594,17 @@ class TestLoopBoundaryConditions:
         """
         iteration_count = [0]
 
-        def failing_condition(ctx: PipelineContext[MetadataFixture]) -> bool:
+        def failing_condition(ctx: PipelineContext[object]) -> bool:
             # Exit after 2 iterations regardless of max_loops
             return iteration_count[0] < 2
 
-        step: FnStep[MetadataFixture] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Conditioned Step",
             slug="conditioned_step",
             fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
         )
 
-        loop: LoopSequence[MetadataFixture] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Double Gating Test",
             slug="double_gating_test",
             max_loops=5,  # High limit
@@ -624,8 +620,8 @@ class TestLoopBoundaryConditions:
 
     def test_loop_sequence_state_persistence(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test that loop sequence state persists correctly across iterations.
 
@@ -635,8 +631,8 @@ class TestLoopBoundaryConditions:
         values = []
 
         def accumulating_fn(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             # Use dynamic_fields for persistence across iterations
             current_value = ctx.dynamic_fields.get("accumulated", 0)
             if not isinstance(current_value, int):
@@ -648,11 +644,11 @@ class TestLoopBoundaryConditions:
             values.append(new_value)
             return ctx
 
-        step: FnStep[MetadataFixture] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Accumulating Step", slug="accumulating_step", fn=accumulating_fn
         )
 
-        loop: LoopSequence[MetadataFixture] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Persistence Test",
             slug="persistence_test",
             max_loops=3,
@@ -678,9 +674,9 @@ class TestCheckpointFailurePaths:
     @pytest.mark.slow  # Filesystem operations
     def test_permission_denied_on_save(
         self,
-        executor: PipelineExecutor[MetadataFixture],
+        executor: PipelineExecutor,
         tmp_run_dir: Path,
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test handling of PermissionError when saving checkpoints.
 
@@ -798,15 +794,15 @@ class TestGenericStepHandling:
 
     def test_no_slug_step_execution(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test execution of callable steps without slug attribute.
 
         Callable functions should be wrapped and executed even without slug.
         """
         # Create a simple step (all steps have slug via SimpleStep)
-        step: FnStep[MetadataFixture] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Callable Step", slug="callable_step", fn=lambda c: c
         )
 
@@ -815,19 +811,15 @@ class TestGenericStepHandling:
         assert result is not None
 
     def test_trace_disabled_scenario(
-        self, pipeline_context_with_gating: PipelineContext[MetadataFixture]
+        self, pipeline_context_with_gating: PipelineContext[object]
     ) -> None:
         """Test that executor works correctly when tracing is disabled.
 
         PipelineExecutor with trace_enabled=False should not create ExecutionTrace.
         """
-        executor_no_trace: PipelineExecutor[MetadataFixture] = PipelineExecutor(
-            trace_enabled=False
-        )
+        executor_no_trace: PipelineExecutor = PipelineExecutor(trace_enabled=False)
 
-        step: FnStep[MetadataFixture] = FnStep(
-            name="Test", slug="trace_test", fn=lambda c: c
-        )
+        step: FnStep[object] = FnStep(name="Test", slug="trace_test", fn=lambda c: c)
 
         executor_no_trace.execute(step, pipeline_context_with_gating)
 
@@ -836,8 +828,8 @@ class TestGenericStepHandling:
 
     def test_exception_propagation(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test that exceptions are captured in ExecutionResult.
 
@@ -847,11 +839,11 @@ class TestGenericStepHandling:
         """
 
         def raising_step(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             raise ValueError("Human review required")
 
-        step: FnStep[MetadataFixture] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Raising Step", slug="raising_step", fn=raising_step
         )
 
@@ -866,8 +858,8 @@ class TestGenericStepHandling:
 
     def test_unexpected_exception_wrapping(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test that unexpected exceptions are captured in ExecutionResult.
 
@@ -877,11 +869,11 @@ class TestGenericStepHandling:
         """
 
         def crashing_step(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             raise ValueError("Random crash")
 
-        step: FnStep[MetadataFixture] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Crashing Step", slug="crash_test", fn=crashing_step
         )
 
@@ -895,7 +887,7 @@ class TestGenericStepHandling:
         assert hasattr(result.metadata, "error_history")
 
     def test_fallback_executor_import_failure(
-        self, pipeline_context_with_gating: PipelineContext[MetadataFixture]
+        self, pipeline_context_with_gating: PipelineContext[object]
     ) -> None:
         """Test fallback behavior when PipelineExecutor import fails.
 
@@ -904,10 +896,10 @@ class TestGenericStepHandling:
         # This is implicitly tested by LoopSequence._execute() fallback path
         # The fallback executes steps directly without executor
 
-        step: FnStep[MetadataFixture] = FnStep(
+        step: FnStep[object] = FnStep(
             name="Legacy Step", slug="legacy_step", fn=lambda c: c
         )
-        loop: LoopSequence[MetadataFixture] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Legacy Test",
             slug="legacy_test",
             max_loops=1,
@@ -921,7 +913,7 @@ class TestGenericStepHandling:
         assert result is not None
 
     def test_generic_step_no_execute_method(
-        self, pipeline_context_with_gating: PipelineContext[MetadataFixture]
+        self, pipeline_context_with_gating: PipelineContext[object]
     ) -> None:
         """Test handling of steps without _execute method.
 
@@ -937,9 +929,7 @@ class TestGenericStepHandling:
 
         mock_step = MockStep()
 
-        executor_no_trace: PipelineExecutor[MetadataFixture] = PipelineExecutor(
-            trace_enabled=True
-        )
+        executor_no_trace: PipelineExecutor = PipelineExecutor(trace_enabled=True)
 
         # The error is raised directly without wrapping (no double-wrapping)
         # SUPPRESS: Test intentionally passes invalid type to verify error handling
@@ -957,35 +947,35 @@ class TestEdgeCaseScenarios:
 
     def test_empty_sequence_execution(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test execution of empty sequences.
 
         StepSequence with no steps should return context unchanged.
         """
-        sequence: StepSequence[MetadataFixture] = StepSequence()
+        sequence: StepSequence = StepSequence()
 
         result = executor.execute(sequence, pipeline_context_with_gating)
         assert result is not None
 
     def test_deeply_nested_sequences(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test execution of deeply nested sequences.
 
         Multiple levels of nesting should maintain proper gating and tracing.
         """
         # Create 3 levels of nesting
-        level3: StepSequence[MetadataFixture] = StepSequence()
+        level3: StepSequence = StepSequence()
         level3.add_step(FnStep(name="L3", slug="l3_step", fn=lambda c: c))
 
-        level2: StepSequence[MetadataFixture] = StepSequence()
+        level2: StepSequence = StepSequence()
         level2.add_step(level3)
 
-        level1: StepSequence[MetadataFixture] = StepSequence()
+        level1: StepSequence = StepSequence()
         level1.add_step(level2)
 
         executor.execute(level1, pipeline_context_with_gating)
@@ -994,14 +984,14 @@ class TestEdgeCaseScenarios:
 
     def test_loop_with_empty_steps(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test loop execution with empty step list.
 
         Loops should handle zero steps gracefully.
         """
-        loop: LoopSequence[MetadataFixture] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Empty Loop", slug="empty_loop", max_loops=3, condition=None, steps=[]
         )
 
@@ -1010,16 +1000,16 @@ class TestEdgeCaseScenarios:
 
     def test_step_should_run_false(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test step execution when should_run returns False.
 
         Steps with should_run=False should be skipped and recorded in trace.
         """
 
-        class SkipStep(FnStep[MetadataFixture]):
-            def should_run(self, ctx: PipelineContext[MetadataFixture]) -> bool:
+        class SkipStep(FnStep[object]):
+            def should_run(self, ctx: PipelineContext[object]) -> bool:
                 return False
 
         skip_step = SkipStep(name="Skip", slug="skip_me", fn=lambda c: c)
@@ -1032,14 +1022,14 @@ class TestEdgeCaseScenarios:
 
     def test_slug_containing_hyphens(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test slug handling with hyphen characters.
 
         Hyphens should be sanitized to underscores for attribute access.
         """
-        step = FnStep[MetadataFixture](
+        step: FnStep[object] = FnStep(
             name="Hyphen Step", slug="my-custom-slug", fn=lambda c: c
         )
 
@@ -1064,8 +1054,8 @@ class TestPerformanceScenarios:
     @pytest.mark.slow  # Multiple iterations
     def test_high_iteration_loop(
         self,
-        executor: PipelineExecutor[MetadataFixture],
-        pipeline_context_with_gating: PipelineContext[MetadataFixture],
+        executor: PipelineExecutor,
+        pipeline_context_with_gating: PipelineContext[object],
     ) -> None:
         """Test loop with high iteration count.
 
@@ -1074,16 +1064,14 @@ class TestPerformanceScenarios:
         iteration_count: list[int] = [0]
 
         def counting_fn(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             iteration_count[0] += 1
             return ctx
 
-        step: FnStep[MetadataFixture] = FnStep(
-            name="Counting", slug="high_iter", fn=counting_fn
-        )
+        step: FnStep[object] = FnStep(name="Counting", slug="high_iter", fn=counting_fn)
 
-        loop: LoopSequence[MetadataFixture] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="High Iteration",
             slug="high_iteration_test",
             max_loops=100,

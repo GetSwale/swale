@@ -12,7 +12,10 @@ import pytest
 
 from opencode_pipelines.core.checkpoint import StateCheckpoint
 from opencode_pipelines.core.domain_types import ImplementationStatus
-from opencode_pipelines.core.tests.conftest import get_dict_from_checkpoint
+from opencode_pipelines.core.tests.conftest import (
+    MetadataFixture,
+    get_dict_from_checkpoint,
+)
 
 # Resolve PROJECT_ROOT for tests
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -416,7 +419,6 @@ class TestRehydrationIntegration:
 
         from opencode_pipelines.core.models.models import PipelineContext
         from opencode_pipelines.core.runner import CommandRunner
-        from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         # Create checkpoint with specific loop state
         cp = StateCheckpoint(
@@ -459,10 +461,9 @@ class TestRehydrationIntegration:
 
         from opencode_pipelines.core.models.models import PipelineContext
         from opencode_pipelines.core.runner import CommandRunner
-        from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
-        ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(
+        ctx: PipelineContext[object] = PipelineContext.with_gating(
             runner=runner,
             metadata=MetadataFixture(
                 php_file=Path("/workspace/test.php"),
@@ -498,11 +499,10 @@ class TestExecutorCheckpointIntegration:
         from opencode_pipelines.core.models.models import PipelineContext
         from opencode_pipelines.core.runner import CommandRunner
         from opencode_pipelines.core.steps.fn import FnStep
-        from opencode_pipelines.core.tests.conftest import MetadataFixture
 
         # Create context with TestData
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
-        ctx: PipelineContext[MetadataFixture] = PipelineContext.with_gating(
+        ctx: PipelineContext[object] = PipelineContext.with_gating(
             runner=runner,
             plan=tmp_dir / "plan.md",
             run_dir=tmp_dir / "run",
@@ -524,9 +524,9 @@ class TestExecutorCheckpointIntegration:
         step = FnStep(name="Run Tests", slug="run_tests", fn=set_test_result)
 
         # Execute step (should create checkpoint with middleware enabled)
-        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
+        executor: PipelineExecutor = PipelineExecutor()
         executor.add_checkpoint_middleware()
-        executor.execute(step, ctx)
+        executor.execute(step, ctx)  # type: ignore[arg-type]  # type: ignore[arg-type]
 
         # Verify checkpoint was created
         checkpoint_file = tmp_dir / "run" / "checkpoint_latest.json"

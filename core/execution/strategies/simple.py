@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Generic, TypeVar, cast
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.executor import PipelineExecutor
@@ -12,10 +12,8 @@ if TYPE_CHECKING:
 from opencode_pipelines.core.execution.base import ExecutionStrategy
 from opencode_pipelines.core.steps.fn import FnStep
 
-T = TypeVar("T")
 
-
-class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
+class SimpleExecutionStrategy(ExecutionStrategy):
     """Execution strategy for FnStep instances.
 
     Handles execution of leaf nodes in the step tree:
@@ -29,10 +27,10 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
     def execute(
         self,
-        step: BaseStep[T],
-        context: PipelineContext[T],
-        executor: PipelineExecutor[T],
-    ) -> PipelineContext[T]:
+        step: BaseStep[object],
+        context: PipelineContext[object],
+        executor: PipelineExecutor,
+    ) -> PipelineContext[object]:
         """Execute a simple step and return result.
 
         Args:
@@ -53,7 +51,7 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 f"SimpleExecutionStrategy requires FnStep, got {type(step)}"
             )
 
-        fn_step: FnStep[T] = step
+        fn_step: FnStep[object] = step
 
         executor._record_run(fn_step.slug)
 
@@ -63,7 +61,7 @@ class SimpleExecutionStrategy(ExecutionStrategy[T], Generic[T]):
             else:
                 raise AttributeError(f"Step '{fn_step.slug}' has no _execute method")
 
-            return cast("PipelineContext[T]", result)
+            return cast("PipelineContext[object]", result)
 
         except Exception as e:
             # Exceptions are now captured in ExecutionResult by FnStep, so this shouldn't happen

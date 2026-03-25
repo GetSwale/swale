@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import suppress
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING
 
 from opencode_pipelines.core.execution.base import ExecutionStrategy
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
@@ -13,10 +13,9 @@ if TYPE_CHECKING:
     from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.steps.base import BaseStep
 
-T = TypeVar("T")
 
 
-class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
+class LoopExecutionStrategy(ExecutionStrategy):
     """Execution strategy for LoopSequence instances.
 
     Handles iterative execution with double-gating semantics:
@@ -32,10 +31,10 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
     def execute(
         self,
-        step: BaseStep[T],
-        context: PipelineContext[T],
-        executor: PipelineExecutor[T],
-    ) -> PipelineContext[T]:
+        step: BaseStep[object],
+        context: PipelineContext[object],
+        executor: PipelineExecutor,
+    ) -> PipelineContext[object]:
         """Execute a loop sequence with iteration tracking.
 
         Args:
@@ -55,7 +54,7 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 f"LoopExecutionStrategy requires LoopSequence, got {type(step)}"
             )
 
-        loop_step: LoopSequence[T] = step
+        loop_step: LoopSequence = step
 
         # Ensure gating is initialized
         if context.gating is None or (
@@ -169,11 +168,14 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                     from opencode_pipelines.core.execution.strategies.sequence import (
                         SequenceExecutionStrategy,
                     )
+                    from opencode_pipelines.core.steps.composite import StepSequence
 
-                    seq_strategy: SequenceExecutionStrategy[T] = (
-                        SequenceExecutionStrategy()
-                    )
-                    context = seq_strategy.execute(loop_step.steps, context, executor)  # type: ignore[arg-type]
+                    # Wrap list in StepSequence for type compatibility
+                    wrapped_seq = StepSequence()
+                    for s in loop_step.steps:
+                        wrapped_seq.add_step(s)
+                    seq_strategy: SequenceExecutionStrategy = SequenceExecutionStrategy()
+                    context = seq_strategy.execute(wrapped_seq, context, executor)
                 else:
                     context = executor._visit(loop_step.steps, context)
             except Exception as e:
@@ -201,7 +203,7 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
 
         return context
 
-    def _get_iteration_value(self, ctx: PipelineContext[T], iteration_attr: str) -> int:
+    def _get_iteration_value(self, ctx: PipelineContext[object], iteration_attr: str) -> int:
         """Get iteration value from context.
 
         Args:
@@ -224,7 +226,7 @@ class LoopExecutionStrategy(ExecutionStrategy[T], Generic[T]):
                 return _attr_val
         return 0
 
-    def _contains_slug(self, step: BaseStep[T], slug: str) -> bool:
+    def _contains_slug(self, step: BaseStep[object], slug: str) -> bool:
         """Check if a step contains the given slug (for nested sequences).
 
         Args:

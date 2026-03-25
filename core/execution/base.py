@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.executor import PipelineExecutor
@@ -11,10 +11,7 @@ if TYPE_CHECKING:
     from opencode_pipelines.core.steps.base import BaseStep
 
 
-T = TypeVar("T")
-
-
-class ExecutionStrategy(ABC, Generic[T]):
+class ExecutionStrategy(ABC):
     """Abstract base class for step execution strategies.
 
     Strategies encapsulate the execution logic for different step types,
@@ -34,10 +31,10 @@ class ExecutionStrategy(ABC, Generic[T]):
     @abstractmethod
     def execute(
         self,
-        step: BaseStep[T],
-        context: PipelineContext[T],
-        executor: PipelineExecutor[T],
-    ) -> PipelineContext[T]:
+        step: BaseStep[object],
+        context: PipelineContext[object],
+        executor: PipelineExecutor,
+    ) -> PipelineContext[object]:
         """Execute a step and return updated context.
 
         Args:
@@ -54,11 +51,14 @@ class ExecutionStrategy(ABC, Generic[T]):
         pass
 
 
-class StrategyRegistry(Generic[T]):
+class StrategyRegistry:
     """Registry for mapping step types to their execution strategies.
 
     Provides type-safe dispatch of steps to appropriate execution strategies.
     Thread-safe registration and lookup operations.
+
+    Note: Uses type-erased signatures to support heterogeneous strategy storage
+    (Simple, Sequence, Loop strategies).
 
     Example:
         registry = StrategyRegistry()
@@ -68,9 +68,9 @@ class StrategyRegistry(Generic[T]):
 
     def __init__(self) -> None:
         """Initialize empty strategy registry."""
-        self._strategies: dict[type, ExecutionStrategy[T]] = {}
+        self._strategies: dict[type, ExecutionStrategy] = {}
 
-    def register(self, step_type: type, strategy: ExecutionStrategy[T]) -> None:
+    def register(self, step_type: type, strategy: ExecutionStrategy) -> None:
         """Register an execution strategy for a specific step type.
 
         Args:
@@ -79,7 +79,7 @@ class StrategyRegistry(Generic[T]):
         """
         self._strategies[step_type] = strategy
 
-    def get(self, step_type: type) -> ExecutionStrategy[T] | None:
+    def get(self, step_type: type) -> ExecutionStrategy | None:
         """Retrieve execution strategy for a step type.
 
         Args:
@@ -90,7 +90,7 @@ class StrategyRegistry(Generic[T]):
         """
         return self._strategies.get(step_type)
 
-    def get_or_raise(self, step_type: type) -> ExecutionStrategy[T]:
+    def get_or_raise(self, step_type: type) -> ExecutionStrategy:
         """Retrieve strategy or raise ValueError if not registered.
 
         Args:
@@ -110,13 +110,8 @@ class StrategyRegistry(Generic[T]):
         return strategy
 
 
-def get_strategy_registry() -> StrategyRegistry[object]:
+def get_strategy_registry() -> StrategyRegistry:
     """Factory function to create and populate a fully configured registry.
-
-    Note: Returns StrategyRegistry[object] because the registry stores heterogeneous
-    strategy types (Simple, Sequence, Loop) that cannot be uniformly parameterized
-    with a single T at construction time. Callers must use type: ignore comments
-    when assigning to StrategyRegistry[T] fields.
 
     Returns:
         StrategyRegistry with all standard strategies registered:
@@ -133,7 +128,7 @@ def get_strategy_registry() -> StrategyRegistry[object]:
     )
     from opencode_pipelines.core.steps import FnStep, LoopSequence, StepSequence
 
-    registry: StrategyRegistry[object] = StrategyRegistry()
+    registry = StrategyRegistry()
     registry.register(FnStep, SimpleExecutionStrategy())
     registry.register(StepSequence, SequenceExecutionStrategy())
     registry.register(LoopSequence, LoopExecutionStrategy())

@@ -30,7 +30,7 @@ def test_step_sequence_start_at() -> None:
 
     # Case 1: Start at the beginning
     runner = MockCommandRunner()
-    seq: StepSequence[object] = StepSequence(start_at=None)
+    seq: StepSequence = StepSequence(start_at=None)
     seq.add_step(FnStep(name="Step 1", slug="step1", fn=step1))
     seq.add_step(FnStep(name="Step 2", slug="step2", fn=step2))
     seq.add_step(FnStep(name="Step 3", slug="step3", fn=step3))
@@ -55,7 +55,7 @@ def test_step_sequence_start_at() -> None:
         start_at="step2",
         metadata=None,
     )
-    seq2: StepSequence[object] = StepSequence()
+    seq2: StepSequence = StepSequence()
     seq2.add_step(FnStep(name="Step 1", slug="step1", fn=step1))
     seq2.add_step(FnStep(name="Step 2", slug="step2", fn=step2))
     seq2.add_step(FnStep(name="Step 3", slug="step3", fn=step3))
@@ -87,11 +87,11 @@ def test_nested_step_sequence_start_at() -> None:
     runner = MockCommandRunner()
 
     # Nested sequence
-    sub_seq: StepSequence[object] = StepSequence()
+    sub_seq: StepSequence = StepSequence()
     sub_seq.add_step(FnStep(name="Step 2.1", slug="step2_1", fn=step2_1))
     sub_seq.add_step(FnStep(name="Step 2.2", slug="step2_2", fn=step2_2))
 
-    seq: StepSequence[object] = StepSequence()
+    seq: StepSequence = StepSequence()
     seq.add_step(FnStep(name="Step 1", slug="step1", fn=step1))
     seq.add_sequence(sub_seq)
     seq.add_step(FnStep(name="Step 3", slug="step3", fn=step3))
@@ -127,8 +127,8 @@ def test_full_qa_sim() -> None:
     runner = MockCommandRunner()
 
     # Tactical sequence
-    def get_tactical_sequence(ctx: PipelineContext[object]) -> StepSequence[object]:
-        seq: StepSequence[object] = StepSequence()
+    def get_tactical_sequence(ctx: PipelineContext[object]) -> StepSequence:
+        seq: StepSequence = StepSequence()
         seq.add_step(
             FnStep(name="Implement", slug="implement", fn=step_fn("implement"))
         )
@@ -142,8 +142,8 @@ def test_full_qa_sim() -> None:
         get_tactical_sequence(ctx)._execute(ctx)
 
     # Strategic sequence
-    def get_strategic_sequence(ctx: PipelineContext[object]) -> StepSequence[object]:
-        seq: StepSequence[object] = StepSequence()
+    def get_strategic_sequence(ctx: PipelineContext[object]) -> StepSequence:
+        seq: StepSequence = StepSequence()
         seq.add_step(FnStep(name="Analyze", slug="analyze", fn=step_fn("analyze")))
         seq.add_step(FnStep(name="Plan", slug="plan", fn=step_fn("plan")))
         seq.add_step(FnStep(name="Review", slug="review", fn=step_fn("review")))
@@ -162,7 +162,7 @@ def test_full_qa_sim() -> None:
         start_at="implement",
         metadata=None,
     )
-    seq: StepSequence[object] = get_strategic_sequence(ctx)
+    seq: StepSequence = get_strategic_sequence(ctx)
     seq._execute(ctx)
     assert executed == ["implement", "run_tests", "validate"], (
         f"Expected [implement, run_tests, validate], got {executed}"
