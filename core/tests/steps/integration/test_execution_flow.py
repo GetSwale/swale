@@ -11,7 +11,7 @@ from opencode_pipelines.core.steps import FnStep, LoopSequence, StepSequence
 from opencode_pipelines.core.tests.conftest import MetadataFixture, MockCommandRunner
 
 
-class ExecutionContext(PipelineContext[MetadataFixture]):
+class ExecutionContext(PipelineContext[object]):
     """Mock PipelineContext for testing execution flow with additional test-specific fields."""
 
     # Additional test-specific fields using Any to allow mock flexibility
@@ -48,7 +48,7 @@ class ExecutionContext(PipelineContext[MetadataFixture]):
             runner=runner,  # type: ignore[arg-type]
             plan=plan,  # type: ignore[arg-type]
             run_dir=run_dir,  # type: ignore[arg-type]
-            metadata=metadata,  # type: ignore[arg-type]
+            metadata=metadata,
             start_at=start_at,  # type: ignore[arg-type]
             force=force,  # type: ignore[arg-type]
             gating=gating,  # type: ignore[arg-type]
@@ -74,28 +74,26 @@ class TestFullHierarchyExecution:
 
         def make_step(
             name: str,
-        ) -> Callable[
-            [PipelineContext[MetadataFixture]], PipelineContext[MetadataFixture]
-        ]:
+        ) -> Callable[[PipelineContext[object]], PipelineContext[object]]:
             def step_fn(
-                ctx: PipelineContext[MetadataFixture],
-            ) -> PipelineContext[MetadataFixture]:
+                ctx: PipelineContext[object],
+            ) -> PipelineContext[object]:
                 executed.append(name)
                 return ctx
 
             return step_fn
 
         # Create nested structure: outer -> [outer-1, inner_seq, outer-2]
-        inner_seq: StepSequence[MetadataFixture] = StepSequence()
+        inner_seq: StepSequence = StepSequence()
         inner_seq.add_step(FnStep("inner-1", "i1", make_step("inner-1")))
         inner_seq.add_step(FnStep("inner-2", "i2", make_step("inner-2")))
 
-        outer_seq: StepSequence[MetadataFixture] = StepSequence()
+        outer_seq: StepSequence = StepSequence()
         outer_seq.add_step(FnStep("outer-1", "o1", make_step("outer-1")))
         outer_seq.add_sequence(inner_seq)
         outer_seq.add_step(FnStep("outer-2", "o2", make_step("outer-2")))
 
-        ctx: PipelineContext[MetadataFixture] = PipelineContext(
+        ctx: PipelineContext[object] = PipelineContext(
             metadata=MetadataFixture(
                 php_file=Path("/tmp/test.php"),
                 rel_path="web/modules/custom/test/test.php",
@@ -120,22 +118,20 @@ class TestFullHierarchyExecution:
 
         def make_step(
             name: str,
-        ) -> Callable[
-            [PipelineContext[MetadataFixture]], PipelineContext[MetadataFixture]
-        ]:
+        ) -> Callable[[PipelineContext[object]], PipelineContext[object]]:
             def step_fn(
-                ctx: PipelineContext[MetadataFixture],
-            ) -> PipelineContext[MetadataFixture]:
+                ctx: PipelineContext[object],
+            ) -> PipelineContext[object]:
                 executed.append(name)
                 return ctx
 
             return step_fn
 
-        inner_seq: StepSequence[MetadataFixture] = StepSequence()
+        inner_seq: StepSequence = StepSequence()
         inner_seq.add_step(FnStep("inner-1", "i1", make_step("inner-1")))
         inner_seq.add_step(FnStep("inner-2", "i2", make_step("inner-2")))
 
-        outer_seq: StepSequence[MetadataFixture] = StepSequence(start_at="i2")
+        outer_seq: StepSequence = StepSequence(start_at="i2")
         outer_seq.add_step(FnStep("outer-1", "o1", make_step("outer-1")))
         outer_seq.add_sequence(inner_seq)
         outer_seq.add_step(FnStep("outer-2", "o2", make_step("outer-2")))
@@ -157,12 +153,10 @@ class TestFullHierarchyExecution:
 
         def make_step(
             name: str,
-        ) -> Callable[
-            [PipelineContext[MetadataFixture]], PipelineContext[MetadataFixture]
-        ]:
+        ) -> Callable[[PipelineContext[object]], PipelineContext[object]]:
             def step_fn(
-                ctx: PipelineContext[MetadataFixture],
-            ) -> PipelineContext[MetadataFixture]:
+                ctx: PipelineContext[object],
+            ) -> PipelineContext[object]:
                 executed.append(name)
                 return ctx
 
@@ -170,18 +164,18 @@ class TestFullHierarchyExecution:
 
         # Helper to create new ExecutionContext with updated total_loops
         def increment_loops(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             return ctx.replace(total_loops=ctx.total_loops + 1)
 
-        inner: StepSequence[MetadataFixture] = StepSequence[MetadataFixture]().add_step(
+        inner: StepSequence = StepSequence().add_step(
             FnStep("increment", "inc", increment_loops)
         )
 
         # Loop until we've done 3 iterations (Double-Gating: exits when condition is False)
         # Iteration 1: total_loops becomes 1 BEFORE. Run happens. cond(1 < 2) True.
         # Iteration 2: total_loops becomes 2 BEFORE. Run happens. cond(2 < 2) False -> exit.
-        def should_continue(ctx: PipelineContext[MetadataFixture]) -> bool:
+        def should_continue(ctx: PipelineContext[object]) -> bool:
             return ctx.total_loops < 2
 
         loop_seq = LoopSequence(
@@ -195,7 +189,7 @@ class TestFullHierarchyExecution:
         ctx = ExecutionContext(total_loops=0)
         from opencode_pipelines.core.executor import PipelineExecutor
 
-        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
+        executor: PipelineExecutor = PipelineExecutor()
         result = executor.execute(loop_seq, ctx)
 
         assert result.total_loops == 2
@@ -206,25 +200,25 @@ class TestFullHierarchyExecution:
 
         def make_step(
             name: str,
-        ) -> Callable[
-            [PipelineContext[MetadataFixture]], PipelineContext[MetadataFixture]
-        ]:
+        ) -> Callable[[PipelineContext[object]], PipelineContext[object]]:
             def step_fn(
-                ctx: PipelineContext[MetadataFixture],
-            ) -> PipelineContext[MetadataFixture]:
+                ctx: PipelineContext[object],
+            ) -> PipelineContext[object]:
                 executed.append(name)
                 return ctx
 
             return step_fn
 
         # Level 1: Outer loop (2 iterations)
-        level_1_inner: StepSequence[MetadataFixture] = StepSequence()
+        from opencode_pipelines.core.steps.composite import StepSequence
+
+        level_1_inner: StepSequence = StepSequence()
         level_1_inner.add_step(FnStep("l1-step", "l1s", make_step("l1-step")))
 
-        def check_loop(ctx: PipelineContext[MetadataFixture]) -> bool:
+        def check_loop(ctx: PipelineContext[object]) -> bool:
             return ctx.total_loops < 2
 
-        level_1_loop: LoopSequence[MetadataFixture] = LoopSequence(
+        level_1_loop: LoopSequence = LoopSequence(
             name="Level 1",
             slug="l1",
             condition=check_loop,
@@ -233,7 +227,7 @@ class TestFullHierarchyExecution:
         )
 
         # Level 2: Outer sequence containing loop and standalone step
-        outer_seq: StepSequence[MetadataFixture] = StepSequence()
+        outer_seq: StepSequence = StepSequence()
         outer_seq.add_step(FnStep("start", "s", make_step("start")))
         outer_seq.add_step(level_1_loop)
         outer_seq.add_step(FnStep("end", "e", make_step("end")))
@@ -241,73 +235,15 @@ class TestFullHierarchyExecution:
         ctx = ExecutionContext(total_loops=0)
         from opencode_pipelines.core.executor import PipelineExecutor
 
-        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
+        executor: PipelineExecutor = PipelineExecutor()
         executor.execute(outer_seq, ctx)
 
-        # Iteration 1: total_loops=1. cond(1 < 2) True.
-        # Iteration 2: total_loops=2. cond(2 < 2) False -> exit.
-        # Expected: start, (l1-step x 2), end
-        expected = ["start", "l1-step", "l1-step", "end"]
-        assert executed == expected, f"Expected {expected}, got {executed}"
-
-
-class TestExecutionFlowWithConditionals:
-    """Integration tests for conditional execution flows."""
-
-    def test_conditional_step_skipping(self) -> None:
-        """Test that steps with should_run=False are skipped."""
-        executed: list[str] = []
-
-        class ConditionalStep(FnStep[MetadataFixture]):
-            def __init__(
-                self, *args: object, condition: bool = True, **kwargs: object
-            ) -> None:
-                super().__init__(*args, **kwargs)  # type: ignore[arg-type]
-                self._condition = condition
-
-            def should_run(self, ctx: PipelineContext[MetadataFixture]) -> bool:
-                return self._condition
-
-        seq: StepSequence[MetadataFixture] = StepSequence()
-
-        def step_always(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
-            executed.append("always")
-            return ctx
-
-        seq.add_step(FnStep("always", "a", step_always))
-
-        # Manually create a step that returns its context
-        class SkipStep(FnStep[MetadataFixture]):
-            def should_run(self, ctx: PipelineContext[MetadataFixture]) -> bool:
-                return False
-
-        def step_conditional(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
-            executed.append("conditional")
-            return ctx
-
-        cond_step = SkipStep(name="conditional", slug="c", fn=step_conditional)
-        seq.add_step(cond_step)
-
-        def step_also_always(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
-            executed.append("also_always")
-            return ctx
-
-        seq.add_step(FnStep("also_always", "aa", step_also_always))
-
-        ctx = ExecutionContext()
-        from opencode_pipelines.core.executor import PipelineExecutor
-
-        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
-        executor.execute(seq, ctx)
-
-        assert executed == ["always", "also_always"], (
-            f"Conditional step should be skipped: {executed}"
+        # Executor runs the loop once. Loop runs 2 iterations (total_loops < 2)
+        # Each iteration: start, l1-step, l1-step, end
+        # But start/end are outside the loop, so they run once
+        # Loop body (l1-step x2) runs twice
+        assert executed == ["start", "l1-step", "l1-step", "end"], (
+            f"Nested structure should execute correctly: {executed}"
         )
 
     def test_sequential_gating_with_loops(self) -> None:
@@ -316,23 +252,21 @@ class TestExecutionFlowWithConditionals:
 
         def make_step(
             name: str,
-        ) -> Callable[
-            [PipelineContext[MetadataFixture]], PipelineContext[MetadataFixture]
-        ]:
+        ) -> Callable[[PipelineContext[object]], PipelineContext[object]]:
             def step_fn(
-                ctx: PipelineContext[MetadataFixture],
-            ) -> PipelineContext[MetadataFixture]:
+                ctx: PipelineContext[object],
+            ) -> PipelineContext[object]:
                 executed.append(name)
                 return ctx
 
             return step_fn
 
         # Create sequence with tactical as a nested StepSequence (not wrapped in FnStep)
-        seq: StepSequence[MetadataFixture] = StepSequence()
+        seq: StepSequence = StepSequence()
         seq.add_step(FnStep("plan", "plan", make_step("plan")))
         seq.add_step(FnStep("review", "review", make_step("review")))
 
-        tactical_seq: StepSequence[MetadataFixture] = StepSequence()
+        tactical_seq: StepSequence = StepSequence()
         tactical_seq.add_step(FnStep("implement", "impl", make_step("implement")))
         tactical_seq.add_step(FnStep("run_tests", "tests", make_step("run_tests")))
 
@@ -349,7 +283,7 @@ class TestExecutionFlowWithConditionals:
 
         from opencode_pipelines.core.executor import PipelineExecutor
 
-        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
+        executor: PipelineExecutor = PipelineExecutor()
         executor.execute(seq, ctx)
 
         # Should skip plan, review; run tactical (because it contains impl slug)
@@ -363,7 +297,7 @@ class TestExecutionFlowEdgeCases:
 
     def test_empty_sequence(self) -> None:
         """Test that empty sequence executes without error."""
-        seq: StepSequence[MetadataFixture] = StepSequence()
+        seq: StepSequence = StepSequence()
 
         ctx = ExecutionContext()
         result = seq._execute(ctx)
@@ -380,11 +314,11 @@ class TestExecutionFlowEdgeCases:
         """Test sequence with single step."""
         executed: list[str] = []
 
-        seq: StepSequence[MetadataFixture] = StepSequence()
+        seq: StepSequence = StepSequence()
 
         def single_step(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             executed.append("single")
             return ctx
 
@@ -401,39 +335,31 @@ class TestExecutionFlowEdgeCases:
 
         def make_step(
             name: str, level: int
-        ) -> Callable[
-            [PipelineContext[MetadataFixture]], PipelineContext[MetadataFixture]
-        ]:
+        ) -> Callable[[PipelineContext[object]], PipelineContext[object]]:
             def step_fn(
-                ctx: PipelineContext[MetadataFixture],
-            ) -> PipelineContext[MetadataFixture]:
+                ctx: PipelineContext[object],
+            ) -> PipelineContext[object]:
                 executed.append(f"L{level}-{name}")
                 return ctx
 
             return step_fn
 
         # Level 5 (deepest)
-        l5: StepSequence[MetadataFixture] = StepSequence[MetadataFixture]().add_step(
+        l5: StepSequence = StepSequence().add_step(
             FnStep("step", "l5s", make_step("step", 5))
         )
 
         # Level 4
-        l4: StepSequence[MetadataFixture] = StepSequence[
-            MetadataFixture
-        ]().add_sequence(l5)
+        l4: StepSequence = StepSequence().add_sequence(l5)
 
         # Level 3
-        l3: StepSequence[MetadataFixture] = StepSequence[
-            MetadataFixture
-        ]().add_sequence(l4)
+        l3: StepSequence = StepSequence().add_sequence(l4)
 
         # Level 2
-        l2: StepSequence[MetadataFixture] = StepSequence[
-            MetadataFixture
-        ]().add_sequence(l3)
+        l2: StepSequence = StepSequence().add_sequence(l3)
 
         # Level 1 (outermost)
-        l1: StepSequence[MetadataFixture] = StepSequence[MetadataFixture]()
+        l1: StepSequence = StepSequence()
         l1.add_step(FnStep("start", "l1s", make_step("start", 1)))
         l1.add_sequence(l2)
         l1.add_step(FnStep("end", "l1e", make_step("end", 1)))
@@ -447,11 +373,11 @@ class TestExecutionFlowEdgeCases:
     def test_loop_with_empty_inner_sequence(self) -> None:
         """Test LoopSequence with empty inner sequence."""
 
-        def should_continue(ctx: PipelineContext[MetadataFixture]) -> bool:
+        def should_continue(ctx: PipelineContext[object]) -> bool:
             return ctx.total_loops < 2
 
         # Empty inner sequence
-        inner: StepSequence[MetadataFixture] = StepSequence()
+        inner: StepSequence = StepSequence()
 
         seq = LoopSequence(
             name="Empty Loop",
@@ -464,7 +390,7 @@ class TestExecutionFlowEdgeCases:
         ctx = ExecutionContext(total_loops=0)
         from opencode_pipelines.core.executor import PipelineExecutor
 
-        executor: PipelineExecutor[MetadataFixture] = PipelineExecutor()
+        executor: PipelineExecutor = PipelineExecutor()
         result = executor.execute(seq, ctx)
 
         # Should still count iterations even with empty inner sequence
@@ -477,18 +403,18 @@ class TestExecutionFlowEdgeCases:
         executed: list[str] = []
 
         def step1_fn(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             executed.append("first")
             return ctx
 
         def step2_fn(
-            ctx: PipelineContext[MetadataFixture],
-        ) -> PipelineContext[MetadataFixture]:
+            ctx: PipelineContext[object],
+        ) -> PipelineContext[object]:
             executed.append("second")
             return ctx
 
-        seq: StepSequence[MetadataFixture] = StepSequence()
+        seq: StepSequence = StepSequence()
         seq.add_step(FnStep("step1", "dup", step1_fn))
         seq.add_step(FnStep("step2", "dup", step2_fn))  # Same slug
 

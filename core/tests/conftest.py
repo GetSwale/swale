@@ -10,6 +10,9 @@ from typing import TYPE_CHECKING, TypeVar
 
 import pytest
 
+from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.steps.fn import FnStep
+
 if TYPE_CHECKING:
     from opencode_pipelines.core.models.error import Error
 
@@ -20,7 +23,6 @@ from opencode_pipelines.core.interfaces import (
 )
 from opencode_pipelines.core.models.models import (
     ImplementationStatus,
-    PipelineContext,
     PipelineMetadata,
     PlanStatus,
     ValidationStatus,
@@ -364,7 +366,7 @@ class MockPipelineContext(PipelineContext[T]):
     parameter defaults. It properly handles __slots__ by using object.__setattr__.
 
     Usage:
-        >>> ctx = MockPipelineContext[MetadataFixture](
+        >>> ctx = MockPipelineContext[object](
         ...     runner=MockCommandRunner(),
         ...     metadata=MetadataFixture()
         ... )
@@ -424,7 +426,7 @@ def create_test_context(
     tmp_path: Path,
     start_at: str | int | None = None,
     gating: GatingManagerProtocol | None = None,
-) -> MockPipelineContext[MetadataFixture]:
+) -> MockPipelineContext[object]:
     """Helper to create PipelineContext with proper gating injection.
 
     Args:
@@ -444,7 +446,7 @@ def create_test_context(
 
     metadata = MetadataFixture()
 
-    return MockPipelineContext[MetadataFixture](
+    return MockPipelineContext[object](
         runner=runner,
         plan=tmp_path / "plan.md",
         run_dir=tmp_path / "run",
@@ -469,7 +471,7 @@ def mock_gating_manager() -> MockGatingManager:
 @pytest.fixture
 def pipeline_context(
     tmp_path: Path, fake_runner: MockCommandRunner
-) -> MockPipelineContext[MetadataFixture]:
+) -> MockPipelineContext[object]:
     """Create a fully-typed PipelineContext for testing.
 
     Args:
@@ -485,7 +487,7 @@ def pipeline_context(
 @pytest.fixture
 def pipeline_context_with_start_at(
     tmp_path: Path, fake_runner: MockCommandRunner
-) -> MockPipelineContext[MetadataFixture]:
+) -> MockPipelineContext[object]:
     """Create PipelineContext with start_at and explicitly injected gating.
 
     Args:
@@ -664,3 +666,41 @@ def sample_checkpoint(tmp_path: Path) -> StateCheckpoint:
         dynamic_fields={"loop_a": 3},
         test_exit_code=0,
     )
+
+
+# ============================================================================
+# Test Isolation: Clean up __orig_bases__ pollution
+# ============================================================================
+
+
+@pytest.fixture(autouse=True)
+def cleanup_orig_bases() -> Generator[None, None, None]:
+    """Clean up __orig_bases__ modifications after each test.
+
+    Some tests manipulate __orig_bases__ on FnStep and PipelineContext classes
+    to simulate different type parameters for testing runtime type extraction.
+    This autouse fixture ensures these modifications don't leak between tests.
+
+    Usage:
+        This fixture runs automatically for all tests - no explicit usage needed.
+
+    See: test_execution_validation.py for tests that require __orig_bases__ manipulation.
+    """
+    # Save original __orig_bases__ if they exist
+    fnstep_orig = getattr(FnStep, "__orig_bases__", None)
+    ctx_orig = getattr(PipelineContext, "__orig_bases__", None)
+
+    yield  # Test runs here
+
+    # Restore original __orig_bases__ after test
+    if fnstep_orig is not None:
+        FnStep.__orig_bases__ = fnstep_orig  # type: ignore[attr-defined]
+    else:
+        with suppress(AttributeError):
+            delattr(FnStep, "__orig_bases__")
+
+    if ctx_orig is not None:
+        PipelineContext.__orig_bases__ = ctx_orig  # type: ignore[attr-defined]
+    else:
+        with suppress(AttributeError):
+            delattr(PipelineContext, "__orig_bases__")

@@ -1,9 +1,7 @@
-from opencode_pipelines.core.models.models import PipelineMetadata
 from opencode_pipelines.core.steps import LoopSequence, StepSequence
-from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.core.steps.fn import FnStep
 
-inner_seq: StepSequence[BaseStep[PipelineMetadata]] = StepSequence()
+inner_seq: StepSequence = StepSequence()
 step = inner_seq.add_step(FnStep("implement", "Implement", lambda c: c))
 print(f"Added step: {step}")
 print(f"Inner seq steps: {inner_seq.steps}")

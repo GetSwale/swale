@@ -105,7 +105,7 @@ class TestGatingManagerIntegration:
         )
         gating = create_gating_manager_from_context("implement")
 
-        ctx: PipelineContext[MetadataFixture] = PipelineContext(
+        ctx: PipelineContext[object] = PipelineContext(
             runner=runner,
             metadata=metadata,
             plan=tmp_path / "plan.md",
@@ -136,7 +136,7 @@ class TestGatingManagerIntegration:
         )
         gating = create_gating_manager_from_context("implement")
 
-        ctx: PipelineContext[MetadataFixture] = PipelineContext(
+        ctx: PipelineContext[object] = PipelineContext(
             runner=runner,
             metadata=metadata,
             plan=tmp_path / "plan.md",

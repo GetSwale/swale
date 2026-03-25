@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 
-from opencode_pipelines.core.models.models import PipelineContext
 from opencode_pipelines.core.steps.composite import StepSequence
 from opencode_pipelines.core.steps.fn import FnStep
+
+if TYPE_CHECKING:
+    from opencode_pipelines.core.models.models import PipelineContext
 
 
 class TestStepSequenceAddStep:
@@ -33,7 +37,7 @@ class TestStepSequenceAddStep:
 
         step: FnStep[object] = FnStep(name="Test", slug="test", fn=dummy_fn)
 
-        seq: StepSequence[object] = StepSequence[object]().add_step(step).add_step(step)
+        seq: StepSequence = StepSequence().add_step(step).add_step(step)
 
         assert len(seq.steps) == 2
 
@@ -43,8 +47,8 @@ class TestStepSequenceAddSequence:
 
     def test_add_sequence_accepts_step_sequence(self) -> None:
         """add_sequence() must accept nested StepSequence."""
-        inner: StepSequence[object] = StepSequence[object]()
-        outer: StepSequence[object] = StepSequence[object]().add_sequence(inner)
+        inner: StepSequence = StepSequence()
+        outer: StepSequence = StepSequence().add_sequence(inner)
 
         assert len(outer.steps) == 1
         assert outer.steps[0] is inner
@@ -66,12 +70,13 @@ class TestStepSequenceOldMethodRemoved:
         2. No backward compatibility shim exists (per spec requirement)
         3. Users must use add_step() instead
         """
-        seq: StepSequence[object] = StepSequence[object]()
+        seq: StepSequence = StepSequence()
 
         # The old API pattern with string slug should fail with AttributeError
         # since the method was completely removed (not just NotImplemented)
         with pytest.raises(AttributeError):
-            seq.add("test")
+            # SUPPRESS: Intentional test of missing add() method - verifying it was removed per spec
+            seq.add("test")  # type: ignore[attr-defined]
 
         # Calling add() with a step also fails (method doesn't exist)
         from opencode_pipelines.core.steps.fn import FnStep
@@ -81,4 +86,5 @@ class TestStepSequenceOldMethodRemoved:
 
         step: FnStep[object] = FnStep(name="Test", slug="test", fn=dummy_fn)
         with pytest.raises(AttributeError):
-            seq.add(step)
+            # SUPPRESS: Intentional test of missing add() method - verifying it was removed per spec
+            seq.add(step)  # type: ignore[attr-defined]

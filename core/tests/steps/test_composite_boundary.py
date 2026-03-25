@@ -45,7 +45,7 @@ from opencode_pipelines.core.steps.fn import FnStep
 
 
 @pytest.fixture
-def basic_loop() -> LoopSequence[object]:
+def basic_loop() -> LoopSequence:
     """Create a basic LoopSequence for testing."""
     return LoopSequence(
         name="Test Loop", slug="test_loop", max_loops=3, condition=None, steps=[]
@@ -53,7 +53,7 @@ def basic_loop() -> LoopSequence[object]:
 
 
 @pytest.fixture
-def basic_sequence() -> StepSequence[object]:
+def basic_sequence() -> StepSequence:
     """Create a basic StepSequence for testing."""
     return StepSequence()
 
@@ -104,7 +104,7 @@ class TestLoopBoundaryConditions:
             name="Counting Step", slug="counting_step", fn=counting_fn
         )
 
-        loop: LoopSequence[object] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Max Loops Test",
             slug="max_loops_test",
             max_loops=3,
@@ -127,7 +127,7 @@ class TestLoopBoundaryConditions:
         """
         step: FnStep[object] = FnStep(name="Test", slug="test_attr", fn=lambda c: c)
 
-        loop: LoopSequence[object] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Attribute Test",
             slug="attr_test_loop",
             max_loops=5,
@@ -173,7 +173,7 @@ class TestLoopBoundaryConditions:
             fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
         )
 
-        loop: LoopSequence[object] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Double Check Test",
             slug="double_check_loop",
             max_loops=10,
@@ -213,12 +213,12 @@ class TestLoopBoundaryConditions:
         )
 
         # Create nested loops: outer -> [inner -> step]
-        inner_loop: LoopSequence[object] = LoopSequence(
+        inner_loop: LoopSequence = LoopSequence(
             name="Inner Loop", slug="inner_loop", max_loops=2, condition=None, steps=[]
         )
         inner_loop.add_step(inner_step)
 
-        outer_loop: LoopSequence[object] = LoopSequence(
+        outer_loop: LoopSequence = LoopSequence(
             name="Outer Loop",
             slug="outer_loop",
             max_loops=2,
@@ -238,7 +238,7 @@ class TestLoopBoundaryConditions:
 
         Loops should handle zero steps gracefully without errors.
         """
-        loop: LoopSequence[object] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Max Loops Test",
             slug="max_loops_test",
             max_loops=3,
@@ -264,7 +264,7 @@ class TestLoopBoundaryConditions:
             fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
         )
 
-        loop: LoopSequence[object] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Empty Loop",
             slug="empty_loop_test",
             max_loops=3,
@@ -297,15 +297,15 @@ class TestLegacyAPIEdgeCases:
         # Create 4 levels of nesting
         level4: FnStep[object] = FnStep(name="L4", slug="level_4_step", fn=lambda c: c)
 
-        seq: StepSequence[object] = StepSequence()
+        seq: StepSequence = StepSequence()
         seq.add_step(level4)
 
-        loop: LoopSequence[object] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Level 2", slug="level_2_loop", max_loops=1, condition=None, steps=[]
         )
         loop.add_step(seq)
 
-        outer: StepSequence[object] = StepSequence()
+        outer: StepSequence = StepSequence()
         outer.add_step(loop)
 
         # Test contains_slug works through all levels
@@ -318,7 +318,7 @@ class TestLegacyAPIEdgeCases:
 
         When no max_loops is provided, should default to 1 for safety.
         """
-        loop: LoopSequence[object] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Default Max", slug="default_max_loop", condition=None, steps=[]
         )
 
@@ -329,7 +329,7 @@ class TestLegacyAPIEdgeCases:
 
         None values for max_loops should be treated as the minimum (1).
         """
-        loop: LoopSequence[object] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="No Condition Test",
             slug="no_condition_loop",
             max_loops=1,
@@ -398,7 +398,7 @@ class TestCompositeStepBaseBehavior:
 
         Concrete composite classes should set default slug value.
         """
-        sequence: StepSequence[object] = StepSequence()
+        sequence: StepSequence = StepSequence()
 
         assert sequence.slug == "sequence"
 
@@ -407,7 +407,7 @@ class TestCompositeStepBaseBehavior:
 
         New composite steps should start with empty steps collection.
         """
-        sequence: StepSequence[object] = StepSequence()
+        sequence: StepSequence = StepSequence()
 
         assert isinstance(sequence.steps, list)
         assert len(sequence.steps) == 0
@@ -417,7 +417,7 @@ class TestCompositeStepBaseBehavior:
 
         Empty sequences should return False for any slug search.
         """
-        sequence: StepSequence[object] = StepSequence()
+        sequence: StepSequence = StepSequence()
 
         assert sequence.contains_slug("any_slug") is False
 
@@ -426,7 +426,7 @@ class TestCompositeStepBaseBehavior:
 
         The loop's own slug should be found before checking children.
         """
-        loop: LoopSequence[object] = LoopSequence(
+        loop: LoopSequence = LoopSequence(
             name="Attribute Test",
             slug="attr_test_loop",
             max_loops=5,
@@ -441,7 +441,7 @@ class TestCompositeStepBaseBehavior:
 
         Sequences should recursively find slugs in their children.
         """
-        sequence: StepSequence[object] = StepSequence()
+        sequence: StepSequence = StepSequence()
         step: FnStep[object] = FnStep(name="Child", slug="child_slug", fn=lambda c: c)
         sequence.add_step(step)
 
@@ -469,7 +469,7 @@ def test_performance_high_iteration_loop(
         fn=lambda c: iteration_count.__setitem__(0, iteration_count[0] + 1) or c,
     )
 
-    loop: LoopSequence[object] = LoopSequence(
+    loop: LoopSequence = LoopSequence(
         name="Empty Loop",
         slug="empty_loop_test",
         max_loops=3,

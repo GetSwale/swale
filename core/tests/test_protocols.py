@@ -133,7 +133,7 @@ class TestExplicitDependencyInjection:
         runner = Mock()  # type: Mock
 
         # Explicit None gating is OK when no start_at
-        ctx = PipelineContext[MetadataFixture](
+        ctx = PipelineContext[object](
             runner=runner,
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
@@ -156,7 +156,7 @@ class TestExplicitDependencyInjection:
         gating = create_gating_manager_from_context("implement")  # type: GatingManager
 
         # Both provided explicitly - this is the correct pattern
-        ctx = PipelineContext[MetadataFixture](
+        ctx = PipelineContext[object](
             runner=runner,
             plan=tmp_path / "plan.md",
             run_dir=tmp_path / "run",
