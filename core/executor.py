@@ -60,14 +60,14 @@ class PipelineExecutor:
         - User-facing API: BaseStep[T], PipelineContext[T] remain fully typed
 
     Core Platform Pattern:
-        PipelineExecutor is a generic platform component that does NOT import from domain layers (QA, custom pipelines).
-        Domain-specific metadata (QAMetadata, TestMetadata) extend the core PipelineMetadata base class to prevent field duplication.
+        PipelineExecutor is a generic platform component that does NOT import from domain layers.
+        Domain-specific metadata extends the core PipelineMetadata base class to prevent field duplication.
         This maintains architectural decoupling while enabling type-safe execution across all pipeline types.
 
     Architecture Compliance:
         - Core module: NO imports from QA or domain layers ✅
         - Domain modules: Extend PipelineMetadata[T] for checkpoint support ✅
-        - Both QAMetadata and TestMetadata inherit from same base class ✅
+        - All domain metadata classes inherit from same base class ✅
         - No circular dependencies between core and domains ✅
 
     Usage:

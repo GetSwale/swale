@@ -15,8 +15,8 @@ class PipelineOrchestrator:
     """Generic pipeline orchestrator that works with registered steps.
 
     This class is intentionally domain-agnostic and does not depend on any
-    specific metadata implementation (QAMetadata, TestMetadata, etc.).
-    Domain-specific orchestrators should override create_context() as needed.
+    specific metadata implementation. Domain-specific orchestrators should
+    override create_context() as needed.
     """
 
     def __init__(
@@ -51,7 +51,8 @@ class PipelineOrchestrator:
         """Create a generic pipeline context.
 
         This method is intentionally domain-agnostic and does not depend on any
-        specific metadata implementation (QAMetadata, TestMetadata, etc.).
+        specific metadata implementation. Domain-specific fields are stored via
+        setattr() when available, allowing flexibility across different pipelines.
 
         Args:
             php_file: Absolute path to PHP file being processed (stored in metadata)
@@ -71,7 +72,7 @@ class PipelineOrchestrator:
         assert run_dir is not None, "run_dir is required"
 
         # Store PHP file info in metadata if available (domain-specific data)
-        # This allows domain implementations like QAMetadata to store these values
+        # This allows any domain implementation to store these values via setattr()
         if metadata is not None and php_file is not None:
             # Try to set php_file on metadata if it supports it (custom slots)
             with suppress(AttributeError):

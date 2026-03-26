@@ -15,7 +15,6 @@ from opencode_pipelines.core.interfaces import (
     GatingManagerProtocol,
 )
 from opencode_pipelines.core.tests.conftest import MetadataFixture
-from opencode_pipelines.qa.steps.preflight import PreflightStep
 
 
 class TestProtocolCompliance:
@@ -76,22 +75,6 @@ class TestProtocolCompliance:
 
         # Mock with spec satisfies protocol
         assert isinstance(mock, CommandRunnerProtocol) is True
-
-    def test_preflight_step_has_required_attributes(self) -> None:
-        """PreflightStep must have required step attributes.
-
-        While StepExecutionProtocol was removed from interfaces.py,
-        the BaseStep class still defines these requirements.
-        """
-        step = PreflightStep()  # type: PreflightStep
-
-        # Must have slug property
-        assert hasattr(step, "slug")
-        assert isinstance(step.slug, str)
-
-        # Must have _execute method
-        assert hasattr(step, "_execute")
-        assert callable(step._execute)
 
 
 class TestExplicitDependencyInjection:

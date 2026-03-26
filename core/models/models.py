@@ -295,7 +295,7 @@ class PipelineContext(Generic[T]):
        - ignored_paths: Paths to exclude from processing
 
     5. Domain Container (generic type parameter):
-       - metadata: Domain-specific data (QAMetadata for QA pipeline)
+        - metadata: Domain-specific data container implementing to_dict() / rehydrate_from_dict()
 
     Memory Layout:
     --------------
@@ -371,8 +371,9 @@ class PipelineContext(Generic[T]):
                 - Checkpoints saved as JSON files for recovery
 
             metadata: Domain-specific data container (Generic[T])
-                - For QA pipeline: QAMetadata with php_file, test results, etc.
-                - For other domains: Custom metadata class implementing to_dict()
+                - For any domain: Metadata subclass extending PipelineMetadata
+                  with custom fields and to_dict() / rehydrate_from_dict() methods
+                - Core remains agnostic of specific domain implementations
 
             start_at: Optional resume point - either step slug or index
                 - If None: execute from beginning
@@ -410,9 +411,10 @@ class PipelineContext(Generic[T]):
             >>> runner = CommandRunner()
             >>> plan_path = Path("tests/testing-plan.md")
             >>> run_dir = Path("./run/2024-01-15_10-30-00")
-            >>> metadata = QAMetadata(php_file=Path("src/Foo.php"))
+            >>> # Domain-specific metadata extends PipelineMetadata with custom fields
+            >>> metadata = CustomMetadata(field1="value")
 
-            >>> ctx = PipelineContext[QAMetadata](
+            >>> ctx = PipelineContext[CustomMetadata](
             ...     runner=runner,
             ...     plan=plan_path,
             ...     run_dir=run_dir,
@@ -794,8 +796,8 @@ class PipelineContext(Generic[T]):
                 - Checkpoints saved as JSON files here
 
             metadata: Domain-specific data container (Generic[T])
-                - For QA pipeline: QAMetadata instance
-                - For other domains: Custom metadata implementing to_dict()
+                - Any domain can provide custom Metadata subclass extending PipelineMetadata
+                - Must implement to_dict() for serialization and rehydrate_from_dict() for restoration
 
             start_at: Optional resume point - either step slug or index
                 - If None: execute from beginning (no gating needed)
@@ -842,7 +844,8 @@ class PipelineContext(Generic[T]):
             >>> # Test case: mock runner with metadata
             >>> from unittest.mock import MagicMock
             >>> mock_runner = MagicMock()
-            >>> metadata = QAMetadata(php_file=Path("src/Foo.php"))
+            >>> # Domain-specific metadata extends PipelineMetadata with custom fields
+            >>> metadata = CustomMetadata(field1="value")
 
             >>> ctx = PipelineContext.with_gating(
             ...     runner=mock_runner,
