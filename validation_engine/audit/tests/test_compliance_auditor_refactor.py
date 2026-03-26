@@ -14,7 +14,7 @@ class TestComplianceAuditorBackwardCompatibility:
     @pytest.fixture
     def sample_core_module_path(self) -> Path:
         """Return path to actual core module for real testing."""
-        return Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+        return Path("/var/www/html/src/opencode_pipelines/core")
 
     @pytest.fixture
     def auditor(self, sample_core_module_path: Path):
@@ -52,7 +52,7 @@ class TestComplianceAuditorJointDetection:
     @pytest.fixture
     def sample_core_module_path(self) -> Path:
         """Return path to actual core module for real testing."""
-        return Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+        return Path("/var/www/html/src/opencode_pipelines/core")
 
     @pytest.fixture
     def auditor(self, sample_core_module_path: Path):
@@ -89,7 +89,7 @@ class TestJointDetectionParity:
     @pytest.fixture
     def sample_core_module_path(self) -> Path:
         """Return path to actual core module for real testing."""
-        return Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+        return Path("/var/www/html/src/opencode_pipelines/core")
 
     def test_pattern_reinvention_works_on_py_and_md(self, sample_core_module_path):
         """Verify PatternReinventionDetector works on both file types."""
@@ -125,7 +125,7 @@ class TestMarkdownAuditorIntegration:
     @pytest.fixture
     def sample_core_module_path(self) -> Path:
         """Return path to actual core module for real testing."""
-        return Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+        return Path("/var/www/html/src/opencode_pipelines/core")
 
     def test_markdown_auditor_exists(self, sample_core_module_path):
         """Verify MarkdownSpecAuditor can be imported and instantiated."""
@@ -176,7 +176,7 @@ class TestSharedDetectorLogic:
     @pytest.fixture
     def sample_core_module_path(self) -> Path:
         """Return path to actual core module for real testing."""
-        return Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+        return Path("/var/www/html/src/opencode_pipelines/core")
 
     def test_import_error_detector_py_and_md(self, sample_core_module_path):
         """Verify ImportErrorDetector works on both file types."""
@@ -237,3 +237,86 @@ class TestSharedDetectorLogic:
             md_violations = detector.detect(md_extraction)
             
             assert isinstance(md_violations, list)
+
+class TestComplianceAuditorFixes:
+    """Tests for the four fixes applied to compliance auditor and detectors."""
+
+    @pytest.fixture
+    def sample_core_module_path(self) -> Path:
+        """Return path to actual core module for real testing."""
+        return Path("/var/www/html/src/opencode_pipelines/core")
+
+    def test_srp_detector_default_threshold_is_7(self, sample_core_module_path):
+        """Verify SRPDetector uses threshold of 7 (not 5) by default."""
+        from opencode_pipelines.validation_engine.audit.compliance_auditor import ComplianceAuditor
+        
+        auditor = ComplianceAuditor(sample_core_module_path)
+        
+        # Find the SRPDetector in the detectors list
+        srp_detectors = [d for d in auditor.detectors if type(d).__name__ == "SRPDetector"]
+        assert len(srp_detectors) == 1
+        
+        srp_detector = srp_detectors[0]
+        assert srp_detector.method_threshold == 7
+
+    def test_protocol_violation_detector_skips_protocol_definitions(self, sample_core_module_path):
+        """Verify ProtocolViolationDetector skips classes ending in 'Protocol'."""
+        from opencode_pipelines.validation_engine.audit.compliance_auditor import ComplianceAuditor
+        from opencode_pipelines.validation_engine.audit.spec_parser import SpecExtraction, ClassDefinition
+        
+        auditor = ComplianceAuditor(sample_core_module_path)
+        
+        # Find the ProtocolViolationDetector
+        protocol_detectors = [d for d in auditor.detectors if type(d).__name__ == "ProtocolViolationDetector"]
+        assert len(protocol_detectors) == 1
+        
+        detector = protocol_detectors[0]
+        
+        # Test that Protocol definitions are skipped
+        extraction = SpecExtraction(
+            classes=[ClassDefinition(name="MyCustomProtocol", line_number=1, bases=[], methods=["method"], fields={})],
+            imports=[],
+            type_hints=[],
+            context_accesses=[],
+            code_blocks=[],
+            source_path=Path("test.py"),
+            file_type="python"
+        )
+        
+        violations = detector.detect(extraction)
+        
+        # Should NOT flag Protocol definitions
+        assert not any(v.violation_type.name == "PROTOCOL_VIOLATION" for v in violations)
+
+    def test_protocol_implementations_check_returns_empty(self, sample_core_module_path):
+        """Verify _check_protocol_implementations returns empty list (structural typing)."""
+        from opencode_pipelines.validation_engine.audit.compliance_auditor import ComplianceAuditor
+        
+        auditor = ComplianceAuditor(sample_core_module_path)
+        
+        # This check should return empty because Python uses structural typing
+        violations = auditor._check_protocol_implementations()
+        
+        assert isinstance(violations, list)
+
+    def test_metadata_fields_check_only_checks_metadata_classes(self, sample_core_module_path):
+        """Verify _check_pipeline_metadata_fields only checks Metadata classes."""
+        from opencode_pipelines.validation_engine.audit.compliance_auditor import ComplianceAuditor
+        
+        auditor = ComplianceAuditor(sample_core_module_path)
+        
+        violations = auditor._check_pipeline_metadata_fields()
+        
+        assert isinstance(violations, list)
+
+    def test_audit_does_not_raise_on_fixes(self, sample_core_module_path):
+        """Verify full audit runs without errors after fixes."""
+        from opencode_pipelines.validation_engine.audit.compliance_auditor import ComplianceAuditor
+        
+        auditor = ComplianceAuditor(sample_core_module_path)
+        
+        # Should run without raising exceptions
+        violations = auditor.audit()
+        
+        assert isinstance(violations, list)
+

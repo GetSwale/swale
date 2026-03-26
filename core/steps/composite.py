@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     from opencode_pipelines.core.models import PipelineContext
 
 
-
 @dataclass(frozen=False)
 class LoopIterationContext:
     """Local context for loop iterations that reduces global state pollution.
@@ -222,7 +221,9 @@ class LoopSequence(CompositeStep):
                     pass
         return False
 
-    def _execute(self, ctx: PipelineContext[object]) -> ExecutionResult[PipelineContext[object]]:
+    def _execute(
+        self, ctx: PipelineContext[object]
+    ) -> ExecutionResult[PipelineContext[object]]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:
@@ -238,7 +239,9 @@ class LoopSequence(CompositeStep):
         result: PipelineContext[object] = executor.execute(self, ctx)
         return ExecutionResult(success=True, data=result)
 
-    def _get_iteration_value(self, ctx: PipelineContext[object], iteration_attr: str) -> int:
+    def _get_iteration_value(
+        self, ctx: PipelineContext[object], iteration_attr: str
+    ) -> int:
         if hasattr(ctx, "dynamic_fields") and iteration_attr in ctx.dynamic_fields:
             value = ctx.dynamic_fields[iteration_attr]
             return int(value) if isinstance(value, (int, float)) else 0
@@ -283,9 +286,7 @@ class StepSequence(CompositeStep):
         self.steps.append(step)
         return self
 
-    def add_sequence(
-        self, sequence: StepSequence | LoopSequence
-    ) -> StepSequence:
+    def add_sequence(self, sequence: StepSequence | LoopSequence) -> StepSequence:
         """Add a nested StepSequence or LoopSequence to this sequence.
 
         Args:
@@ -297,7 +298,9 @@ class StepSequence(CompositeStep):
         self.steps.append(sequence)
         return self
 
-    def _execute(self, ctx: PipelineContext[object]) -> ExecutionResult[PipelineContext[object]]:
+    def _execute(
+        self, ctx: PipelineContext[object]
+    ) -> ExecutionResult[PipelineContext[object]]:
         """Internal execution method. Called by executor or standalone runners.
 
         Args:

@@ -140,7 +140,9 @@ class PipelineExecutor:
 
         self._middleware_chain.add(CheckpointMiddleware[object]())
 
-    def _get_iteration_value(self, ctx: PipelineContext[object], iteration_attr: str) -> int:
+    def _get_iteration_value(
+        self, ctx: PipelineContext[object], iteration_attr: str
+    ) -> int:
         """Get iteration value from context, supporting both dynamic_fields and direct attributes.
 
         Args:
@@ -219,7 +221,9 @@ class PipelineExecutor:
 
             raise
 
-    def _visit(self, step: BaseStep[object], ctx: PipelineContext[object]) -> PipelineContext[object]:
+    def _visit(
+        self, step: BaseStep[object], ctx: PipelineContext[object]
+    ) -> PipelineContext[object]:
         """Dispatch execution to registered strategy.
 
         This method uses type-erased signatures to work with StrategyRegistry[object].
@@ -351,28 +355,27 @@ class PipelineExecutor:
         if isinstance(result, ExecutionResult):
             if not result.success:
                 # Store error in context metadata for pipeline inspection
-                # Access error_history and last_error directly from ctx.metadata (typed as T)
-                # to avoid Protocol vs generic type parameter incompatibility
+                from opencode_pipelines.core.interfaces.metadata import MetadataProtocol
+
                 current_meta = ctx.metadata
-                if current_meta is not None:
-                    # Runtime validation (_validate_metadata_protocol) ensures current_meta has
-                    # error_history, last_error, and replace() methods
-                    # Type cast needed because ctx.metadata is typed as 'object' but we've
-                    # validated it implements the required protocol at runtime
-                    meta_with_errors = current_meta
-                    new_error_history = meta_with_errors.error_history + (  # type: ignore[attr-defined]
+                if current_meta is not None and isinstance(
+                    current_meta, MetadataProtocol
+                ):
+                    new_error_history = current_meta.error_history + (
                         [result.error] if result.error else []
                     )
                     new_last_error = result.error
-                    # Use replace method on concrete metadata type
-                    updated_meta = meta_with_errors.replace(  # type: ignore[attr-defined]
+                    updated_meta = current_meta.replace(
                         error_history=new_error_history, last_error=new_last_error
                     )
                     return ctx.replace(metadata=updated_meta)
 
             # Success case - return data field if present
-            if result.data is not None:
-                return result.data  # type: ignore[no-any-return]
+            if result.data is not None and isinstance(result.data, PipelineContext):
+                # result.data is typed as T | None where T=object in Executor.__init__
+                # Narrow to PipelineContext[object] via isinstance check (structural typing)
+                context_result: PipelineContext[object] = result.data
+                return context_result
 
             return ctx
 
@@ -451,7 +454,9 @@ class PipelineExecutor:
             self._trace.steps_skipped.append(slug)
 
 
-def run_pipeline(blueprint: BaseStep[object], ctx: PipelineContext[object]) -> PipelineContext[object]:
+def run_pipeline(
+    blueprint: BaseStep[object], ctx: PipelineContext[object]
+) -> PipelineContext[object]:
     """Run a pipeline with the executor.
 
     This function uses type-erased signatures for compatibility with heterogeneous

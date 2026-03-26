@@ -33,7 +33,7 @@ class TestViolationCountBaseline:
         )
         
         # Should detect a reasonable number based on known issues in core module
-        # This threshold was established from baseline run (60 violations)
+        # Updated threshold after fixing detector behavior (32 total expected)
         assert len(violations) >= 30, (
             f"Expected at least 30 violations but found {len(violations)}. "
             "This suggests regression in detection capability."

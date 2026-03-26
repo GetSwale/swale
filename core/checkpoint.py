@@ -942,7 +942,9 @@ def apply_loop_counters_to_context(ctx: CtxVar, counters: dict[str, int]) -> Non
         object.__setattr__(ctx, attr_name, value)
 
 
-def filter_non_serializable(obj: object) -> dict[str, object] | list[object] | str | int | float | bool | None:
+def filter_non_serializable(
+    obj: object,
+) -> dict[str, object] | list[object] | str | int | float | bool | None:
     """Recursively convert non-serializable objects to JSON-compatible format.
 
     This handles Path objects by converting them to strings and recursively processes nested structures."""

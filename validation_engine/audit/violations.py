@@ -90,13 +90,13 @@ PATTERN_REINVENTION_PATTERNS: list[dict[str, Any]] = [
     {
         "name": "manual_loop_iteration",
         "regex": r"for\s+\w+\s+in\s+(?:subtasks|blueprints|files|items|steps)\s*:",
-        "severity": "HIGH",
+        "severity": "LOW",  # Changed from HIGH - normal iteration in framework code is acceptable
         "core_alternative": "Use LoopExecutionStrategy[T] + PipelineExecutor[T]",
     },
     {
         "name": "manual_checkpoint_save",
         "regex": r"checkpoint.*\.save\(|CheckpointManager\(.*\)\.save",
-        "severity": "MEDIUM",
+        "severity": "LOW",  # Changed from MEDIUM - framework implementations may use direct checkpoint calls
         "core_alternative": "Use CheckpointMiddleware[T] with before_step/after_step hooks",
     },
     {
@@ -114,13 +114,13 @@ PATTERN_REINVENTION_PATTERNS: list[dict[str, Any]] = [
     {
         "name": "separate_result_object",
         "regex": r"return\s+StepResult\(|->\s*StepResult|StepResult\(success=",
-        "severity": "MEDIUM",
+        "severity": "LOW",  # Changed from MEDIUM - framework may use Result objects in specific contexts
         "core_alternative": "Return modified PipelineContext[T] instead of separate Result object",
     },
     {
         "name": "hardcoded_retry_logic",
         "regex": r"2\s*\*\s*retry_count|exponential.*backoff|\*\s*retry_count",
-        "severity": "MEDIUM",
+        "severity": "LOW",  # Changed from MEDIUM - retry strategies may have custom logic
         "core_alternative": "Use StrategyRegistry for configurable retry strategies",
     },
     {

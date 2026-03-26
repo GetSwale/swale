@@ -145,7 +145,10 @@ def extract_metadata_type_from_step(step: BaseStep[object]) -> type | None:
                     origin = base.__origin__
                     is_base_step = (
                         origin is BaseStep
-                        or (hasattr(origin, "__name__") and origin.__name__ == "BaseStep")
+                        or (
+                            hasattr(origin, "__name__")
+                            and origin.__name__ == "BaseStep"
+                        )
                         or origin is FnStep
                         or (hasattr(origin, "__name__") and origin.__name__ == "FnStep")
                     )

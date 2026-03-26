@@ -67,9 +67,7 @@ class TestFnStepErrorHandling(TestFnStepBase):
         def failing_fn(ctx: PipelineContext[object]) -> NoReturn:
             raise ValueError("Test error")
 
-        step: FnStep[object] = FnStep(
-            name="Failing", slug="failing", fn=failing_fn
-        )
+        step: FnStep[object] = FnStep(name="Failing", slug="failing", fn=failing_fn)
         ctx: PipelineContext[object] = self._create_mock_context()
 
         result = step._execute(ctx)
@@ -85,17 +83,13 @@ class TestFnStepContainsSlug(TestFnStepBase):
     def test_contains_slug_matches_own_slug(self) -> None:
         """FnStep.contains_slug() returns True for own slug."""
 
-        step: FnStep[object] = FnStep(
-            name="Test", slug="test_slug", fn=lambda ctx: ctx
-        )
+        step: FnStep[object] = FnStep(name="Test", slug="test_slug", fn=lambda ctx: ctx)
 
         assert step.contains_slug("test_slug") is True
 
     def test_contains_slug_false_for_other_slugs(self) -> None:
         """FnStep.contains_slug() returns False for other slugs."""
 
-        step: FnStep[object] = FnStep(
-            name="Test", slug="test_slug", fn=lambda ctx: ctx
-        )
+        step: FnStep[object] = FnStep(name="Test", slug="test_slug", fn=lambda ctx: ctx)
 
         assert step.contains_slug("other_slug") is False

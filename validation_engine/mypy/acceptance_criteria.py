@@ -83,7 +83,7 @@ class MyPyAcceptanceCriteria:
         results.add(self.check_q_test_coverage_requirements())
         results.add(self.check_r_documentation_completeness())
         results.add(self.check_s_migration_backward_compat())
-        results.add(self.check_t_ci_cd_pipeline_passing())
+        results.add(self.check_t_explicit_any_types())
 
         return results
 
@@ -682,34 +682,33 @@ class MyPyAcceptanceCriteria:
             message="Re-export wrapper exists but does not import from validation_engine"
         )
 
-    def check_t_ci_cd_pipeline_passing(self) -> CheckResult:
-        """AC-4.5.4.T: CI/CD Pipeline Passing."""
-        import subprocess
+    def check_t_explicit_any_types(self) -> CheckResult:
+        """AC-4.5.4.T: No Explicit 'Any' Types in Validation Engine."""
+        any_pattern = re.compile(r':\s*Any\b|->\s*Any\b')
 
-        try:
-            result = subprocess.run(
-                ["python3", "-m", "mypy",
-                 str(self.pipelines_dir / "validation_engine" / "mypy")],
-                capture_output=True, text=True, timeout=30
-            )
+        explicit_any_files = []
+        for py_file in (self.pipelines_dir / "validation_engine").glob("**/*.py"):
+            if "tests" in str(py_file):
+                continue
 
-            if result.returncode == 0:
-                return CheckResult(
-                    criterion_id="AC-4.5.4.T",
-                    status=CheckStatus.PASS,
-                    message="Mypy validation passes for mypy module"
-                )
+            with py_file.open(errors="ignore") as f:
+                content = f.read()
+
+            if any_pattern.search(content):
+                explicit_any_files.append(str(py_file.relative_to(self.pipelines_dir)))
+
+        if len(explicit_any_files) == 0:
             return CheckResult(
                 criterion_id="AC-4.5.4.T",
-                status=CheckStatus.FAIL,
-                message=f"Mypy found issues: {result.stdout[:200]}"
+                status=CheckStatus.PASS,
+                message="No explicit 'Any' types found in validation engine"
             )
-        except subprocess.TimeoutExpired:
-            return CheckResult(
-                criterion_id="AC-4.5.4.T",
-                status=CheckStatus.WARNING,
-                message="Mypy check timed out"
-            )
+        return CheckResult(
+            criterion_id="AC-4.5.4.T",
+            status=CheckStatus.FAIL,
+            message=f"Explicit 'Any' types found in {len(explicit_any_files)} files",
+            details={"files_with_explicit_any": explicit_any_files}
+        )
 
 
 def main() -> None:

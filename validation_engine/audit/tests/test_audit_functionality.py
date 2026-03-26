@@ -184,4 +184,4 @@ class TestAPIResilience:
 @pytest.fixture
 def sample_core_module_path() -> Path:
     """Return path to actual core module for testing."""
-    return Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+    return Path("/var/www/html/src/opencode_pipelines/core")
