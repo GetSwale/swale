@@ -29,11 +29,10 @@ SERVER_PORT = os.environ.get("OPENCODE_SERVER_PORT", "4096")
 SERVER_URL = f"http://localhost:{SERVER_PORT}"
 IMAGE = "ghcr.io/anomalyco/opencode"
 
-# Resolve PROJECT_ROOT:
-# Since this file is in .opencode/pipelines/src/opencode_pipelines/core/runner.py
-# The project root is 5 levels up.
+# Since this file is in src/opencode_pipelines/core/runner.py
+# The project root is 3 levels up.
 SCRIPT_DIR = Path(__file__).resolve().parent
-_env_root = os.environ.get("QA_PROJECT_ROOT")
+_env_root = os.environ.get("PROJECT_ROOT")
 
 if _env_root:
     PROJECT_ROOT = Path(_env_root).resolve()
@@ -44,7 +43,7 @@ else:
     elif Path("/var/www/html").exists() and (Path("/var/www/html") / "web").exists():
         PROJECT_ROOT = Path("/var/www/html")
     else:
-        PROJECT_ROOT = (SCRIPT_DIR / "../../../../..").resolve()
+        PROJECT_ROOT = (SCRIPT_DIR / "../../..").resolve()
 
 # We need the HOST project root for volume mounts if we are inside DDEV
 HOST_PROJECT_ROOT = os.environ.get("HOST_PROJECT_ROOT")
