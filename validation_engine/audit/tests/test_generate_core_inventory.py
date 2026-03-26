@@ -276,7 +276,7 @@ class TestInventoryScriptModes(unittest.TestCase):
         
         if not self.core_module.exists():
             # Try alternative path for DDEV
-            self.core_module = Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+            self.core_module = Path("/var/www/html/src/opencode_pipelines/core")
 
     def test_inventory_script_runs(self):
         """Test that inventory script executes without errors."""
@@ -353,7 +353,7 @@ class TestDirectoryFlag(unittest.TestCase):
         
         if not self.core_module.exists():
             # Try alternative path for DDEV
-            self.core_module = Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+            self.core_module = Path("/var/www/html/src/opencode_pipelines/core")
 
     def test_directory_flag_scans_qa(self):
         """Test that --directory flag can scan QA module."""
@@ -363,7 +363,7 @@ class TestDirectoryFlag(unittest.TestCase):
             self.skipTest("Required paths not available")
         
         # Use QA directory as alternative to core for testing
-        qa_dir = Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/qa")
+        qa_dir = Path("/var/www/html/src/opencode_pipelines/qa")
         
         result = subprocess.run(
             ["python3", str(self.script_path), "--directory", str(qa_dir)],
@@ -386,7 +386,7 @@ class TestDirectoryFlag(unittest.TestCase):
             self.skipTest("Required paths not available")
         
         # Use QA steps directory
-        steps_dir = Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/qa/steps")
+        steps_dir = Path("/var/www/html/src/opencode_pipelines/qa/steps")
         
         result = subprocess.run(
             ["python3", str(self.script_path), "--directory", str(steps_dir)],
@@ -417,7 +417,7 @@ class TestFiltering(unittest.TestCase):
         
         if not self.core_module.exists():
             # Try alternative path for DDEV
-            self.core_module = Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+            self.core_module = Path("/var/www/html/src/opencode_pipelines/core")
 
     def test_file_filter(self):
         """Test filtering by single file."""

@@ -55,7 +55,7 @@ class TestAPIResilience:
         # This is a structural test - we verify the auditor initializes without errors
         # and discovers classes dynamically
         
-        core_path = Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+        core_path = Path("/var/www/html/src/opencode_pipelines/core")
         auditor = ComplianceAuditor(core_path)
         
         # Spec classes should be discovered, not hardcoded
@@ -70,7 +70,7 @@ class TestAPIResilience:
         # This tests the _find_protocol_implementations method which scans source code
         # to find classes inheriting from protocols
         
-        core_path = Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+        core_path = Path("/var/www/html/src/opencode_pipelines/core")
         auditor = ComplianceAuditor(core_path)
         
         # Try to find implementations for StepProtocol (or similar)
@@ -106,7 +106,7 @@ class TestAPIResilience:
 @pytest.fixture
 def auditor() -> ComplianceAuditor:
     """Create a ComplianceAuditor instance for testing."""
-    core_path = Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+    core_path = Path("/var/www/html/src/opencode_pipelines/core")
     return ComplianceAuditor(core_path)
 
 

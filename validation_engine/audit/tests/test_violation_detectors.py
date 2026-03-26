@@ -17,6 +17,7 @@ try:
         PatternReinventionDetector,
         SRPDetector,
     )
+    from opencode_pipelines.validation_engine.audit.core_scanner import CoreClassInfo
     DETECTORS_AVAILABLE = True
 except ImportError:
     DETECTORS_AVAILABLE = False
@@ -183,12 +184,34 @@ class TestProtocolViolationDetector:
         """Create a protocol violation detector."""
         return ProtocolViolationDetector(scanner)
 
-    def test_detects_concrete_instead_of_protocol(self, detector):
-        """Verify protocol violation detection."""
+    def test_detects_concrete_instead_of_protocol(self, scanner):
+        """Verify protocol violation detection for non-Protocol classes."""
         from opencode_pipelines.validation_engine.audit.spec_parser import SpecExtraction, ClassDefinition
         
+        # Add StepExecutor as a protocol in core (the scanner fixture has StepProtocol)
+        class MockScannerWithStepExecutor:
+            def find_class(self, class_name: str):
+                if class_name == "StepExecutor":
+                    return CoreClassInfo(
+                        name="StepExecutor",
+                        file_path="core/protocols.py",
+                        line_number=20,
+                        purpose="Protocol for step execution",
+                        key_methods=["execute"],
+                        fields={},
+                        is_protocol=True,
+                    )
+                # Fall back to original scanner's classes
+                for cls in scanner.classes:
+                    if cls.name == class_name:
+                        return cls
+                return None
+        
+        detector = ProtocolViolationDetector(MockScannerWithStepExecutor())
+        
+        # Use a class name that doesn't end in "Protocol" - these should still be detected
         extraction = SpecExtraction(
-            classes=[ClassDefinition(name="StepProtocol", line_number=1, bases=[], methods=["execute"], fields={})],
+            classes=[ClassDefinition(name="StepExecutor", line_number=1, bases=[], methods=["execute"], fields={})],
             imports=[],
             type_hints=[],
             context_accesses=[],
@@ -421,3 +444,234 @@ class TestSRPDetector:
         violations = detector.detect(extraction)
         
         assert not any(v.violation_type.name == "SRP_VIOLATION" for v in violations)
+
+    def test_default_threshold_is_7(self, scanner):
+        """Verify SRPDetector default threshold is 7 methods (not 5)."""
+        
+        # Create detector with default threshold
+        detector = SRPDetector(scanner)
+        
+        assert detector.method_threshold == 7
+
+    def test_excludes_protocol_classes_from_srp_check(self, scanner):
+        """Verify Protocol classes are excluded from SRP violations."""
+        from opencode_pipelines.validation_engine.audit.spec_parser import SpecExtraction, ClassDefinition
+        
+        # Create detector with fixture scanner
+        detector = SRPDetector(scanner)
+        
+        # Create a protocol class with many methods (should NOT be flagged)
+        extraction = SpecExtraction(
+            classes=[ClassDefinition(name="MyProtocol", line_number=1, bases=[], methods=["method" + str(i) for i in range(10)], fields={})],
+            imports=[],
+            type_hints=[],
+            context_accesses=[],
+            code_blocks=[],
+            source_path=Path("test.py"),
+            file_type="python"
+        )
+        
+        violations = detector.detect(extraction)
+        
+        # Protocol classes should be excluded even with many methods
+        assert not any(v.violation_type.name == "SRP_VIOLATION" for v in violations)
+
+    def test_threshold_7_allows_up_to_6_methods(self):
+        """Verify threshold of 7 allows classes with up to 6 methods."""
+        from opencode_pipelines.validation_engine.audit.spec_parser import SpecExtraction, ClassDefinition
+        
+        class MockScanner:
+            def count_class_methods(self, class_name: str) -> int:
+                return 6
+            
+            def find_class(self, class_name: str):
+                return None
+        
+        detector = SRPDetector(MockScanner(), method_threshold=7)
+        
+        extraction = SpecExtraction(
+            classes=[ClassDefinition(name="ClassWithSixMethods", line_number=1, bases=[], methods=["m" + str(i) for i in range(6)], fields={})],
+            imports=[],
+            type_hints=[],
+            context_accesses=[],
+            code_blocks=[],
+            source_path=Path("test.py"),
+            file_type="python"
+        )
+        
+        violations = detector.detect(extraction)
+        
+        assert not any(v.violation_type.name == "SRP_VIOLATION" for v in violations)
+
+    def test_threshold_7_flags_classes_with_8_plus_methods(self, scanner):
+        """Verify threshold of 7 flags classes with 8+ methods."""
+        from opencode_pipelines.validation_engine.audit.spec_parser import SpecExtraction, ClassDefinition
+        
+        class MockScanner:
+            def count_class_methods(self, class_name: str) -> int:
+                return 8
+            
+            def find_class(self, class_name: str):
+                return None
+        
+        detector = SRPDetector(MockScanner(), method_threshold=7)
+        
+        extraction = SpecExtraction(
+            classes=[ClassDefinition(name="ClassWithEightMethods", line_number=1, bases=[], methods=["m" + str(i) for i in range(8)], fields={})],
+            imports=[],
+            type_hints=[],
+            context_accesses=[],
+            code_blocks=[],
+            source_path=Path("test.py"),
+            file_type="python"
+        )
+        
+        violations = detector.detect(extraction)
+        
+        assert any(v.violation_type.name == "SRP_VIOLATION" for v in violations)
+
+
+@pytest.mark.skipif(
+    not DETECTORS_AVAILABLE,
+    reason="violation_detectors module not yet created"
+)
+class TestProtocolViolationDetectorFix:
+    """Tests for ProtocolViolationDetector fix - skipping Protocol definitions."""
+
+    @pytest.fixture
+    def scanner(self):
+        """Create mock scanner with protocols."""
+        from opencode_pipelines.validation_engine.audit.core_scanner import CoreClassInfo
+        
+        class MockScanner:
+            def __init__(self):
+                self.classes = [
+                    CoreClassInfo(
+                        name="CommandRunnerProtocol",
+                        file_path="core/protocols.py",
+                        line_number=20,
+                        purpose="Protocol for command execution",
+                        key_methods=["execute"],
+                        fields={},
+                        is_protocol=True,
+                    ),
+                ]
+            
+            def find_class(self, class_name: str):
+                for cls in self.classes:
+                    if cls.name == class_name:
+                        return cls
+                return None
+        
+        return MockScanner()
+
+    @pytest.fixture
+    def detector(self, scanner) -> ProtocolViolationDetector:
+        """Create a protocol violation detector."""
+        return ProtocolViolationDetector(scanner)
+
+    def test_skips_protocol_definitions(self, detector):
+        """Verify Protocol definitions themselves are NOT flagged as violations."""
+        from opencode_pipelines.validation_engine.audit.spec_parser import SpecExtraction, ClassDefinition
+        
+        # A class ending in "Protocol" should be skipped even if it has only methods
+        extraction = SpecExtraction(
+            classes=[ClassDefinition(name="CommandRunnerProtocol", line_number=1, bases=[], methods=["execute"], fields={})],
+            imports=[],
+            type_hints=[],
+            context_accesses=[],
+            code_blocks=[],
+            source_path=Path("test.py"),
+            file_type="python"
+        )
+        
+        violations = detector.detect(extraction)
+        
+        # Should NOT flag Protocol definitions as violations
+        assert not any(v.violation_type.name == "PROTOCOL_VIOLATION" for v in violations)
+
+    def test_still_detects_non_protocol_concrete_classes(self, scanner):
+        """Verify non-Protocol classes with only methods are still detected."""
+        from opencode_pipelines.validation_engine.audit.spec_parser import SpecExtraction, ClassDefinition
+        
+        class MockScanner:
+            def find_class(self, class_name: str):
+                # Return CommandExecutor as a protocol in core (should be used instead of concrete)
+                if class_name == "CommandExecutor":
+                    return CoreClassInfo(
+                        name="CommandExecutor",
+                        file_path="core/protocols.py",
+                        line_number=20,
+                        purpose="Protocol for command execution",
+                        key_methods=["execute"],
+                        fields={},
+                        is_protocol=True,
+                    )
+                return None
+        
+        detector = ProtocolViolationDetector(MockScanner())
+        
+        # A concrete class (not ending in "Protocol") with only methods should be flagged
+        extraction = SpecExtraction(
+            classes=[ClassDefinition(name="CommandExecutor", line_number=1, bases=[], methods=["execute"], fields={})],
+            imports=[],
+            type_hints=[],
+            context_accesses=[],
+            code_blocks=[],
+            source_path=Path("test.py"),
+            file_type="python"
+        )
+        
+        violations = detector.detect(extraction)
+        
+        # Should flag concrete classes that should be protocols
+        assert any(v.violation_type.name == "PROTOCOL_VIOLATION" for v in violations)
+
+    def test_mixed_protocol_and_concrete_classes(self, scanner):
+        """Verify mixed list handles both Protocol and concrete correctly."""
+        from opencode_pipelines.validation_engine.audit.spec_parser import SpecExtraction, ClassDefinition
+        
+        # Create a scanner that has TaskRunner as a protocol in core
+        class MockScannerWithTaskRunner:
+            def find_class(self, class_name: str):
+                if class_name == "TaskRunner":
+                    return CoreClassInfo(
+                        name="TaskRunner",
+                        file_path="core/protocols.py",
+                        line_number=30,
+                        purpose="Protocol for task running",
+                        key_methods=["run"],
+                        fields={},
+                        is_protocol=True,
+                    )
+                # Fall back to original scanner's classes
+                for cls in scanner.classes:
+                    if cls.name == class_name:
+                        return cls
+                return None
+        
+        detector = ProtocolViolationDetector(MockScannerWithTaskRunner())
+        
+        extraction = SpecExtraction(
+            classes=[
+                # Protocol definition - should be skipped
+                ClassDefinition(name="StepProtocol", line_number=1, bases=[], methods=["execute"], fields={}),
+                # Concrete class with only methods - should be flagged  
+                ClassDefinition(name="TaskRunner", line_number=5, bases=[], methods=["run"], fields={}),
+                # Another Protocol definition - should be skipped
+                ClassDefinition(name="GatingProtocol", line_number=10, bases=[], methods=["gate"], fields={}),
+            ],
+            imports=[],
+            type_hints=[],
+            context_accesses=[],
+            code_blocks=[],
+            source_path=Path("test.py"),
+            file_type="python"
+        )
+        
+        violations = detector.detect(extraction)
+        
+        # Should only flag TaskRunner, not the Protocol definitions
+        protocol_violations = [v for v in violations if v.violation_type.name == "PROTOCOL_VIOLATION"]
+        assert len(protocol_violations) == 1
+        assert "TaskRunner" in str(protocol_violations[0].message)

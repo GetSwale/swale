@@ -57,7 +57,7 @@ def sample_core_module_path() -> Path:
     Uses the actual core module from the test environment.
     """
     # Use the actual core module path that tests expect
-    return Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+    return Path("/var/www/html/src/opencode_pipelines/core")
 
 
 @pytest.fixture
@@ -86,7 +86,7 @@ def full_compliance_auditor(sample_core_module_path: Path) -> "ComplianceAuditor
 def mock_core_module_path() -> Path:
     """Return path to mock core module directory for unit testing."""
     # Use same path as sample but tests use this name for clarity
-    return Path("/var/www/html/.opencode/pipelines/src/opencode_pipelines/core")
+    return Path("/var/www/html/src/opencode_pipelines/core")
 
 
 @pytest.fixture

@@ -355,8 +355,8 @@ class TestMetadataTypeExtraction:
         # SUPPRESS: TypeVar is valid return when class __orig_bases__ has unbound type param
         from typing import TypeVar
 
-        assert extracted is None or extracted is object or isinstance(
-            extracted, TypeVar
+        assert (
+            extracted is None or extracted is object or isinstance(extracted, TypeVar)
         )
 
     def test_extract_type_from_context_with_none_metadata(self) -> None:

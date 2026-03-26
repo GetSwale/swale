@@ -43,7 +43,9 @@ class TestExecutionResultCreation:
         from opencode_pipelines.core.models.execution_result import ExecutionResult
 
         original: ExecutionResult[str] = ExecutionResult(success=True, data="original")
-        modified: ExecutionResult[str] = dc_replace(original, success=False, data="modified")
+        modified: ExecutionResult[str] = dc_replace(
+            original, success=False, data="modified"
+        )
 
         # Original should be unchanged (frozen)
         assert original.success is True
@@ -76,7 +78,9 @@ class TestExecutionResultShouldRetry:
         from opencode_pipelines.core.models.execution_result import ExecutionResult
 
         metadata = ResultMetadata.from_dict({"retryable": True})
-        result: ExecutionResult[str] = ExecutionResult(success=False, error=None, metadata=metadata)
+        result: ExecutionResult[str] = ExecutionResult(
+            success=False, error=None, metadata=metadata
+        )
         assert result.should_retry is True
 
     def test_should_retry_false_with_explicit_non_retryable(self) -> None:
@@ -84,5 +88,7 @@ class TestExecutionResultShouldRetry:
         from opencode_pipelines.core.models.execution_result import ExecutionResult
 
         metadata = ResultMetadata.from_dict({"retryable": False})
-        result: ExecutionResult[str] = ExecutionResult(success=False, error=None, metadata=metadata)
+        result: ExecutionResult[str] = ExecutionResult(
+            success=False, error=None, metadata=metadata
+        )
         assert result.should_retry is False

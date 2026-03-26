@@ -14,7 +14,6 @@ if TYPE_CHECKING:
     from opencode_pipelines.core.steps.base import BaseStep
 
 
-
 class LoopExecutionStrategy(ExecutionStrategy):
     """Execution strategy for LoopSequence instances.
 
@@ -174,7 +173,9 @@ class LoopExecutionStrategy(ExecutionStrategy):
                     wrapped_seq = StepSequence()
                     for s in loop_step.steps:
                         wrapped_seq.add_step(s)
-                    seq_strategy: SequenceExecutionStrategy = SequenceExecutionStrategy()
+                    seq_strategy: SequenceExecutionStrategy = (
+                        SequenceExecutionStrategy()
+                    )
                     context = seq_strategy.execute(wrapped_seq, context, executor)
                 else:
                     context = executor._visit(loop_step.steps, context)
@@ -203,7 +204,9 @@ class LoopExecutionStrategy(ExecutionStrategy):
 
         return context
 
-    def _get_iteration_value(self, ctx: PipelineContext[object], iteration_attr: str) -> int:
+    def _get_iteration_value(
+        self, ctx: PipelineContext[object], iteration_attr: str
+    ) -> int:
         """Get iteration value from context.
 
         Args:
