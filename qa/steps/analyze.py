@@ -41,7 +41,7 @@ def run(ctx: QACtx) -> ExecutionResult[QACtx]:
 
 def main(runner: CommandRunner | None = None) -> None:
     from opencode_pipelines.core.gating import create_gating_manager_from_context
-    from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.models import PipelineContext
 
     parser = argparse.ArgumentParser()
     parser.add_argument("php_file")

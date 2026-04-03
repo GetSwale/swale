@@ -4,7 +4,7 @@ from typing import TypeVar
 if __name__ != "__main__":
     from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.models.execution_result import ExecutionResult
-    from opencode_pipelines.core.models.models import PipelineMetadata
+    from opencode_pipelines.core.models import PipelineMetadata
     from opencode_pipelines.core.pipeline_registry import PipelineRegistry
     from opencode_pipelines.core.steps.base import BaseStep
 

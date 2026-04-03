@@ -21,7 +21,7 @@ from opencode_pipelines.core.models import (
     PlanStatus,
     ValidationStatus,
 )
-from opencode_pipelines.core.models.models import PipelineState
+from opencode_pipelines.core.models import PipelineState
 
 
 class PlanFile:

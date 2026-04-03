@@ -21,9 +21,11 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from opencode_pipelines.core.checkpoint import (
+from opencode_pipelines.core.models import (
     CheckpointMetadata,
     StateCheckpoint,
+)
+from opencode_pipelines.core.utils.checkpoint_utils import (
     apply_loop_counters_to_context,
     extract_loop_counters_from_context,
     filter_non_serializable,
@@ -328,8 +330,8 @@ class TestLoopCounterExtraction:
         ctx.non_integer_iteration = "should_skip"
 
         with (
-            patch("opencode_pipelines.core.checkpoint.dir") as mock_dir,
-            patch("opencode_pipelines.core.checkpoint.getattr") as mock_getattr,
+            patch("opencode_pipelines.core.utils.checkpoint_utils.dir") as mock_dir,
+            patch("opencode_pipelines.core.utils.checkpoint_utils.getattr") as mock_getattr,
         ):
             mock_dir.return_value = [
                 "strategic_iteration",

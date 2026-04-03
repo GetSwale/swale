@@ -79,25 +79,6 @@ class TestRehydrationLogic:
         # Core fields still updated (partial success)
         assert ctx.total_loops == 10
 
-    def test_update_statuses_raises_not_implemented(self) -> None:
-        """Verify that core's update_statuses() raises NotImplementedError.
-
-        Status tracking is domain-specific and should never be called from core.
-        """
-        runner = MagicMock(spec=CommandRunnerProtocol)
-        metadata = QAMetadata()
-
-        ctx: PipelineContext[QAMetadata] = PipelineContext(
-            runner=runner,
-            plan=Path("plan.md"),
-            run_dir=Path("./run"),
-            metadata=metadata,
-        )
-
-        # Should raise NotImplementedError to prevent misuse
-        with pytest.raises(NotImplementedError):
-            ctx.update_statuses()
-
     def test_backward_compatibility_with_nested_metadata(self) -> None:
         """Verify rehydration works with both flat and nested checkpoint formats.
 

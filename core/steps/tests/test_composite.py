@@ -10,7 +10,7 @@ from opencode_pipelines.core.steps.composite import StepSequence
 from opencode_pipelines.core.steps.fn import FnStep
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.models import PipelineContext
 
 
 class TestStepSequenceAddStep:

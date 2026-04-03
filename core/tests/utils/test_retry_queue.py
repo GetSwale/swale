@@ -9,7 +9,7 @@ class TestRetryQueue:
     def test_add_and_debatch(self) -> None:
         """Test basic add/debatch workflow."""
         from opencode_pipelines.core.models import Priority
-        from opencode_pipelines.core.utils.retry_queue import RetryQueue
+        from opencode_pipelines.core.models import RetryQueue
 
         queue = RetryQueue()
         file_a = Path("src/a.py")
@@ -26,7 +26,7 @@ class TestRetryQueue:
     def test_max_retries_exceeded(self) -> None:
         """Test that files exceeding max retries are skipped."""
         from opencode_pipelines.core.models import Priority
-        from opencode_pipelines.core.utils.retry_queue import RetryQueue
+        from opencode_pipelines.core.models import RetryQueue
 
         queue = RetryQueue(max_retries=2)
         file_path = Path("src/test.py")
@@ -41,7 +41,7 @@ class TestRetryQueue:
     def test_no_duplicate_entries(self) -> None:
         """Test that same file isn't added twice."""
         from opencode_pipelines.core.models import Priority
-        from opencode_pipelines.core.utils.retry_queue import RetryQueue
+        from opencode_pipelines.core.models import RetryQueue
 
         queue = RetryQueue()
         file_path = Path("src/test.py")
@@ -59,7 +59,7 @@ class TestSingletonPattern:
 
     def test_get_retry_queue_returns_same_instance(self) -> None:
         """get_retry_queue() should return same instance across calls."""
-        from opencode_pipelines.core.utils.retry_queue import (
+        from opencode_pipelines.core.models import (
             get_retry_queue,
             reset_retry_queue,
         )
@@ -74,7 +74,7 @@ class TestSingletonPattern:
 
     def test_reset_retry_queue_clears_instance(self) -> None:
         """reset_retry_queue() should clear singleton instance."""
-        from opencode_pipelines.core.utils.retry_queue import (
+        from opencode_pipelines.core.models import (
             get_retry_queue,
             reset_retry_queue,
         )
@@ -93,7 +93,7 @@ class TestRetryQueueEdgeCases:
 
     def test_empty_queue_debatch(self) -> None:
         """Test debatch on empty queue returns empty list."""
-        from opencode_pipelines.core.utils.retry_queue import RetryQueue
+        from opencode_pipelines.core.models import RetryQueue
 
         queue = RetryQueue()
         batch = queue.debatch()
@@ -102,7 +102,7 @@ class TestRetryQueueEdgeCases:
     def test_empty_method(self) -> None:
         """Test empty() method returns True for empty queue."""
         from opencode_pipelines.core.models import Priority
-        from opencode_pipelines.core.utils.retry_queue import RetryQueue
+        from opencode_pipelines.core.models import RetryQueue
 
         queue = RetryQueue()
         assert queue.empty() is True
@@ -113,7 +113,7 @@ class TestRetryQueueEdgeCases:
     def test_remaining_count_method(self) -> None:
         """Test remaining_count() returns correct count."""
         from opencode_pipelines.core.models import Priority
-        from opencode_pipelines.core.utils.retry_queue import RetryQueue
+        from opencode_pipelines.core.models import RetryQueue
 
         queue = RetryQueue()
         assert queue.remaining_count() == 0
@@ -127,7 +127,7 @@ class TestRetryQueueEdgeCases:
     def test_mark_processed(self) -> None:
         """Test mark_processed prevents re-processing."""
         from opencode_pipelines.core.models import Priority
-        from opencode_pipelines.core.utils.retry_queue import RetryQueue
+        from opencode_pipelines.core.models import RetryQueue
 
         queue = RetryQueue()
         file_path = Path("test.py")
@@ -142,7 +142,7 @@ class TestRetryQueueEdgeCases:
     def test_priority_ordering_three_levels(self) -> None:
         """Test that all three priority levels are ordered correctly."""
         from opencode_pipelines.core.models import Priority
-        from opencode_pipelines.core.utils.retry_queue import RetryQueue
+        from opencode_pipelines.core.models import RetryQueue
 
         queue = RetryQueue()
         low_file = Path("low.py")
@@ -164,7 +164,7 @@ class TestRetryQueueEdgeCases:
     def test_retry_count_increment_on_duplicate(self) -> None:
         """Test that retry_count increments correctly on duplicate add."""
         from opencode_pipelines.core.models import Priority
-        from opencode_pipelines.core.utils.retry_queue import RetryQueue
+        from opencode_pipelines.core.models import RetryQueue
 
         queue = RetryQueue()
         file_path = Path("test.py")
@@ -181,7 +181,7 @@ class TestRetryQueueEdgeCases:
     def test_batch_size_limit(self) -> None:
         """Test that batch_size limits the number of files returned."""
         from opencode_pipelines.core.models import Priority
-        from opencode_pipelines.core.utils.retry_queue import RetryQueue
+        from opencode_pipelines.core.models import RetryQueue
 
         queue = RetryQueue(batch_size=2)
         file_a = Path("a.py")
@@ -201,7 +201,7 @@ class TestRetryQueueEdgeCases:
     def test_debatch_continues_after_skipping_exhausted_file(self) -> None:
         """Test that debatch continues processing after skipping exhausted files."""
         from opencode_pipelines.core.models import Priority
-        from opencode_pipelines.core.utils.retry_queue import RetryQueue
+        from opencode_pipelines.core.models import RetryQueue
 
         queue = RetryQueue(max_retries=2)
         exhausted_file = Path("exhausted.py")

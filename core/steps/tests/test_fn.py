@@ -5,7 +5,7 @@ from typing import NoReturn
 from unittest.mock import MagicMock
 
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps.fn import FnStep
 
 

@@ -418,7 +418,7 @@ def _module_root_from_php(php_file: Path, project_root: Path) -> str | None:
 
 
 if __name__ == "__main__":
-    from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.runner import CommandRunner
 
     if len(sys.argv) < 3:

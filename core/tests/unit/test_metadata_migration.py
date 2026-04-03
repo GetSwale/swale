@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from opencode_pipelines.core.models.models import PipelineContext, PipelineMetadata
+from opencode_pipelines.core.models import PipelineContext, PipelineMetadata
 
 
 class TestMetadataMigration:

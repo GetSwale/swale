@@ -39,7 +39,7 @@ class TestDiscoverBlueprintsMigration:
         from opencode_pipelines.blueprint_implementer.models import (
             BlueprintImplementerMetadata,
         )
-        from opencode_pipelines.core.models.models import PipelineContext
+        from opencode_pipelines.core.models import PipelineContext
 
         step = DiscoverBlueprints()
         ctx = PipelineContext(
@@ -57,7 +57,7 @@ class TestDiscoverBlueprintsMigration:
         from opencode_pipelines.blueprint_implementer.models import (
             BlueprintImplementerMetadata,
         )
-        from opencode_pipelines.core.models.models import PipelineContext
+        from opencode_pipelines.core.models import PipelineContext
 
         step = DiscoverBlueprints()
         ctx = PipelineContext(

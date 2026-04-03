@@ -7,7 +7,7 @@ from enum import Enum
 from pathlib import Path
 from typing import TypeVar
 
-from opencode_pipelines.core.checkpoint import (
+from opencode_pipelines.core.models import (
     AuditEntry,
     StepState,
     StepStateManager,

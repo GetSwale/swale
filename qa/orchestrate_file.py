@@ -214,7 +214,7 @@ def run_pipeline(
 
     # Check for existing checkpoints before starting
     if ctx.start_at is not None and hasattr(ctx, "run_dir"):
-        from opencode_pipelines.core.checkpoint import StateCheckpoint
+        from opencode_pipelines.core.models import StateCheckpoint
 
         checkpoint = StateCheckpoint.load_latest(Path(str(ctx.run_dir)))
         if checkpoint:

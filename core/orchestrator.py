@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
-    from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
     from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 
@@ -65,7 +65,7 @@ class PipelineOrchestrator:
         Returns:
             PipelineContext[T] with generic metadata type parameter
         """
-        from opencode_pipelines.core.models.models import PipelineContext
+        from opencode_pipelines.core.models import PipelineContext
 
         assert self.runner is not None, "Runner must be provided to orchestrator"
         assert plan is not None, "plan is required"

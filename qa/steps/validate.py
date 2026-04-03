@@ -217,7 +217,7 @@ def main(runner: CommandRunner | None = None) -> None:
     """
     import argparse
 
-    from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.models import PipelineContext
 
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")
