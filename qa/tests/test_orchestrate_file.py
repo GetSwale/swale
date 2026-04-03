@@ -21,8 +21,8 @@ from opencode_pipelines.core.domain_types import (
     ValidationStatus,
 )
 import opencode_pipelines.core.models as p_models
-import opencode_pipelines.core.plan as p_plan
-from opencode_pipelines.core.plan import PlanFile
+import opencode_pipelines.qa.plan as p_plan
+from opencode_pipelines.qa.plan import PlanFile
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.tests.conftest import FakeRunner
 import opencode_pipelines.core.utils as p_utils

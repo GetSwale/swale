@@ -25,7 +25,7 @@ from opencode_pipelines.core.domain_types import PlanStatus
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.models.metadata import ResultMetadata as Metadata
-from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
+from opencode_pipelines.qa.plan import PlanFile, snapshot_plan, validate_plan_detailed
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.qa.models import QACtx, QAMetadata

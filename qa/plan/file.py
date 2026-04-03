@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from opencode_pipelines.core.plan.schema import StateSchema
+    from opencode_pipelines.qa.plan.schema import QAPlanSchema
 
 
 # Import PipelineState at module level to avoid circular dependency issues
@@ -36,11 +36,11 @@ class PlanFile:
         schema: Schema defining how to map markdown fields to state
     """
 
-    def __init__(self, path: Path, schema: StateSchema | None = None) -> None:
-        from opencode_pipelines.core.plan.schema import DefaultSchema
+    def __init__(self, path: Path, schema: QAPlanSchema | None = None) -> None:
+        from opencode_pipelines.qa.plan.schema import QASchema
 
         self.path = path
-        self.schema = schema or DefaultSchema()
+        self.schema = schema or QASchema()
 
     def read_state(self) -> PipelineState:
         """Parses the markdown file to extract PipelineState.

@@ -6,10 +6,10 @@ from opencode_pipelines.core.models import (
     PipelineContext,
     PlanStatus,
 )
-from opencode_pipelines.core.plan import PlanFile
+from opencode_pipelines.qa.plan import PlanFile
 from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.qa.pipeline import QAPipeline
-from opencode_pipelines.qa.plan_validator import QASchema
+from opencode_pipelines.qa.plan.schema import QASchema
 
 
 def test_metadata_sync_from_plan_file(tmp_path: Path) -> None:

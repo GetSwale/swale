@@ -128,12 +128,6 @@ def enforce_tests_only_diff(ctx: PipelineContext[object]) -> bool:
         for file_path in bad:
             print(f"  - {file_path}")
 
-        from opencode_pipelines.core.plan import PlanFile
-
-        log_msg = ", ".join(bad)
-        PlanFile(ctx.plan).append_activity(
-            f"Orchestrator: Diff Gate failed (non-test files modified: {log_msg})"
-        )
         return False
 
     return True
