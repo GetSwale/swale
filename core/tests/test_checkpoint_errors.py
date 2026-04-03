@@ -21,6 +21,11 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from opencode_pipelines.core.domain_types import (
+    ImplementationStatus,
+    PlanStatus,
+    ValidationStatus,
+)
 from opencode_pipelines.core.models import (
     CheckpointMetadata,
     StateCheckpoint,
@@ -30,11 +35,6 @@ from opencode_pipelines.core.utils.checkpoint_utils import (
     extract_loop_counters_from_context,
     filter_non_serializable,
     should_create_checkpoint,
-)
-from opencode_pipelines.core.domain_types import (
-    ImplementationStatus,
-    PlanStatus,
-    ValidationStatus,
 )
 
 
@@ -331,7 +331,9 @@ class TestLoopCounterExtraction:
 
         with (
             patch("opencode_pipelines.core.utils.checkpoint_utils.dir") as mock_dir,
-            patch("opencode_pipelines.core.utils.checkpoint_utils.getattr") as mock_getattr,
+            patch(
+                "opencode_pipelines.core.utils.checkpoint_utils.getattr"
+            ) as mock_getattr,
         ):
             mock_dir.return_value = [
                 "strategic_iteration",

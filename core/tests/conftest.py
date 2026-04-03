@@ -16,7 +16,6 @@ from opencode_pipelines.core.steps.fn import FnStep
 if TYPE_CHECKING:
     from opencode_pipelines.core.models.error import Error
 
-from opencode_pipelines.core.models import StateCheckpoint
 from opencode_pipelines.core.interfaces import (
     CommandRunnerProtocol,
     GatingManagerProtocol,
@@ -25,9 +24,9 @@ from opencode_pipelines.core.models import (
     ImplementationStatus,
     PipelineMetadata,
     PlanStatus,
+    StateCheckpoint,
     ValidationStatus,
 )
-from opencode_pipelines.core.utils.backup_manager import BackupManager
 
 T = TypeVar("T")
 M = TypeVar("M", bound=PipelineMetadata)
@@ -533,32 +532,6 @@ def isolated_temp_dir() -> Generator[Path, None, None]:
     """
     with tempfile.TemporaryDirectory() as tmpdir:
         yield Path(tmpdir)
-
-
-@pytest.fixture
-def backup_manager_fixture(
-    isolated_temp_dir: Path,
-) -> Generator[BackupManager, None, None]:
-    """Create a BackupManager instance with isolated temp directory.
-
-    This fixture ensures each test gets a fresh BackupManager with its own
-    isolated backup directory, preventing state pollution between tests.
-
-    Usage:
-        def test_backup(backup_manager_fixture: BackupManager):
-            # Use backup_manager_fixture directly
-            pass
-
-    Or customize the backup directory location:
-        def test_backup(isolated_temp_dir: Path):
-            manager = BackupManager(backup_dir=isolated_temp_dir / "backups")
-            # use manager
-
-    This fixture is designed to be used by all test modules that need to test
-    file backup/restore functionality.
-    """
-    manager = BackupManager(backup_dir=isolated_temp_dir / "backups")
-    yield manager
 
 
 @pytest.fixture(autouse=True)

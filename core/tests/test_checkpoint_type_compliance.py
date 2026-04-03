@@ -6,10 +6,10 @@ from unittest.mock import MagicMock
 
 def test_checkpoint_dynamic_fields_type() -> None:
     """Verify CheckpointMiddleware passes correct type to StateCheckpoint."""
+    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.utils.checkpoint_utils import (
         extract_loop_counters_from_context,
     )
-    from opencode_pipelines.core.models import PipelineContext
 
     # Create a mock runner for context creation
     mock_runner = MagicMock()
@@ -51,10 +51,10 @@ def test_checkpoint_metadata_extraction_types() -> None:
 
 def test_checkpoint_middleware_type_compatibility() -> None:
     """Verify CheckpointMiddleware type conversions work correctly."""
+    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.utils.checkpoint_utils import (
         extract_loop_counters_from_context,
     )
-    from opencode_pipelines.core.models import PipelineContext
 
     mock_runner = MagicMock()
     ctx = PipelineContext[object](

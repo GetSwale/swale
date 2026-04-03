@@ -18,10 +18,10 @@ if TYPE_CHECKING:
 # Import PipelineState at module level to avoid circular dependency issues
 from opencode_pipelines.core.models import (
     ImplementationStatus,
+    PipelineState,
     PlanStatus,
     ValidationStatus,
 )
-from opencode_pipelines.core.models import PipelineState
 
 
 class PlanFile:

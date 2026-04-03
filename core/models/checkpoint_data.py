@@ -109,7 +109,7 @@ class StateCheckpoint:
     force: bool = False
 
     # Dynamic fields storage for arbitrary loop slugs and iteration counters
-    dynamic_fields: "dict[str, object]" = field(default_factory=dict)
+    dynamic_fields: dict[str, object] = field(default_factory=dict)
 
     # Optional fields that may be None (converted from Path to string if needed)
     data_root: str | None = None
@@ -147,7 +147,7 @@ class StateCheckpoint:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> "StateCheckpoint":
+    def from_dict(cls, data: dict[str, object]) -> StateCheckpoint:
         """Create checkpoint from dictionary (JSON deserialization).
 
         This handles both nested format with metadata/context keys and flat format for backward compatibility."""
@@ -230,7 +230,7 @@ class StateCheckpoint:
         return checkpoint_file
 
     @classmethod
-    def load_latest(cls, run_dir: Path) -> "StateCheckpoint | None":
+    def load_latest(cls, run_dir: Path) -> StateCheckpoint | None:
         """Load the most recent checkpoint from run directory.
 
         This method tries to use a symlink first (checkpoint_latest.json), then falls back to finding the latest file by timestamp in filename."""
@@ -270,7 +270,7 @@ class StateCheckpoint:
         return None
 
     @classmethod
-    def load(cls, path: Path) -> "StateCheckpoint":
+    def load(cls, path: Path) -> StateCheckpoint:
         """Load checkpoint from specific file.
 
         Args:

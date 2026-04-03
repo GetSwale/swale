@@ -10,8 +10,8 @@ import tempfile
 
 import pytest
 
-from opencode_pipelines.core.models import StateCheckpoint
 from opencode_pipelines.core.domain_types import ImplementationStatus
+from opencode_pipelines.core.models import StateCheckpoint
 from opencode_pipelines.core.tests.conftest import (
     MetadataFixture,
     get_dict_from_checkpoint,

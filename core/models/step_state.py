@@ -53,7 +53,7 @@ class AuditEntry:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> "AuditEntry":
+    def from_dict(cls, data: dict[str, object]) -> AuditEntry:
         """Create AuditEntry from dictionary (JSON deserialization).
 
         Args:
@@ -272,7 +272,7 @@ class StepState:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> "StepState":
+    def from_dict(cls, data: dict[str, object]) -> StepState:
         """Create StepState from dictionary (JSON deserialization).
 
         Args:
@@ -481,7 +481,7 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> "StepStateManager[StepState]":
+    def from_dict(cls, data: dict[str, object]) -> StepStateManager[StepState]:
         """Create StepStateManager from dictionary (JSON deserialization).
 
         Args:
@@ -609,7 +609,7 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
 
 __all__ = [
     "AuditEntry",
-    "StepStatus",
     "StepState",
     "StepStateManager",
+    "StepStatus",
 ]

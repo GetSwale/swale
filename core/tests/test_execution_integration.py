@@ -5,8 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.models import PipelineMetadata
+from opencode_pipelines.core.models import PipelineContext, PipelineMetadata
 from opencode_pipelines.core.steps.fn import FnStep
 
 

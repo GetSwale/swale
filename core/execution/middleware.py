@@ -4,8 +4,7 @@ from abc import ABC
 from pathlib import Path
 from typing import Generic, TypeVar
 
-from opencode_pipelines.core.models import StateCheckpoint
-from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.models import PipelineContext, StateCheckpoint
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.core.utils.checkpoint_utils import (
     extract_loop_counters_from_context,
