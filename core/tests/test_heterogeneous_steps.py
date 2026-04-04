@@ -431,7 +431,9 @@ class TestStartAtGating:
         executor: PipelineExecutor,
     ) -> None:
         """Happy path: start_at works with mixed step types."""
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.execution.gating import (
+            create_gating_manager_from_context,
+        )
 
         executed: list[str] = []
 
@@ -474,7 +476,9 @@ class TestStartAtGating:
         executor: PipelineExecutor,
     ) -> None:
         """Happy path: start_at works with LoopSequence."""
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.execution.gating import (
+            create_gating_manager_from_context,
+        )
 
         executed: list[str] = []
 

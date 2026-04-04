@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from opencode_pipelines.core.gating import GatingManager
+from opencode_pipelines.core.execution.gating import GatingManager
 from opencode_pipelines.core.interfaces import (
     CommandRunnerProtocol,
     GatingManagerProtocol,
@@ -132,7 +132,9 @@ class TestExplicitDependencyInjection:
         This is the correct pattern when you need gated execution starting
         from a specific point.
         """
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.execution.gating import (
+            create_gating_manager_from_context,
+        )
         from opencode_pipelines.core.models import PipelineContext
 
         runner = Mock()  # type: Mock
@@ -180,8 +182,6 @@ class TestTypeAnnotations:
         creating a __dict__, providing memory efficiency similar to
         explicit __slots__ declarations.
         """
-        from opencode_pipelines.core.gating import GatingManager
-
         # Dataclasses don't create __dict__ by default (memory efficient)
         assert not hasattr(GatingManager, "__dict__") or "__dict__" in dir(
             GatingManager

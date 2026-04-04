@@ -439,7 +439,9 @@ def create_test_context(
     runner = MockCommandRunner()
 
     if gating is None:
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.execution.gating import (
+            create_gating_manager_from_context,
+        )
 
         gating = create_gating_manager_from_context(start_at)
 

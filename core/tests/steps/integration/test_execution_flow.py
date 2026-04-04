@@ -136,7 +136,9 @@ class TestFullHierarchyExecution:
         outer_seq.add_sequence(inner_seq)
         outer_seq.add_step(FnStep("outer-2", "o2", make_step("outer-2")))
 
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.execution.gating import (
+            create_gating_manager_from_context,
+        )
 
         ctx = ExecutionContext(
             start_at="i2",
@@ -274,7 +276,9 @@ class TestFullHierarchyExecution:
         seq.add_sequence(tactical_seq)
 
         # Start from implement (child of tactical)
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.execution.gating import (
+            create_gating_manager_from_context,
+        )
 
         ctx = ExecutionContext(
             start_at="impl",

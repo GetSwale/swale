@@ -61,7 +61,9 @@ def basic_sequence() -> StepSequence:
 @pytest.fixture
 def sample_context(tmp_path: Path) -> PipelineContext[object]:
     """Create a sample PipelineContext for testing composite steps."""
-    from opencode_pipelines.core.gating import create_gating_manager_from_context
+    from opencode_pipelines.core.execution.gating import (
+        create_gating_manager_from_context,
+    )
 
     runner = Mock()
     gating = create_gating_manager_from_context(None)

@@ -193,7 +193,7 @@ class PipelineExecutor:
         validate_metadata_compatibility(blueprint, ctx)
 
         if ctx.gating is None:
-            from opencode_pipelines.core.gating import (
+            from opencode_pipelines.core.execution.gating import (
                 create_gating_manager_from_context,
             )
 

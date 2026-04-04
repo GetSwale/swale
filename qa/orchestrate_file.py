@@ -34,7 +34,7 @@ from pathlib import Path
 import sys
 
 from opencode_pipelines.core.cli import parse_pipeline_args
-from opencode_pipelines.core.gating import GatingManager
+from opencode_pipelines.core.execution.gating import GatingManager
 from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.qa.plan import plan_is_complete
 from opencode_pipelines.core.runner import CommandRunner

@@ -6,7 +6,7 @@ import contextlib
 from typing import TYPE_CHECKING
 
 from opencode_pipelines.core.execution.base import ExecutionStrategy
-from opencode_pipelines.core.gating import (
+from opencode_pipelines.core.execution.gating import (
     create_gating_manager_from_context,
     generate_step_token,
 )

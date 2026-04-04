@@ -217,7 +217,7 @@ def test_step_review_allows_human_review_if_start_at_review(
     run_dir = tmp_dir / "run"
     run_dir.mkdir()
 
-    from opencode_pipelines.core.gating import create_gating_manager_from_context
+    from opencode_pipelines.core.execution.gating import create_gating_manager_from_context
 
     start_at = "review"
     gating = create_gating_manager_from_context(start_at)

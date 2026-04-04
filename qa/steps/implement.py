@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 # Import core types
 from opencode_pipelines.core.domain_types import ImplementationStatus
-from opencode_pipelines.core.gating import create_gating_manager_from_context
+from opencode_pipelines.core.execution.gating import create_gating_manager_from_context
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.qa.plan import PlanFile, snapshot_plan, validate_plan_detailed

@@ -65,7 +65,9 @@ def pipeline_context_with_gating(tmp_path: Path) -> PipelineContext[object]:
 
     Uses proper fixture pattern - returns context, doesn't call directly in tests.
     """
-    from opencode_pipelines.core.gating import create_gating_manager_from_context
+    from opencode_pipelines.core.execution.gating import (
+        create_gating_manager_from_context,
+    )
 
     metadata = MetadataFixture(
         php_file=tmp_path / "Foo.php",
@@ -91,7 +93,9 @@ def pipeline_context_with_index_start(
     tmp_path: Path,
 ) -> PipelineContext[object]:
     """Create context with index-based start_at."""
-    from opencode_pipelines.core.gating import create_gating_manager_from_context
+    from opencode_pipelines.core.execution.gating import (
+        create_gating_manager_from_context,
+    )
 
     metadata = MetadataFixture(
         php_file=tmp_path / "Foo.php",
@@ -117,7 +121,9 @@ def pipeline_context_with_slug_start(
     tmp_path: Path,
 ) -> PipelineContext[object]:
     """Create context with slug-based start_at."""
-    from opencode_pipelines.core.gating import create_gating_manager_from_context
+    from opencode_pipelines.core.execution.gating import (
+        create_gating_manager_from_context,
+    )
 
     metadata = MetadataFixture(
         php_file=tmp_path / "Foo.php",

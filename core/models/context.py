@@ -734,7 +734,9 @@ class PipelineContext(Generic[T]):
             ...     gating=gating  # Explicit injection
             ... )
         """
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.execution.gating import (
+            create_gating_manager_from_context,
+        )
 
         gating = create_gating_manager_from_context(start_at) if start_at else None
 
