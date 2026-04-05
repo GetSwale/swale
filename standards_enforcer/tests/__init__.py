@@ -1,1 +1,0 @@
-# Standards enforcer tests package
