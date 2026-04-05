@@ -34,9 +34,9 @@ from pathlib import Path
 import sys
 
 from opencode_pipelines.core.cli import parse_pipeline_args
-from opencode_pipelines.core.gating import GatingManager
+from opencode_pipelines.core.execution.gating import GatingManager
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.plan import plan_is_complete
+from opencode_pipelines.qa.plan import plan_is_complete
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.qa.models import QACtx, QAMetadata
 
@@ -214,7 +214,7 @@ def run_pipeline(
 
     # Check for existing checkpoints before starting
     if ctx.start_at is not None and hasattr(ctx, "run_dir"):
-        from opencode_pipelines.core.checkpoint import StateCheckpoint
+        from opencode_pipelines.core.models import StateCheckpoint
 
         checkpoint = StateCheckpoint.load_latest(Path(str(ctx.run_dir)))
         if checkpoint:

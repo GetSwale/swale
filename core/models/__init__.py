@@ -7,33 +7,41 @@ from opencode_pipelines.core.domain_types import (
     PlanStatus,
     ValidationStatus,
 )
+from opencode_pipelines.core.models.checkpoint_data import (
+    CheckpointMetadata,
+    StateCheckpoint,
+)
+from opencode_pipelines.core.models.context import (
+    PipelineContext,
+    PipelineMetadata,
+    PipelineState,
+)
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.models import (
-    DependencyResolverResult,
-    FileEntry,
-    FixResult,
-    PipelineContext,
-    PipelineState,
-    Priority,
-    ReviewStatus,
-)
 from opencode_pipelines.core.models.step_result import Step, StepResult
+from opencode_pipelines.core.models.step_state import (
+    AuditEntry,
+    StepState,
+    StepStateManager,
+    StepStatus,
+)
 
 __all__ = [
-    "DependencyResolverResult",
+    "AuditEntry",
+    "CheckpointMetadata",
     "Error",
     "ErrorCategory",
     "ExecutionResult",
-    "FileEntry",
-    "FixResult",
     "ImplementationStatus",
     "PipelineContext",
+    "PipelineMetadata",
     "PipelineState",
     "PlanStatus",
-    "Priority",
-    "ReviewStatus",
+    "StateCheckpoint",
     "Step",
     "StepResult",
+    "StepState",
+    "StepStateManager",
+    "StepStatus",
     "ValidationStatus",
 ]

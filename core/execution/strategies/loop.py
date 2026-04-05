@@ -61,7 +61,7 @@ class LoopExecutionStrategy(ExecutionStrategy):
             and getattr(context.gating, "target", None) != context.start_at
         ):
             with suppress(AttributeError, TypeError):
-                from opencode_pipelines.core.gating import (
+                from opencode_pipelines.core.execution.gating import (
                     create_gating_manager_from_context,
                 )
 

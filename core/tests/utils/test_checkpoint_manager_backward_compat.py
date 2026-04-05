@@ -4,7 +4,7 @@
 def test_get_file_status_returns_enum_or_string() -> None:
     """AC-09.02.B, C: Verify get_file_status maintains return type from StepState."""
 
-    from opencode_pipelines.core.checkpoint import StepStatus
+    from opencode_pipelines.core.models import StepStatus
     from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
     manager = CheckpointManager(run_id="test_run")
@@ -40,7 +40,7 @@ def test_record_fix_attempt_failure() -> None:
 def test_internal_uses_step_manager() -> None:
     """AC-09.02.A: Verify internal implementation uses StepStateManager."""
 
-    from opencode_pipelines.core.checkpoint import StepStateManager
+    from opencode_pipelines.core.models import StepStateManager
     from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
     manager = CheckpointManager(run_id="test_run")
@@ -53,7 +53,7 @@ def test_internal_uses_step_manager() -> None:
 def test_multiple_file_status_independent() -> None:
     """AC-09.02.B, C: Verify status tracking is independent per file."""
 
-    from opencode_pipelines.core.checkpoint import StepStatus
+    from opencode_pipelines.core.models import StepStatus
     from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
 
     manager = CheckpointManager(run_id="test_run")

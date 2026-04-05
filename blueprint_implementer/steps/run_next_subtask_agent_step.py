@@ -11,11 +11,11 @@ from opencode_pipelines.blueprint_implementer.steps.step_states import (
     BlueprintStepStateManager,
     SubtaskCompletionStatus,
 )
-from opencode_pipelines.core.checkpoint import StepStateManager
+from opencode_pipelines.core.models import StepStateManager
 from opencode_pipelines.core.interfaces import CommandRunnerProtocol
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.core.utils.retry_strategies import (
     DefaultRetryStrategy,

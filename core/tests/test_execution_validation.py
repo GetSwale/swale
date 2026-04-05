@@ -21,7 +21,7 @@ from opencode_pipelines.core.interfaces.execution import (
     get_type_name,
     validate_metadata_compatibility,
 )
-from opencode_pipelines.core.models.models import (
+from opencode_pipelines.core.models import (
     PipelineContext,
     PipelineMetadata,
 )

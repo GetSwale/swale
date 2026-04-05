@@ -7,7 +7,7 @@ from opencode_pipelines.core.interfaces.execution import (
     extract_metadata_type_from_step,
     validate_metadata_compatibility,
 )
-from opencode_pipelines.core.models.models import PipelineContext, PipelineMetadata
+from opencode_pipelines.core.models import PipelineContext, PipelineMetadata
 from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.tests.conftest import MetadataFixture, MockCommandRunner
 

@@ -21,8 +21,8 @@ from opencode_pipelines.core.domain_types import (
     ValidationStatus,
 )
 import opencode_pipelines.core.models as p_models
-import opencode_pipelines.core.plan as p_plan
-from opencode_pipelines.core.plan import PlanFile
+import opencode_pipelines.qa.plan as p_plan
+from opencode_pipelines.qa.plan import PlanFile
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.tests.conftest import FakeRunner
 import opencode_pipelines.core.utils as p_utils
@@ -217,7 +217,7 @@ def test_step_review_allows_human_review_if_start_at_review(
     run_dir = tmp_dir / "run"
     run_dir.mkdir()
 
-    from opencode_pipelines.core.gating import create_gating_manager_from_context
+    from opencode_pipelines.core.execution.gating import create_gating_manager_from_context
 
     start_at = "review"
     gating = create_gating_manager_from_context(start_at)

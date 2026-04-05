@@ -19,13 +19,14 @@ core/
 ├── README.md              ← This file
 ├── STANDARDS.md           ← Code quality standards reference
 ├── __init__.py
-├── checkpoint.py          ← Checkpoint/resume functionality
 ├── cli.py                 ← CLI argument parsing and command registration
 ├── domain_types.py        ← Core type definitions (PlanId, StepIndex, etc.)
 ├── exceptions.py          ← Pipeline-specific exception hierarchy
 ├── interfaces.py          ← Protocol abstractions for dependency injection
-├── models/                ← Data models (Plan, Checkpoint, etc.)
-│   └── *.py
+├── models/                ← Data models
+│   ├── checkpoint_data.py  ← Checkpoint data models (CheckpointMetadata, StateCheckpoint)
+│   ├── step_state.py       ← Step state models (StepState, StepStateManager, AuditEntry)
+│   └── ...
 ├── orchestrator.py        ← High-level pipeline orchestration logic
 ├── pipeline_configuration.py  ← Pipeline configuration management
 ├── pipeline_manager.py    ← Pipeline lifecycle management
@@ -43,7 +44,9 @@ core/
 │   ├── test_*.py
 │   └── conftest.py
 └── utils/                 ← Utility functions
-    └── *.py
+    ├── checkpoint_manager.py  ← Checkpoint file I/O operations
+    ├── checkpoint_utils.py    ← Checkpoint orchestration helpers
+    └── ...
 ```
 
 ## Key Components
@@ -119,13 +122,14 @@ def main():
 ### Using Checkpointing
 
 ```python
-from opencode_pipelines.core.checkpoint import CheckpointManager
+from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
+from opencode_pipelines.core.models import StateCheckpoint, StepState
 
 checkpoint = CheckpointManager(plan_id="my-plan")
 
 # Resume from checkpoint if exists
 if checkpoint.has_checkpoint():
-    state = checkpoint.load()
+    state: StateCheckpoint = checkpoint.load()
 else:
     # Run pipeline, save checkpoints
     checkpoint.save(current_state)

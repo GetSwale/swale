@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 from opencode_pipelines.core.executor import PipelineExecutor
-from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
 from opencode_pipelines.core.steps.fn import FnStep
 from opencode_pipelines.core.tests.conftest import MetadataFixture, MockCommandRunner
@@ -431,7 +431,9 @@ class TestStartAtGating:
         executor: PipelineExecutor,
     ) -> None:
         """Happy path: start_at works with mixed step types."""
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.execution.gating import (
+            create_gating_manager_from_context,
+        )
 
         executed: list[str] = []
 
@@ -474,7 +476,9 @@ class TestStartAtGating:
         executor: PipelineExecutor,
     ) -> None:
         """Happy path: start_at works with LoopSequence."""
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.execution.gating import (
+            create_gating_manager_from_context,
+        )
 
         executed: list[str] = []
 

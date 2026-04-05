@@ -1,6 +1,6 @@
 """Tests for StepStateManager implementation."""
 
-from opencode_pipelines.core.checkpoint import StepState, StepStateManager
+from opencode_pipelines.core.models import StepState, StepStateManager
 from opencode_pipelines.core.utils.retry_strategies import (
     DefaultRetryStrategy,
     FixedBackoffStrategy,

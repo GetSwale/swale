@@ -10,7 +10,7 @@ from opencode_pipelines.blueprint_implementer.models import BlueprintImplementer
 from opencode_pipelines.blueprint_implementer.steps.report import ReportStep
 from opencode_pipelines.core.models.error import ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.models import PipelineContext
 
 
 class TestReportStepMigration:

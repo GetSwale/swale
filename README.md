@@ -7,8 +7,7 @@ Python-based orchestration pipelines for agent-driven QA and development workflo
 ```
 src/opencode_pipelines/
 ├── core/                    ← Core utilities (command execution, CLI, plan management)
-│   ├── README.md           ← This file
-│   └── STANDARDS.md        ← Code quality standards
+│   └── README.md           ← This file
 ├── qa/                      ← Primary QA pipeline logic
 │   ├── README.md
 │   ├── AGENTS.md
@@ -66,7 +65,7 @@ cd .opencode/pipelines && python -m pytest
 
 | Module | Docs |
 |--------|------|
-| **Core** | [README](core/README.md), [STANDARDS](core/STANDARDS.md) |
+| **Core** | [README](core/README.md) |
 | **QA Pipeline** | [README](qa/README.md), [AGENTS](qa/AGENTS.md), [Steps Guide](qa/steps/README.md) |
 | **Blueprint Implementer** | [README](blueprint_implementer/README.md) |
 | **Standards Enforcer** | [README](standards_enforcer/README.md) |
@@ -95,7 +94,7 @@ ddev exec ruff format --check .opencode/pipelines/src/
 cd .opencode/pipelines && python -m pytest
 ```
 
-See [VALIDATION_TOOLS.md](../../VALIDATION_TOOLS.md) for complete QA tool documentation.
+See [VALIDATION_TOOLS.md](../../docs/framework/VALIDATION_TOOLS.md) for complete QA tool documentation.
 
 ## Agent System
 

@@ -148,7 +148,7 @@ def test_standards_enforcer_metadata_has_defaults() -> None:
 
 def test_standards_enforcer_metadata_extends_pipeline_metadata() -> None:
     """AC-01.1: StandardsEnforcerMetadata extends PipelineMetadata."""
-    from opencode_pipelines.core.models.models import PipelineMetadata
+    from opencode_pipelines.core.models import PipelineMetadata
 
     metadata = StandardsEnforcerMetadata()
 
