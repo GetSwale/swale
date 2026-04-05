@@ -7,15 +7,15 @@ from enum import Enum
 from pathlib import Path
 from typing import TypeVar
 
+from opencode_pipelines.core.interfaces import (
+    GenericStepStateManagerProtocol,
+    RetryStrategyProtocol,
+)
 from opencode_pipelines.core.models import (
     AuditEntry,
     StepState,
     StepStateManager,
     StepStatus,
-)
-from opencode_pipelines.core.interfaces import (
-    GenericStepStateManagerProtocol,
-    RetryStrategyProtocol,
 )
 from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
 

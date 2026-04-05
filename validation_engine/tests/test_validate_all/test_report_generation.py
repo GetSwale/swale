@@ -1,11 +1,9 @@
 """Tests for MarkdownReportGenerator."""
 
 from datetime import datetime
-import tempfile
 from pathlib import Path
-from unittest.mock import Mock, MagicMock
-
-import pytest
+import tempfile
+from unittest.mock import MagicMock, Mock
 
 
 class TestAC01A_ReportStructure:
@@ -15,18 +13,12 @@ class TestAC01A_ReportStructure:
         """MarkdownReportGenerator produces complete markdown with 7 sections."""
         from opencode_pipelines.validation_engine.validate_all import (
             MarkdownReportGenerator,
-            SuiteResult,
-            TestStatus,
-            Severity,
-            ExitPolicy,
-            ValidationResult,
-            ModuleTestResult,
-            ViolationInfo,
             SuiteConfig,
+            SuiteResult,
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy="all",
             severity_threshold="low",
@@ -51,7 +43,9 @@ class TestAC01A_ReportStructure:
         assert "## Test Execution Summary" in report
         assert "## Validation Checks" in report
         assert "## Audit Results" in report
-        assert "## Flaky Test Detection" not in report  # Should be empty when no flaky modules
+        assert (
+            "## Flaky Test Detection" not in report
+        )  # Should be empty when no flaky modules
         assert "## Recommendations" not in report  # Should be empty when all passed
         assert "## Execution Configuration" in report
 
@@ -76,10 +70,8 @@ class TestAC01B_HeaderAndSummary:
         """_generate_header produces timestamp, project root, status icon."""
         from opencode_pipelines.validation_engine.validate_all import (
             MarkdownReportGenerator,
-            SuiteResult,
             SuiteConfig,
-            ExitPolicy,
-            Severity,
+            SuiteResult,
         )
 
         config = SuiteConfig(
@@ -107,10 +99,8 @@ class TestAC01B_HeaderAndSummary:
         """Header includes configuration table with exit policy, severity threshold."""
         from opencode_pipelines.validation_engine.validate_all import (
             MarkdownReportGenerator,
-            SuiteResult,
             SuiteConfig,
-            ExitPolicy,
-            Severity,
+            SuiteResult,
         )
 
         config = SuiteConfig(
@@ -136,18 +126,26 @@ class TestAC01B_HeaderAndSummary:
         """_generate_test_summary creates table with per-module results and totals."""
         from opencode_pipelines.validation_engine.validate_all import (
             MarkdownReportGenerator,
+            ModuleTestResult,
             SuiteResult,
             TestStatus,
-            ModuleTestResult,
         )
 
         mock_result = MagicMock(spec=SuiteResult)
         mock_result.test_results = [
             ModuleTestResult(
-                module_name="test_core.py", test_dir=Path("."), tests_passed=10, tests_failed=0, status=TestStatus.PASS
+                module_name="test_core.py",
+                test_dir=Path(),
+                tests_passed=10,
+                tests_failed=0,
+                status=TestStatus.PASS,
             ),
             ModuleTestResult(
-                module_name="test_qa.py", test_dir=Path("."), tests_passed=5, tests_failed=2, status=TestStatus.FAIL
+                module_name="test_qa.py",
+                test_dir=Path(),
+                tests_passed=5,
+                tests_failed=2,
+                status=TestStatus.FAIL,
             ),
         ]
 
@@ -184,15 +182,18 @@ class TestAC01C_ValidationAndAudit:
         validation_section = generator._generate_validation_results(mock_result)
 
         assert "## Validation Checks" in validation_section
-        assert "| ✅ | Race Condition Detection | `0` LBYL patterns |" in validation_section
+        assert (
+            "| ✅ | Race Condition Detection | `0` LBYL patterns |"
+            in validation_section
+        )
         assert "| ⚠️ | Fixture Isolation | `3` violations |" in validation_section
 
     def test_audit_results_per_module(self) -> None:
         """_generate_audit_results generates per-module sections with severity grouping."""
         from opencode_pipelines.validation_engine.validate_all import (
             MarkdownReportGenerator,
-            SuiteResult,
             Severity,
+            SuiteResult,
             ViolationInfo,
         )
 
@@ -222,8 +223,8 @@ class TestAC01C_ValidationAndAudit:
         """Audit results limit violations to first 10 per severity level."""
         from opencode_pipelines.validation_engine.validate_all import (
             MarkdownReportGenerator,
-            SuiteResult,
             Severity,
+            SuiteResult,
             ViolationInfo,
         )
 
@@ -306,8 +307,6 @@ class TestAC01D_ConditionalSections:
             MarkdownReportGenerator,
             SuiteResult,
             ValidationResult,
-            TestStatus,
-            ModuleTestResult,
         )
 
         mock_result = MagicMock(spec=SuiteResult)
@@ -328,14 +327,12 @@ class TestAC01D_ConditionalSections:
         """_generate_config_info lists skipped checks when any are disabled."""
         from opencode_pipelines.validation_engine.validate_all import (
             MarkdownReportGenerator,
-            SuiteResult,
             SuiteConfig,
-            ExitPolicy,
-            Severity,
+            SuiteResult,
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy="all",
             severity_threshold="low",
@@ -363,14 +360,12 @@ class TestAC01E_SaveReport:
         """save_report creates markdown file and returns Path object."""
         from opencode_pipelines.validation_engine.validate_all import (
             MarkdownReportGenerator,
-            SuiteResult,
             SuiteConfig,
-            ExitPolicy,
-            Severity,
+            SuiteResult,
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy="all",
             severity_threshold="low",
@@ -400,8 +395,8 @@ class TestAC01E_SaveReport:
         """save_report creates output directory if it doesn't exist."""
         from opencode_pipelines.validation_engine.validate_all import (
             MarkdownReportGenerator,
-            SuiteResult,
             SuiteConfig,
+            SuiteResult,
         )
 
         generator = MarkdownReportGenerator()
@@ -414,7 +409,7 @@ class TestAC01E_SaveReport:
 
             mock_result = MagicMock(spec=SuiteResult)
             config = SuiteConfig(
-                project_root=Path("."),
+                project_root=Path(),
                 output_dir=nested_dir,
                 exit_policy="all",
                 severity_threshold="low",
@@ -430,7 +425,9 @@ class TestAC01E_SaveReport:
             mock_result.audit_results = {}
             mock_result.flaky_modules = []
 
-            saved_path = generator.save_report(mock_result, output_dir=nested_dir.parent)
+            saved_path = generator.save_report(
+                mock_result, output_dir=nested_dir.parent
+            )
 
             # Output directory should be created (nested_dir.parent in this case)
             assert nested_dir.parent.exists()
@@ -439,8 +436,8 @@ class TestAC01E_SaveReport:
         """save_report uses result.config.output_dir when no output_dir argument provided."""
         from opencode_pipelines.validation_engine.validate_all import (
             MarkdownReportGenerator,
-            SuiteResult,
             SuiteConfig,
+            SuiteResult,
         )
 
         generator = MarkdownReportGenerator()
@@ -450,7 +447,7 @@ class TestAC01E_SaveReport:
 
             mock_result = MagicMock(spec=SuiteResult)
             config = SuiteConfig(
-                project_root=Path("."),
+                project_root=Path(),
                 output_dir=config_output_dir,
                 exit_policy="all",
                 severity_threshold="low",

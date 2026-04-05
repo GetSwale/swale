@@ -13,8 +13,8 @@ from opencode_pipelines.core.execution.gating import (
 from opencode_pipelines.core.steps.composite import StepSequence
 
 if TYPE_CHECKING:
+    from opencode_pipelines.core.context import PipelineContext
     from opencode_pipelines.core.executor import PipelineExecutor
-    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.steps.base import BaseStep
 
 

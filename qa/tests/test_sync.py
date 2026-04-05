@@ -1,14 +1,11 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from opencode_pipelines.core.models import (
-    ImplementationStatus,
-    PipelineContext,
-    PlanStatus,
-)
-from opencode_pipelines.qa.plan import PlanFile
+from opencode_pipelines.core.context import PipelineContext
+from opencode_pipelines.core.domain_types import ImplementationStatus, PlanStatus
 from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.qa.pipeline import QAPipeline
+from opencode_pipelines.qa.plan import PlanFile
 from opencode_pipelines.qa.plan.schema import QASchema
 
 

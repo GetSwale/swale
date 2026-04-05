@@ -1,11 +1,9 @@
 """Tests for FullSuiteValidator orchestrator."""
 
-from pathlib import Path
-from datetime import datetime
-import pytest
-from unittest.mock import Mock, MagicMock, patch
 import io
+from pathlib import Path
 import sys
+from unittest.mock import MagicMock, Mock
 
 from opencode_pipelines.validation_engine.validate_all import (
     ExitPolicy,
@@ -24,7 +22,7 @@ class TestConditionalValidatorInitialization:
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy=ExitPolicy.STRICT,
             severity_threshold=Severity.HIGH,
@@ -36,7 +34,7 @@ class TestConditionalValidatorInitialization:
             skip_audit=False,
         )
 
-        validator = FullSuiteValidator(Path("."), config)
+        validator = FullSuiteValidator(Path(), config)
 
         assert hasattr(validator, "pytest_orchestrator")
         assert hasattr(validator, "race_safety_validator")
@@ -53,7 +51,7 @@ class TestConditionalValidatorInitialization:
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy=ExitPolicy.STRICT,
             severity_threshold=Severity.HIGH,
@@ -65,7 +63,7 @@ class TestConditionalValidatorInitialization:
             skip_audit=True,
         )
 
-        validator = FullSuiteValidator(Path("."), config)
+        validator = FullSuiteValidator(Path(), config)
 
         assert hasattr(validator, "pytest_orchestrator")
         assert not hasattr(validator, "race_safety_validator")
@@ -88,7 +86,7 @@ class TestSequentialExecutionOrder:
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy=ExitPolicy.STRICT,
             severity_threshold=Severity.HIGH,
@@ -100,7 +98,7 @@ class TestSequentialExecutionOrder:
             skip_audit=False,
         )
 
-        validator = FullSuiteValidator(Path("."), config)
+        validator = FullSuiteValidator(Path(), config)
 
         # Create proper mock results with TestStatus enum values
         mock_pytest_result = MagicMock()
@@ -129,7 +127,9 @@ class TestSequentialExecutionOrder:
             return_value=mock_pytest_result
         )
         validator.race_safety_validator.run = Mock(return_value=mock_race_result)
-        validator.test_isolation_validator.run = Mock(return_value=mock_isolation_result)
+        validator.test_isolation_validator.run = Mock(
+            return_value=mock_isolation_result
+        )
         validator.mypy_acceptance_validator.run = Mock(return_value=mock_mypy_result)
         validator.test_quality_validator.run = Mock(return_value=mock_quality_result)
         validator.audit_orchestrator.run_all_audits = Mock(return_value={})
@@ -154,7 +154,7 @@ class TestSuiteResultCompilation:
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy=ExitPolicy.STRICT,
             severity_threshold=Severity.HIGH,
@@ -166,7 +166,7 @@ class TestSuiteResultCompilation:
             skip_audit=False,
         )
 
-        validator = FullSuiteValidator(Path("."), config)
+        validator = FullSuiteValidator(Path(), config)
 
         # Mock all validators to return minimal results with proper types
         mock_pytest_result = MagicMock()
@@ -202,7 +202,9 @@ class TestSuiteResultCompilation:
             return_value=mock_pytest_result
         )
         validator.race_safety_validator.run = Mock(return_value=mock_race_result)
-        validator.test_isolation_validator.run = Mock(return_value=mock_isolation_result)
+        validator.test_isolation_validator.run = Mock(
+            return_value=mock_isolation_result
+        )
         validator.mypy_acceptance_validator.run = Mock(return_value=mock_mypy_result)
         validator.test_quality_validator.run = Mock(return_value=mock_quality_result)
         validator.audit_orchestrator.run_all_audits = Mock(
@@ -235,7 +237,7 @@ class TestConsoleSummaryOutput:
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy=ExitPolicy.STRICT,
             severity_threshold=Severity.HIGH,
@@ -247,7 +249,7 @@ class TestConsoleSummaryOutput:
             skip_audit=False,
         )
 
-        validator = FullSuiteValidator(Path("."), config)
+        validator = FullSuiteValidator(Path(), config)
 
         # Mock to return successful result
         mock_result = MagicMock()
@@ -287,17 +289,17 @@ class TestConsoleSummaryOutput:
     def test_summary_shows_failed(self) -> None:
         """execute_full_suite should print failure details when checks fail."""
         from opencode_pipelines.validation_engine.validate_all import (
-            FullSuiteValidator,
-            SuiteConfig,
             ExitPolicy,
+            FullSuiteValidator,
             Severity,
+            SuiteConfig,
             TestStatus,
             ValidationResult,
             ViolationInfo,
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy=ExitPolicy.STRICT,
             severity_threshold=Severity.HIGH,
@@ -309,7 +311,7 @@ class TestConsoleSummaryOutput:
             skip_audit=False,
         )
 
-        validator = FullSuiteValidator(Path("."), config)
+        validator = FullSuiteValidator(Path(), config)
 
         # Create a failing test result (FAIL status triggers failure in strict mode)
         mock_pytest_result = MagicMock()
@@ -327,7 +329,10 @@ class TestConsoleSummaryOutput:
             message="Race condition detected",
         )
         mock_race_result = ValidationResult(
-            validator_name="race_safety", passed=False, total_issues=1, issues=[violation]
+            validator_name="race_safety",
+            passed=False,
+            total_issues=1,
+            issues=[violation],
         )
 
         # Mock pytest to return failing result
@@ -387,7 +392,7 @@ class TestPhaseMarkers:
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy=ExitPolicy.STRICT,
             severity_threshold=Severity.HIGH,
@@ -399,7 +404,7 @@ class TestPhaseMarkers:
             skip_audit=False,
         )
 
-        validator = FullSuiteValidator(Path("."), config)
+        validator = FullSuiteValidator(Path(), config)
 
         # Read source code to check for phase markers
         import inspect
@@ -412,9 +417,7 @@ class TestPhaseMarkers:
             if f"[Phase {i}/8]" in source:
                 phase_count += 1
 
-        assert (
-            phase_count == 8
-        ), f"Expected 8 phase markers, found {phase_count}"
+        assert phase_count == 8, f"Expected 8 phase markers, found {phase_count}"
 
 
 class TestSkippedValidators:
@@ -428,7 +431,7 @@ class TestSkippedValidators:
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy=ExitPolicy.STRICT,
             severity_threshold=Severity.HIGH,
@@ -440,7 +443,7 @@ class TestSkippedValidators:
             skip_audit=False,
         )
 
-        validator = FullSuiteValidator(Path("."), config)
+        validator = FullSuiteValidator(Path(), config)
 
         # Verify race_safety_validator is not initialized
         assert not hasattr(validator, "race_safety_validator")
@@ -474,7 +477,9 @@ class TestSkippedValidators:
         )
         validator.mypy_acceptance_validator.run = Mock(return_value=mock_mypy_result)
         validator.test_quality_validator.run = Mock(return_value=mock_quality_result)
-        validator.audit_orchestrator.run_all_audits = Mock(return_value=mock_audit_results)
+        validator.audit_orchestrator.run_all_audits = Mock(
+            return_value=mock_audit_results
+        )
 
         # Execute suite - should not raise AttributeError for race_safety_validator
         result = validator.execute_full_suite()
@@ -490,14 +495,14 @@ class TestFlakyDetection:
         """Flaky modules should be tracked in result.flaky_modules."""
         from opencode_pipelines.validation_engine.validate_all import (
             FullSuiteValidator,
+            ModuleTestResult,
             SuiteConfig,
             TestStatus,
             ValidationResult,
-            ModuleTestResult,
         )
 
         config = SuiteConfig(
-            project_root=Path("."),
+            project_root=Path(),
             output_dir=Path("./reports"),
             exit_policy=ExitPolicy.STRICT,
             severity_threshold=Severity.HIGH,
@@ -509,11 +514,11 @@ class TestFlakyDetection:
             skip_audit=False,
         )
 
-        validator = FullSuiteValidator(Path("."), config)
+        validator = FullSuiteValidator(Path(), config)
 
         # Create proper ModuleTestResult objects with TestStatus enum values
         test_dir = Path("src/opencode_pipelines/core/tests")
-        
+
         # First run: failed result eligible for flaky detection
         mock_failed_result = ModuleTestResult(
             module_name="core",
@@ -568,18 +573,21 @@ class TestFlakyDetection:
             if call_count[0] == 1:
                 # First call: return failed result eligible for retry
                 return mock_failed_result
-            else:
-                # Second call (retry from detect_flaky_tests): return passing result
-                return mock_retry_result
+            # Second call (retry from detect_flaky_tests): return passing result
+            return mock_retry_result
 
         validator.pytest_orchestrator.run_pytest_on_directory = Mock(
             side_effect=mock_run_pytest
         )
         validator.race_safety_validator.run = Mock(return_value=mock_race_result)
-        validator.test_isolation_validator.run = Mock(return_value=mock_isolation_result)
+        validator.test_isolation_validator.run = Mock(
+            return_value=mock_isolation_result
+        )
         validator.mypy_acceptance_validator.run = Mock(return_value=mock_mypy_result)
         validator.test_quality_validator.run = Mock(return_value=mock_quality_result)
-        validator.audit_orchestrator.run_all_audits = Mock(return_value=mock_audit_results)
+        validator.audit_orchestrator.run_all_audits = Mock(
+            return_value=mock_audit_results
+        )
 
         # Execute suite
         result = validator.execute_full_suite()

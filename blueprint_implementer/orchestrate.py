@@ -8,7 +8,7 @@ from click import Context, command, echo, option, pass_context
 from opencode_pipelines.blueprint_implementer.models import (
     BlueprintImplementerMetadata,
 )
-from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.context import PipelineContext
 
 # Determine PROJECT_ROOT using environment variable or relative path calculation
 _env_root = os.environ.get("BLUEPRINT_IMPL_PROJECT_ROOT")

@@ -153,8 +153,8 @@ def test_mypy_passes_ac_02c() -> None:
         if "src/opencode_pipelines/qa/pipeline.py:" in line and "error:" in line
     ]
 
-    assert len(pipeline_errors) == 0, (
-        f"Mypy found errors in pipeline.py:\n" + "\n".join(pipeline_errors)
+    assert len(pipeline_errors) == 0, "Mypy found errors in pipeline.py:\n" + "\n".join(
+        pipeline_errors
     )
 
 
@@ -216,8 +216,8 @@ def test_mypy_passes_ac_03c() -> None:
         if "src/opencode_pipelines/qa/pipeline.py:" in line and "error:" in line
     ]
 
-    assert len(pipeline_errors) == 0, (
-        f"Mypy found errors in pipeline.py:\n" + "\n".join(pipeline_errors)
+    assert len(pipeline_errors) == 0, "Mypy found errors in pipeline.py:\n" + "\n".join(
+        pipeline_errors
     )
 
 
@@ -357,6 +357,7 @@ def test_checkpoint_middleware_hooks_exist() -> None:
 # Criterion K Tests - EAFY patterns for file operations
 # ============================================================================
 
+
 def test_required_imports_present_ac_k_04_d() -> None:
     """AC-K-04.D: Verify required imports present at top of file.
 
@@ -433,9 +434,9 @@ def test_file_not_found_error_uses_structured_errors_ac_k_01_a() -> None:
         )
         is_suppressed = "contextlib.suppress(FileNotFoundError)" in content
 
-        assert (
-            has_structured_error or is_suppressed
-        ), "FileNotFoundError handler without structured Error or contextlib.suppress"
+        assert has_structured_error or is_suppressed, (
+            "FileNotFoundError handler without structured Error or contextlib.suppress"
+        )
 
 
 def test_no_toctou_patterns_ac_k_01_a() -> None:
@@ -443,7 +444,6 @@ def test_no_toctou_patterns_ac_k_01_a() -> None:
 
     All file operations must use EAFY pattern (try-except) instead of LBYL (.exists()).
     """
-    import re
 
     with open("src/opencode_pipelines/qa/pipeline.py") as f:
         lines = f.readlines()
@@ -452,14 +452,13 @@ def test_no_toctou_patterns_ac_k_01_a() -> None:
     for i, line in enumerate(lines, 1):
         if ".exists()" in line:
             context = "".join(lines[i - 1 : min(i + 4, len(lines))])
-            if (
-                "return" not in context
-                and ("read_text()" in context or "write_text()" in context)
+            if "return" not in context and (
+                "read_text()" in context or "write_text()" in context
             ):
                 violations.append(f"Line {i}: .exists() check may lead to TOCTOU")
 
-    assert len(violations) == 0, f"Found {len(violations)} potential TOCTOU patterns:\n" + "\n".join(
-        violations
+    assert len(violations) == 0, (
+        f"Found {len(violations)} potential TOCTOU patterns:\n" + "\n".join(violations)
     )
 
 
@@ -492,8 +491,8 @@ def test_mypy_passes_ac_k_05_e() -> None:
         if "src/opencode_pipelines/qa/pipeline.py:" in line and "error:" in line
     ]
 
-    assert len(pipeline_errors) == 0, (
-        f"Mypy found errors in pipeline.py:\n" + "\n".join(pipeline_errors)
+    assert len(pipeline_errors) == 0, "Mypy found errors in pipeline.py:\n" + "\n".join(
+        pipeline_errors
     )
 
 
@@ -545,9 +544,9 @@ def test_ruff_format_passes_ac_k_05_e() -> None:
 def test_eafy_pattern_used_for_optional_operations_ac_k_02_b() -> None:
     """AC-K-02.B: Verify EAFY pattern matches Phase 2 examples.
 
-Optional operations (non-fatal) should use contextlib.suppress(FileNotFoundError).
-Required operations should return structured Error via ExecutionResult.
-"""
+    Optional operations (non-fatal) should use contextlib.suppress(FileNotFoundError).
+    Required operations should return structured Error via ExecutionResult.
+    """
     with open("src/opencode_pipelines/qa/pipeline.py") as f:
         content = f.read()
 
@@ -591,6 +590,7 @@ Required operations should return structured Error via ExecutionResult.
 # Criterion E Tests - Loop strategy injection for OCP compliance
 # ============================================================================
 
+
 def test_loop_strategy_protocol_importable_ac_e_01_a() -> None:
     """AC-E-01.A: Verify LoopStrategyProtocol is importable."""
     from opencode_pipelines.qa.loop import LoopStrategyProtocol
@@ -614,8 +614,12 @@ def test_default_loop_strategy_correct_defaults_ac_e_02_b() -> None:
     from opencode_pipelines.qa.loop import DefaultLoopStrategy
 
     strategy = DefaultLoopStrategy()
-    assert strategy.get_tactical_max_loops(None) == 3, "Default tactical max should be 3"
-    assert strategy.get_strategic_max_loops(None) == 2, "Default strategic max should be 2"
+    assert strategy.get_tactical_max_loops(None) == 3, (
+        "Default tactical max should be 3"
+    )
+    assert strategy.get_strategic_max_loops(None) == 2, (
+        "Default strategic max should be 2"
+    )
 
 
 def test_qapipeline_accepts_loop_strategy_ac_e_03_c() -> None:
@@ -638,9 +642,9 @@ def test_qapipeline_uses_injected_strategy_ac_e_03_c() -> None:
     from opencode_pipelines.qa.pipeline import QAPipeline
 
     pipeline = QAPipeline(loop_strategy=MockStrategy())
-    assert (
-        pipeline.loop_strategy.get_tactical_max_loops(None) == 5
-    ), "Should use injected strategy"
+    assert pipeline.loop_strategy.get_tactical_max_loops(None) == 5, (
+        "Should use injected strategy"
+    )
 
 
 def test_qapipeline_backward_compatibility_ac_e_07_g() -> None:
@@ -650,9 +654,9 @@ def test_qapipeline_backward_compatibility_ac_e_07_g() -> None:
     # Should work without loop_strategy parameter
     pipeline = QAPipeline()
     assert pipeline.loop_strategy is not None, "Should default to DefaultLoopStrategy"
-    assert (
-        pipeline.loop_strategy.get_tactical_max_loops(None) == 3
-    ), "Default strategy should provide backward-compatible values"
+    assert pipeline.loop_strategy.get_tactical_max_loops(None) == 3, (
+        "Default strategy should provide backward-compatible values"
+    )
 
 
 def test_hardcoded_metadata_access_removed_ac_e_04_d() -> None:
@@ -662,20 +666,20 @@ def test_hardcoded_metadata_access_removed_ac_e_04_d() -> None:
         content = f.read()
 
     # Verify hardcoded metadata access removed
-    assert (
-        "ctx.metadata.tactical_max_loops" not in content
-    ), "Hardcoded tactical_max_loops should be removed!"
-    assert (
-        "ctx.metadata.strategic_max_loops" not in content
-    ), "Hardcoded strategic_max_loops should be removed!"
+    assert "ctx.metadata.tactical_max_loops" not in content, (
+        "Hardcoded tactical_max_loops should be removed!"
+    )
+    assert "ctx.metadata.strategic_max_loops" not in content, (
+        "Hardcoded strategic_max_loops should be removed!"
+    )
 
     # Verify strategy method calls added
-    assert (
-        'self.loop_strategy.get_tactical_max_loops(ctx)' in content
-    ), "Strategy call for tactical max missing!"
-    assert (
-        'self.loop_strategy.get_strategic_max_loops(ctx)' in content
-    ), "Strategy call for strategic max missing!"
+    assert "self.loop_strategy.get_tactical_max_loops(ctx)" in content, (
+        "Strategy call for tactical max missing!"
+    )
+    assert "self.loop_strategy.get_strategic_max_loops(ctx)" in content, (
+        "Strategy call for strategic max missing!"
+    )
 
 
 def test_type_checking_import_exists_ac_e_05_e() -> None:
@@ -685,10 +689,9 @@ def test_type_checking_import_exists_ac_e_05_e() -> None:
         content = f.read()
 
     assert "if TYPE_CHECKING:" in content, "TYPE_CHECKING block missing!"
-    assert (
-        "from opencode_pipelines.qa.loop import LoopStrategyProtocol"
-        in content
-    ), "LoopStrategyProtocol import missing!"
+    assert "from opencode_pipelines.qa.loop import LoopStrategyProtocol" in content, (
+        "LoopStrategyProtocol import missing!"
+    )
 
 
 def test_mypy_passes_ac_e_07_g() -> None:
@@ -734,8 +737,8 @@ def test_mypy_passes_ac_e_07_g() -> None:
         if "src/opencode_pipelines/qa/pipeline.py:" in line and "error:" in line
     ]
 
-    assert len(pipeline_errors) == 0, (
-        f"Mypy found errors in pipeline.py:\n" + "\n".join(pipeline_errors)
+    assert len(pipeline_errors) == 0, "Mypy found errors in pipeline.py:\n" + "\n".join(
+        pipeline_errors
     )
 
 
@@ -744,7 +747,15 @@ def test_ruff_check_passes_ac_e_07_g() -> None:
     import subprocess
 
     result = subprocess.run(
-        ["ddev", "exec", "python3", "-m", "ruff", "check", "src/opencode_pipelines/qa/loop.py"],
+        [
+            "ddev",
+            "exec",
+            "python3",
+            "-m",
+            "ruff",
+            "check",
+            "src/opencode_pipelines/qa/loop.py",
+        ],
         capture_output=True,
         text=True,
         cwd="/var/www/html",
@@ -753,13 +764,23 @@ def test_ruff_check_passes_ac_e_07_g() -> None:
     assert result.returncode == 0, f"Ruff check failed for loop.py:\n{result.stdout}"
 
     result = subprocess.run(
-        ["ddev", "exec", "python3", "-m", "ruff", "check", "src/opencode_pipelines/qa/pipeline.py"],
+        [
+            "ddev",
+            "exec",
+            "python3",
+            "-m",
+            "ruff",
+            "check",
+            "src/opencode_pipelines/qa/pipeline.py",
+        ],
         capture_output=True,
         text=True,
         cwd="/var/www/html",
     )
 
-    assert result.returncode == 0, f"Ruff check failed for pipeline.py:\n{result.stdout}"
+    assert result.returncode == 0, (
+        f"Ruff check failed for pipeline.py:\n{result.stdout}"
+    )
 
 
 def test_ruff_format_passes_ac_e_07_g() -> None:
@@ -800,7 +821,9 @@ def test_ruff_format_passes_ac_e_07_g() -> None:
         cwd="/var/www/html",
     )
 
-    assert result.returncode == 0, f"Ruff format failed for pipeline.py:\n{result.stdout}"
+    assert result.returncode == 0, (
+        f"Ruff format failed for pipeline.py:\n{result.stdout}"
+    )
 
 
 def test_drupal_plan_loop_strategy_example_ac_e_06_f() -> None:
@@ -809,13 +832,15 @@ def test_drupal_plan_loop_strategy_example_ac_e_06_f() -> None:
 
     strategy = DrupalPlanLoopStrategy()
     assert strategy is not None
-    
+
     # Test default behavior
     assert strategy.get_tactical_max_loops(None) == 3
     assert strategy.get_strategic_max_loops(None) == 2
-    
+
     # Test custom behavior for drupal_large plan
-    mock_ctx = type("MockCtx", (), {"metadata": type("M", (), {"plan_type": "drupal_large"})()})()
+    mock_ctx = type(
+        "MockCtx", (), {"metadata": type("M", (), {"plan_type": "drupal_large"})()}
+    )()
     assert strategy.get_tactical_max_loops(mock_ctx) == 5
 
 

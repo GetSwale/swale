@@ -401,7 +401,14 @@ class TestSerializeResults:
         json_output: dict[str, object] = serialize_results(results, exit_code)
 
         assert json_output["exit_code"] == 0
-        assert len(json_output["results"] if isinstance(json_output["results"], list) else []) == 0
+        assert (
+            len(
+                json_output["results"]
+                if isinstance(json_output["results"], list)
+                else []
+            )
+            == 0
+        )
         assert "test_type" in json_output
 
     def test_class_name_extraction(self) -> None:

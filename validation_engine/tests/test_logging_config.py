@@ -1,8 +1,8 @@
+import glob
 import json
 from pathlib import Path
-from unittest.mock import MagicMock, PropertyMock
 import tempfile
-import glob
+from unittest.mock import MagicMock
 
 
 def _create_mock_config() -> MagicMock:

@@ -69,12 +69,9 @@ def test_discover_blueprints_initializes_step_manager(tmp_path: Path) -> None:
 
     assert result.success
     assert "step_manager" in ctx.dynamic_fields
-    from opencode_pipelines.blueprint_implementer.steps.step_states import (
-        BlueprintStepStateManager,
-    )
 
     step_manager: BlueprintStepStateManager = cast(
-        BlueprintStepStateManager, ctx.dynamic_fields["step_manager"]
+        "BlueprintStepStateManager", ctx.dynamic_fields["step_manager"]
     )
 
     # Verify states were created for all blueprints
@@ -201,7 +198,6 @@ def test_extract_subtask_prefix_correctly_parses_filename() -> None:
 def test_sort_dependencies_excludes_ac_and_blueprint_files() -> None:
     """AC-12.01.B: SortByDependencies excludes AC-* and blueprint.md files."""
     from opencode_pipelines.blueprint_implementer.steps.sort_dependencies import (
-        SortByDependencies,
         extract_subtask_prefix,
     )
 
@@ -449,7 +445,7 @@ def test_run_next_subtask_agent_step_uses_dynamic_fields_for_runner(
 
     # Verify _run_agent method exists and can be called with runner
     assert hasattr(step, "_run_agent")
-    assert callable(getattr(step, "_run_agent"))
+    assert callable(step._run_agent)
 
 
 def test_sort_dependencies_helper_function_edge_cases() -> None:

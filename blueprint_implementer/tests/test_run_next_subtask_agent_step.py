@@ -4,14 +4,15 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+
 from opencode_pipelines.blueprint_implementer.models import BlueprintImplementerMetadata
 from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
     RunNextSubtaskAgentStep,
 )
 from opencode_pipelines.core.interfaces import CommandRunnerProtocol
-from opencode_pipelines.core.models.error import Error, ErrorCategory
-from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.models import PipelineContext
+from opencode_pipelines.core.models.error import ErrorCategory
+from opencode_pipelines.core.models.execution_result import ExecutionResult
 
 
 @pytest.fixture
@@ -56,7 +57,9 @@ class TestRunNextSubtaskAgentStepMigration:
         )
 
         result = step._execute(ctx)
-        assert isinstance(result, ExecutionResult), "_execute must return ExecutionResult"
+        assert isinstance(result, ExecutionResult), (
+            "_execute must return ExecutionResult"
+        )
 
     def test_execute_returns_execution_result_with_error(self) -> None:
         """AC-02.B: Verify _execute returns ExecutionResult with Error instance on failure."""
@@ -71,10 +74,12 @@ class TestRunNextSubtaskAgentStepMigration:
         result = step._execute(ctx)
         assert isinstance(result, ExecutionResult), "Must return ExecutionResult"
         if not result.success and result.error:
-            assert hasattr(result.error, "category"), "Error must have category attribute"
-            assert isinstance(
-                result.error.category, ErrorCategory
-            ), "Category must be ErrorCategory enum"
+            assert hasattr(result.error, "category"), (
+                "Error must have category attribute"
+            )
+            assert isinstance(result.error.category, ErrorCategory), (
+                "Category must be ErrorCategory enum"
+            )
 
     def test_execute_returns_error_on_missing_target_dir(self) -> None:
         """AC-02.B: Verify _execute returns error when target_dir is missing."""
@@ -89,7 +94,9 @@ class TestRunNextSubtaskAgentStepMigration:
         result = step._execute(ctx)
         assert isinstance(result, ExecutionResult), "Must return ExecutionResult"
         if not result.success and result.error:
-            assert hasattr(result.error, "category"), "Error must have category attribute"
+            assert hasattr(result.error, "category"), (
+                "Error must have category attribute"
+            )
             assert result.error.category == ErrorCategory.STEP_EXECUTION_ERROR
 
     def test_execute_returns_error_on_missing_step_manager(self) -> None:
@@ -112,7 +119,9 @@ class TestRunNextSubtaskAgentStepMigration:
         result = step._execute(ctx)
         assert isinstance(result, ExecutionResult), "Must return ExecutionResult"
         if not result.success and result.error:
-            assert hasattr(result.error, "category"), "Error must have category attribute"
+            assert hasattr(result.error, "category"), (
+                "Error must have category attribute"
+            )
             assert result.error.category == ErrorCategory.STEP_EXECUTION_ERROR
 
     def test_execute_returns_error_on_missing_sorted_subtasks(self) -> None:
@@ -136,7 +145,9 @@ class TestRunNextSubtaskAgentStepMigration:
         result = step._execute(ctx)
         assert isinstance(result, ExecutionResult), "Must return ExecutionResult"
         if not result.success and result.error:
-            assert hasattr(result.error, "category"), "Error must have category attribute"
+            assert hasattr(result.error, "category"), (
+                "Error must have category attribute"
+            )
             assert result.error.category == ErrorCategory.STEP_EXECUTION_ERROR
 
     def test_error_uses_error_instance_not_string(self) -> None:
@@ -152,10 +163,12 @@ class TestRunNextSubtaskAgentStepMigration:
         result = step._execute(ctx)
         assert isinstance(result, ExecutionResult), "Must return ExecutionResult"
         if not result.success and result.error:
-            assert hasattr(result.error, "category"), "Error must have category attribute"
-            assert isinstance(
-                result.error.category, ErrorCategory
-            ), "Category must be ErrorCategory enum"
+            assert hasattr(result.error, "category"), (
+                "Error must have category attribute"
+            )
+            assert isinstance(result.error.category, ErrorCategory), (
+                "Category must be ErrorCategory enum"
+            )
 
     def test_error_has_message_attribute(self) -> None:
         """AC-02.B: Verify errors have message attribute."""
@@ -170,9 +183,7 @@ class TestRunNextSubtaskAgentStepMigration:
         result = step._execute(ctx)
         assert isinstance(result, ExecutionResult), "Must return ExecutionResult"
         if not result.success and result.error:
-            assert hasattr(
-                result.error, "message"
-            ), "Error must have message attribute"
+            assert hasattr(result.error, "message"), "Error must have message attribute"
             assert isinstance(result.error.message, str), "Message must be string"
 
     def test_error_has_details_attribute(self) -> None:
@@ -188,7 +199,5 @@ class TestRunNextSubtaskAgentStepMigration:
         result = step._execute(ctx)
         assert isinstance(result, ExecutionResult), "Must return ExecutionResult"
         if not result.success and result.error:
-            assert hasattr(
-                result.error, "details"
-            ), "Error must have details attribute"
+            assert hasattr(result.error, "details"), "Error must have details attribute"
             assert isinstance(result.error.details, dict), "Details must be dict"

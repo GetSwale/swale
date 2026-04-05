@@ -2,8 +2,6 @@
 
 from dataclasses import MISSING, fields
 
-import pytest
-
 from opencode_pipelines.blueprint_implementer.validators.blueprint_parser import (
     BlueprintAC,
     CanonicalACID,

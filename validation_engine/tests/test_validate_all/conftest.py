@@ -82,7 +82,7 @@ def sample_suite_result() -> Any:
     )
 
     config = SuiteConfig(
-        project_root=Path("."),
+        project_root=Path(),
         exit_policy=ExitPolicy.STRICT,
         severity_threshold=Severity.HIGH,
     )

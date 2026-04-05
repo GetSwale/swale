@@ -9,7 +9,8 @@ from opencode_pipelines.blueprint_implementer.models.data_classes import Canonic
 from opencode_pipelines.blueprint_implementer.steps.gates.verify_blueprint_complete import (
     _validate_acs_only,
 )
-from opencode_pipelines.core.models import PipelineContext, Step, StepResult
+from opencode_pipelines.core.context import PipelineContext
+from opencode_pipelines.core.models.step_result import Step, StepResult
 
 
 class ValidateACsStep(Step[list[CanonicalACID]]):

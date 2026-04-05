@@ -18,7 +18,7 @@ else:
         PlanStatus,
         ValidationStatus,
     )
-from opencode_pipelines.core.models import PipelineContext, PipelineMetadata
+from opencode_pipelines.core.context import PipelineContext, PipelineMetadata
 
 
 class QAStatus(str, Enum):

@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
+    from opencode_pipelines.core.context import PipelineContext
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
-    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
     from opencode_pipelines.core.pipeline_registry import PipelineRegistry
 
@@ -77,6 +77,8 @@ class PipelineOrchestrator:
             # Try to set php_file on metadata if it supports it (custom slots)
             with suppress(AttributeError):
                 object.__setattr__(metadata, "php_file", php_file)
+
+        from opencode_pipelines.core.context import PipelineContext
 
         ctx: PipelineContext[object] = PipelineContext[object](
             runner=self.runner,

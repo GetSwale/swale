@@ -1,18 +1,18 @@
 """Auditor package - API-resilient specification compliance analysis."""
 
 from .compliance_auditor import ComplianceAuditor
-from .core_scanner import CoreModuleScanner, CoreClassInfo
+from .core_scanner import CoreClassInfo, CoreModuleScanner
 from .violations import (
+    SpecClassReference,
     Violation,
     ViolationType,
-    SpecClassReference,
 )
 
 __all__ = [
     "ComplianceAuditor",
-    "CoreModuleScanner",
     "CoreClassInfo",
+    "CoreModuleScanner",
+    "SpecClassReference",
     "Violation",
     "ViolationType",
-    "SpecClassReference",
 ]

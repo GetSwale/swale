@@ -1,19 +1,17 @@
 import ast
-import sys
 from pathlib import Path
-from typing import Tuple
 
 
 def validate_test_file(test_path: Path) -> tuple[bool, str | None]:
     """Validates single file imports."""
     try:
-        with open(test_path, 'r') as f:
+        with open(test_path) as f:
             source = f.read()
         tree = ast.parse(source)
 
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
-                if node.module and node.module.startswith('opencode_pipelines'):
+                if node.module and node.module.startswith("opencode_pipelines"):
                     return True, None
 
         return True, None
@@ -26,7 +24,7 @@ def scan_for_test_files(root_path: Path) -> list[Path]:
     if not root_path.exists():
         return []
 
-    return [f for f in root_path.rglob('test_*.py') if f.is_file()]
+    return [f for f in root_path.rglob("test_*.py") if f.is_file()]
 
 
 def main() -> int:

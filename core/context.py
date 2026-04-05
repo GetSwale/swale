@@ -585,7 +585,7 @@ class PipelineContext(Generic[T]):
 
             # Resolve checkpoint relative to run_dir's parent if it's a specific timestamped dir
             # The checkpoint system often saves to run_dir directly or one level up.
-            from opencode_pipelines.core.models import StateCheckpoint
+            from opencode_pipelines.core.models.checkpoint_data import StateCheckpoint
 
             # Try run_dir first, then parent if run_dir ends with a timestamp
             checkpoint_file = StateCheckpoint.load_latest(run_path)

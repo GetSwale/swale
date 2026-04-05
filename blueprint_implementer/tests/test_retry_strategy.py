@@ -8,11 +8,12 @@ from typing import Any
 
 def test_run_next_subtask_agent_step_with_mock_retry_strategy() -> None:
     """AC-12.02.D: Verify retry strategy can be injected via protocol."""
+    from unittest.mock import MagicMock
+
     from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
         RunNextSubtaskAgentStep,
     )
     from opencode_pipelines.core.interfaces import RetryStrategyProtocol
-    from unittest.mock import MagicMock
 
     # Create mock retry strategy implementing RetryStrategyProtocol
     mock_strategy = MagicMock(spec=RetryStrategyProtocol)
@@ -37,11 +38,12 @@ def test_run_next_subtask_agent_step_default_to_default_retry_strategy() -> None
 
 def test_retry_strategy_methods_available() -> None:
     """AC-12.02.D: Verify mock strategy has required protocol methods."""
+    from unittest.mock import MagicMock
+
     from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
         RunNextSubtaskAgentStep,
     )
     from opencode_pipelines.core.interfaces import RetryStrategyProtocol
-    from unittest.mock import MagicMock
 
     mock_strategy = MagicMock(spec=RetryStrategyProtocol)
     mock_strategy.calculate_backoff.return_value = 0

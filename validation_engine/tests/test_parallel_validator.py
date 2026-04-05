@@ -6,7 +6,9 @@ from unittest.mock import MagicMock, patch
 
 def test_worker_count_capping_high_cpu() -> None:
     """AC-02.B: Worker count capped at 4 even with more CPUs."""
-    from opencode_pipelines.validation_engine.parallel_validator import ParallelValidator
+    from opencode_pipelines.validation_engine.parallel_validator import (
+        ParallelValidator,
+    )
 
     with patch("os.cpu_count", return_value=8):
         config = MagicMock(skip_race_safety=False, skip_test_isolation=False)
@@ -17,7 +19,9 @@ def test_worker_count_capping_high_cpu() -> None:
 
 def test_worker_count_capping_low_cpu() -> None:
     """AC-02.B: Worker count uses cpu_count when < 4."""
-    from opencode_pipelines.validation_engine.parallel_validator import ParallelValidator
+    from opencode_pipelines.validation_engine.parallel_validator import (
+        ParallelValidator,
+    )
 
     with patch("os.cpu_count", return_value=2):
         config = MagicMock(skip_race_safety=False, skip_test_isolation=False)
@@ -28,7 +32,9 @@ def test_worker_count_capping_low_cpu() -> None:
 
 def test_worker_count_no_cpu() -> None:
     """AC-02.B: Default to 1 worker when cpu_count returns None."""
-    from opencode_pipelines.validation_engine.parallel_validator import ParallelValidator
+    from opencode_pipelines.validation_engine.parallel_validator import (
+        ParallelValidator,
+    )
 
     with patch("os.cpu_count", return_value=None):
         config = MagicMock(skip_race_safety=False, skip_test_isolation=False)
@@ -39,7 +45,9 @@ def test_worker_count_no_cpu() -> None:
 
 def test_parallel_execution_submits_tasks() -> None:
     """AC-02.A: Independent validators are submitted for parallel execution."""
-    from opencode_pipelines.validation_engine.parallel_validator import ParallelValidator
+    from opencode_pipelines.validation_engine.parallel_validator import (
+        ParallelValidator,
+    )
 
     config = MagicMock(skip_race_safety=False, skip_test_isolation=False)
     validator = ParallelValidator(Path("/workspace/src"), config)
@@ -58,7 +66,9 @@ def test_parallel_execution_submits_tasks() -> None:
 
 def test_skip_race_safety_flag() -> None:
     """AC-02.A: race_safety skipped when flag is set."""
-    from opencode_pipelines.validation_engine.parallel_validator import ParallelValidator
+    from opencode_pipelines.validation_engine.parallel_validator import (
+        ParallelValidator,
+    )
 
     config = MagicMock(skip_race_safety=True, skip_test_isolation=False)
     validator = ParallelValidator(Path("/workspace/src"), config)
@@ -75,7 +85,9 @@ def test_skip_race_safety_flag() -> None:
 
 def test_error_handling_returns_none() -> None:
     """AC-02.A: Errors in one validator don't crash others."""
-    from opencode_pipelines.validation_engine.parallel_validator import ParallelValidator
+    from opencode_pipelines.validation_engine.parallel_validator import (
+        ParallelValidator,
+    )
 
     config = MagicMock(skip_race_safety=False, skip_test_isolation=True)
     validator = ParallelValidator(Path("/workspace/src"), config)
@@ -93,7 +105,9 @@ def test_error_handling_returns_none() -> None:
 
 def test_error_result_structure() -> None:
     """AC-02.C: Error results have correct structure."""
-    from opencode_pipelines.validation_engine.parallel_validator import ParallelValidator
+    from opencode_pipelines.validation_engine.parallel_validator import (
+        ParallelValidator,
+    )
 
     config = MagicMock(skip_race_safety=False, skip_test_isolation=True)
     validator = ParallelValidator(Path("/workspace/src"), config)
@@ -112,7 +126,9 @@ def test_parallel_vs_sequential_execution() -> None:
     """AC-02.A: Parallel execution completes faster than sequential."""
     import time
 
-    from opencode_pipelines.validation_engine.parallel_validator import ParallelValidator
+    from opencode_pipelines.validation_engine.parallel_validator import (
+        ParallelValidator,
+    )
 
     config = MagicMock(skip_race_safety=False, skip_test_isolation=True)
 
@@ -134,7 +150,9 @@ def test_parallel_vs_sequential_execution() -> None:
 
 def test_no_shared_state_between_tasks() -> None:
     """AC-02.C: Each validator operates on isolated data."""
-    from opencode_pipelines.validation_engine.parallel_validator import ParallelValidator
+    from opencode_pipelines.validation_engine.parallel_validator import (
+        ParallelValidator,
+    )
 
     # Both validators should run (not skipped)
     config = MagicMock(skip_race_safety=False, skip_test_isolation=False)

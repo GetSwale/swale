@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Violation types and patterns for spec compliance auditing."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 
 @dataclass
 class SpecClassReference:
     """A class reference found in a spec file.
-    
+
     API RESILIENCE: Generic structure that does not hardcode any specific class names.
     Captures references dynamically from spec parsing.
     """
@@ -100,7 +100,7 @@ PATTERN_REINVENTION_PATTERNS: list[dict[str, Any]] = [
         "core_alternative": "Use CheckpointMiddleware[T] with before_step/after_step hooks",
     },
     {
-        "name": "manual_checkpoint_load", 
+        "name": "manual_checkpoint_load",
         "regex": r"checkpoint.*\.load\(|CheckpointManager\(.*\)\.load",
         "severity": "MEDIUM",
         "core_alternative": "CheckpointMiddleware[T] handles persistence automatically",
@@ -137,4 +137,4 @@ PATTERN_REINVENTION_PATTERNS: list[dict[str, Any]] = [
     },
 ]
 
-__all__ = ["Violation", "ViolationType", "SpecClassReference", "VIOLATION_SEVERITY_MAP"]
+__all__ = ["VIOLATION_SEVERITY_MAP", "SpecClassReference", "Violation", "ViolationType"]

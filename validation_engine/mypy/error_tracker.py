@@ -181,6 +181,7 @@ class MypyErrorTracker:
 
 if __name__ == "__main__":
     import sys
+
     tracker = MypyErrorTracker()
     errors = tracker.parse_errors(sys.stdin.read())
     print(f"Found {len(errors)} errors")

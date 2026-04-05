@@ -2,9 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from opencode_pipelines.core.models import (
-    PipelineMetadata,
-)
+from opencode_pipelines.core.context import PipelineMetadata
 
 
 @dataclass(frozen=False)

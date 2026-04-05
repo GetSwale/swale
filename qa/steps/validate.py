@@ -26,12 +26,12 @@ from opencode_pipelines.core.domain_types import ImplementationStatus, Validatio
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.models.metadata import ResultMetadata
-from opencode_pipelines.qa.plan import PlanFile, snapshot_plan, validate_plan_detailed
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.qa.models import QACtx, QAMetadata
+from opencode_pipelines.qa.plan import PlanFile, snapshot_plan, validate_plan_detailed
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
     from opencode_pipelines.core.runner import CommandRunner
 
 
@@ -145,7 +145,9 @@ class ValidateStep(BaseStep[QAMetadata]):
                         "log_path": str(log),
                     },
                 ),
-                metadata=ResultMetadata.from_dict({"retryable": True}),  # Can retry validator
+                metadata=ResultMetadata.from_dict(
+                    {"retryable": True}
+                ),  # Can retry validator
             )
 
         # Post-agent programmatic update
@@ -217,7 +219,7 @@ def main(runner: CommandRunner | None = None) -> None:
     """
     import argparse
 
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
 
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")

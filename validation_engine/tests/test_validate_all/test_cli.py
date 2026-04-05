@@ -1,7 +1,6 @@
 """Tests for CLI argument parser and main entry point."""
 
 from pathlib import Path
-import pytest
 from unittest.mock import MagicMock, patch
 
 

@@ -1,20 +1,19 @@
 """Standards Enforcer pipeline definition."""
 
-from collections.abc import Callable
 from typing import TYPE_CHECKING, TypeAlias
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
 
 
 # Import here to avoid circular imports
 # Type alias for clarity when referencing standards enforcer-specific context
-from opencode_pipelines.core.models import PipelineContext
-from collections.abc import Callable
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING
+
+from opencode_pipelines.core.context import PipelineContext
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
 
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
 from opencode_pipelines.core.steps.fn import FnStep
@@ -45,7 +44,9 @@ def should_continue_type_loop(ctx: PipelineContext[StandardsEnforcerMetadata]) -
     return ctx.metadata.current_mypy_errors != 0
 
 
-def _noop_step(ctx: PipelineContext[StandardsEnforcerMetadata]) -> PipelineContext[StandardsEnforcerMetadata]:
+def _noop_step(
+    ctx: PipelineContext[StandardsEnforcerMetadata],
+) -> PipelineContext[StandardsEnforcerMetadata]:
     """Helper for placeholder steps that don't modify context."""
     return ctx
 

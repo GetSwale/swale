@@ -3,15 +3,11 @@
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
-import pytest
-
 
 class TestRaceSafetyValidator:
     """Tests for RaceSafetyValidator class."""
 
-    @patch(
-        "opencode_pipelines.validation_engine.race_safety.RaceConditionDetector"
-    )
+    @patch("opencode_pipelines.validation_engine.race_safety.RaceConditionDetector")
     def test_run_returns_validation_result(self, mock_detector_class) -> None:
         """AC-02.A: Should return ValidationResult with correct structure."""
         from opencode_pipelines.validation_engine.validate_all import (
@@ -38,9 +34,7 @@ class TestRaceSafetyValidator:
         assert result.total_issues == 1
         assert len(result.issues) == 1
 
-    @patch(
-        "opencode_pipelines.validation_engine.race_safety.RaceConditionDetector"
-    )
+    @patch("opencode_pipelines.validation_engine.race_safety.RaceConditionDetector")
     def test_run_returns_passed_when_no_patterns(self, mock_detector_class) -> None:
         """AC-02.A: Should return passed=True when no LBYL patterns detected."""
         from opencode_pipelines.validation_engine.validate_all import (
@@ -62,9 +56,7 @@ class TestRaceSafetyValidator:
         assert result.total_issues == 0
         assert len(result.issues) == 0
 
-    @patch(
-        "opencode_pipelines.validation_engine.race_safety.RaceConditionDetector"
-    )
+    @patch("opencode_pipelines.validation_engine.race_safety.RaceConditionDetector")
     def test_run_maps_patterns_to_violation_info(self, mock_detector_class) -> None:
         """AC-02.A: Should map detected patterns to ViolationInfo with HIGH severity."""
         from opencode_pipelines.validation_engine.validate_all import (
@@ -160,8 +152,8 @@ class TestTestIsolationValidator:
     def test_run_maps_violations_to_violation_info(self, mock_validator_class) -> None:
         """AC-02.B: Should map violations to ViolationInfo with fixture details."""
         from opencode_pipelines.validation_engine.validate_all import (
-            TestIsolationValidator,
             Severity,
+            TestIsolationValidator,
             ViolationInfo,
         )
 
@@ -317,8 +309,8 @@ class TestTestQualityValidator:
     def test_run_returns_detection_result(self, mock_detect) -> None:
         """Should return DetectionResult with correct structure."""
         from opencode_pipelines.validation_engine.validate_all import (
-            TestQualityValidator,
             DetectionResult,
+            TestQualityValidator,
         )
 
         lazy_issue = Mock()
@@ -398,15 +390,17 @@ class TestAuditOrchestrator:
     def test_get_modules_to_audit_excludes_deny_list(self) -> None:
         """AC-04.B: Should exclude deny-listed modules from audit."""
         from opencode_pipelines.validation_engine.validate_all import (
-            AuditOrchestrator, SuiteConfig, ExitPolicy
+            AuditOrchestrator,
+            ExitPolicy,
+            SuiteConfig,
         )
 
         config = SuiteConfig(
-            project_root=Path('/workspace'),
+            project_root=Path("/workspace"),
             exit_policy=ExitPolicy.STRICT,
-            module_deny_list={Path("src/opencode_pipelines/standards_enforcer")}
+            module_deny_list={Path("src/opencode_pipelines/standards_enforcer")},
         )
-        orchestrator = AuditOrchestrator(Path('/workspace'), config)
+        orchestrator = AuditOrchestrator(Path("/workspace"), config)
 
         modules = orchestrator.get_modules_to_audit()
 
@@ -415,25 +409,30 @@ class TestAuditOrchestrator:
     def test_get_modules_to_audit_includes_all_when_no_deny_list(self) -> None:
         """AC-04.B: Should include all modules when no deny-list."""
         from opencode_pipelines.validation_engine.validate_all import (
-            AuditOrchestrator, SuiteConfig, ExitPolicy
+            AuditOrchestrator,
+            ExitPolicy,
+            SuiteConfig,
         )
 
         config = SuiteConfig(
-            project_root=Path('/workspace'),
+            project_root=Path("/workspace"),
             exit_policy=ExitPolicy.STRICT,
-            module_deny_list=set()  # Empty deny-list
+            module_deny_list=set(),  # Empty deny-list
         )
-        orchestrator = AuditOrchestrator(Path('/workspace'), config)
+        orchestrator = AuditOrchestrator(Path("/workspace"), config)
 
         modules = orchestrator.get_modules_to_audit()
 
         assert isinstance(modules, list), "Should return list of paths"
 
-    @patch('opencode_pipelines.validation_engine.validate_all.ComplianceAuditor')
+    @patch("opencode_pipelines.validation_engine.validate_all.ComplianceAuditor")
     def test_audit_module_maps_severity(self, mock_auditor_class: Mock) -> None:
         """AC-04.C: Should map audit severity strings to Severity enum."""
         from opencode_pipelines.validation_engine.validate_all import (
-            AuditOrchestrator, SuiteConfig, ExitPolicy, Severity, ViolationInfo
+            AuditOrchestrator,
+            ExitPolicy,
+            Severity,
+            SuiteConfig,
         )
 
         mock_violation = Mock()
@@ -448,11 +447,11 @@ class TestAuditOrchestrator:
         mock_auditor_class.return_value = mock_auditor_instance
 
         config = SuiteConfig(
-            project_root=Path('/workspace'),
+            project_root=Path("/workspace"),
             exit_policy=ExitPolicy.STRICT,
-            module_deny_list=set()
+            module_deny_list=set(),
         )
-        orchestrator = AuditOrchestrator(Path('/workspace'), config)
+        orchestrator = AuditOrchestrator(Path("/workspace"), config)
 
         result = orchestrator.audit_module(Path("src/opencode_pipelines/qa"))
 
@@ -460,54 +459,64 @@ class TestAuditOrchestrator:
         assert len(result) == 1
         assert result[0].severity == Severity.HIGH
 
-    @patch('opencode_pipelines.validation_engine.validate_all.AuditOrchestrator.get_modules_to_audit')
-    def test_run_all_audits_skips_when_skip_audit(
-        self, mock_get_modules: Mock
-    ) -> None:
+    @patch(
+        "opencode_pipelines.validation_engine.validate_all.AuditOrchestrator.get_modules_to_audit"
+    )
+    def test_run_all_audits_skips_when_skip_audit(self, mock_get_modules: Mock) -> None:
         """AC-04.C: Should return empty dict when skip_audit is True."""
         from opencode_pipelines.validation_engine.validate_all import (
-            AuditOrchestrator, SuiteConfig, ExitPolicy
+            AuditOrchestrator,
+            ExitPolicy,
+            SuiteConfig,
         )
 
         config = SuiteConfig(
-            project_root=Path('/workspace'),
+            project_root=Path("/workspace"),
             exit_policy=ExitPolicy.STRICT,
-            skip_audit=True  # Skip audit flag set
+            skip_audit=True,  # Skip audit flag set
         )
-        orchestrator = AuditOrchestrator(Path('/workspace'), config)
+        orchestrator = AuditOrchestrator(Path("/workspace"), config)
 
         result = orchestrator.run_all_audits()
 
         assert result == {}, "Should return empty dict when skip_audit is True"
 
-    @patch('opencode_pipelines.validation_engine.validate_all.AuditOrchestrator.get_modules_to_audit')
-    @patch('opencode_pipelines.validation_engine.validate_all.AuditOrchestrator.audit_module')
+    @patch(
+        "opencode_pipelines.validation_engine.validate_all.AuditOrchestrator.get_modules_to_audit"
+    )
+    @patch(
+        "opencode_pipelines.validation_engine.validate_all.AuditOrchestrator.audit_module"
+    )
     def test_run_all_audits_aggregates_results(
         self, mock_audit_module: Mock, mock_get_modules: Mock
     ) -> None:
         """AC-04.C: Should aggregate audit results into dict."""
         from opencode_pipelines.validation_engine.validate_all import (
-            AuditOrchestrator, SuiteConfig, ExitPolicy, ViolationInfo, Severity
+            AuditOrchestrator,
+            ExitPolicy,
+            Severity,
+            SuiteConfig,
+            ViolationInfo,
         )
 
         mock_get_modules.return_value = [
             Path("src/opencode_pipelines/qa"),
-            Path("src/opencode_pipelines/blueprint_implementer")
+            Path("src/opencode_pipelines/blueprint_implementer"),
         ]
 
         mock_violation = ViolationInfo(
             severity=Severity.MEDIUM,
             violation_type="TEST_COVERAGE",
-            message="Low coverage detected"
+            message="Low coverage detected",
         )
         mock_audit_module.side_effect = [[mock_violation], []]
 
         config = SuiteConfig(
-            project_root=Path('/workspace'),
+            project_root=Path("/workspace"),
             exit_policy=ExitPolicy.STRICT,
-            skip_audit=False
+            skip_audit=False,
         )
-        orchestrator = AuditOrchestrator(Path('/workspace'), config)
+        orchestrator = AuditOrchestrator(Path("/workspace"), config)
 
         result = orchestrator.run_all_audits()
 

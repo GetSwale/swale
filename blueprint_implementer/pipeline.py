@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING, TypeAlias
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
 
 
 from opencode_pipelines.blueprint_implementer.models import BlueprintImplementerMetadata

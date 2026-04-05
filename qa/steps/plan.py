@@ -16,7 +16,6 @@ import sys
 # NEW imports - ADD THESE:
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-
 from opencode_pipelines.core.runner import (
     DATA_ROOT,
     PROJECT_ROOT,
@@ -45,7 +44,7 @@ from opencode_pipelines.qa.plan.schema import QASchema
 from opencode_pipelines.qa.plan_validator import validate_qa_plan_features
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
 
 
 def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
@@ -54,8 +53,8 @@ def restore_plan_from_snapshot(plan: Path, rel_noext: str) -> bool:
     Returns True if restored, False otherwise.
     """
     # Import inside to avoid circular deps if they existed, though core.blueprint is low level.
-    from opencode_pipelines.qa.plan import validate_plan_detailed
     from opencode_pipelines.core.runner import DATA_ROOT
+    from opencode_pipelines.qa.plan import validate_plan_detailed
 
     runs_dir = DATA_ROOT / "runs" / rel_noext
     if not runs_dir.exists():
@@ -294,7 +293,7 @@ def find_php_files(directory: Path) -> list[Path]:
 def main(runner: CommandRunner | None = None) -> None:
     import argparse
 
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
 
     parser = argparse.ArgumentParser()
     parser.add_argument("target")

@@ -6,8 +6,8 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from opencode_pipelines.core.context import PipelineContext
     from opencode_pipelines.core.executor import PipelineExecutor
-    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.steps.base import BaseStep
 
 

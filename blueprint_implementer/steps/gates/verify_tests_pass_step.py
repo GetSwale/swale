@@ -8,7 +8,8 @@ from typing import Any
 from opencode_pipelines.blueprint_implementer.steps.gates.verify_tests_pass import (
     verify_tests_pass,
 )
-from opencode_pipelines.core.models import PipelineContext, Step, StepResult
+from opencode_pipelines.core.context import PipelineContext
+from opencode_pipelines.core.models.step_result import Step, StepResult
 
 
 class VerifyTestsPassStep(Step[None]):

@@ -1,11 +1,9 @@
 """Tests for FixtureFixer with full type annotations."""
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-import io
 import libcst as cst
-import pytest
 
 from opencode_pipelines.standards_enforcer.steps.fixture_type_inference import (
     FixtureFixer,
@@ -59,8 +57,6 @@ def test_fixture_type_inference_result_default_reason() -> None:
     assert result.reason is None
 
 
-
-
 def test_fix_fixture_with_simple_string_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture returning a string."""
     content = """import pytest
@@ -78,8 +74,6 @@ def name():
 
     assert result is True
     assert "def name() -> str:" in test_file.read_text()
-
-
 
 
 def test_fix_fixture_with_int_return(tmp_path: Path) -> None:
@@ -101,8 +95,6 @@ def count():
     assert "def count() -> int:" in test_file.read_text()
 
 
-
-
 def test_fix_fixture_with_list_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture returning an empty list."""
     content = """import pytest
@@ -120,8 +112,6 @@ def items():
 
     assert result is True
     assert "def items() -> list[Any]:" in test_file.read_text()
-
-
 
 
 def test_fix_fixture_with_dict_return(tmp_path: Path) -> None:
@@ -143,8 +133,6 @@ def config():
     assert "def config() -> dict[str, Any]:" in test_file.read_text()
 
 
-
-
 def test_fix_fixture_with_no_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture that has no return statement."""
     content = """import pytest
@@ -161,8 +149,6 @@ def setup():
     result = fixer.fix_fixture(test_file)
 
     assert result is False
-
-
 
 
 def test_fix_fixture_with_none_return(tmp_path: Path) -> None:
@@ -182,8 +168,6 @@ def teardown():
 
     assert result is True
     assert "def teardown() -> None:" in test_file.read_text()
-
-
 
 
 def test_fix_fixture_with_multiple_fixtures(tmp_path: Path) -> None:
@@ -216,8 +200,6 @@ def items():
     assert "def items() -> list[Any]:" in text
 
 
-
-
 def test_fix_fixture_with_non_fixture_function(tmp_path: Path) -> None:
     """Test fix_fixture ignores non-fixture functions."""
     content = """import pytest
@@ -242,8 +224,6 @@ def regular_function():
     assert "def regular_function():" in text
 
 
-
-
 def test_fix_fixture_with_float_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture returning a float."""
     content = """import pytest
@@ -263,8 +243,6 @@ def ratio():
     assert "def ratio() -> float:" in test_file.read_text()
 
 
-
-
 def test_fix_fixture_with_bool_return(tmp_path: Path) -> None:
     """Test fix_fixture with a fixture returning a bool."""
     content = """import pytest
@@ -282,8 +260,6 @@ def is_valid():
 
     assert result is True
     assert "def is_valid() -> bool:" in test_file.read_text()
-
-
 
 
 def test_fix_fixture_with_complex_fixture_logs(tmp_path: Path) -> None:
@@ -524,8 +500,6 @@ def regular_function():
     assert fixer._has_fixture_decorator(func_def) is False
 
 
-
-
 def test_log_complex_fixture_creates_file(tmp_path: Path) -> None:
     """Test _log_complex_fixture creates UNSOLVABLE_ISSUES.md."""
     fixer = FixtureFixer()
@@ -533,13 +507,13 @@ def test_log_complex_fixture_creates_file(tmp_path: Path) -> None:
 
     # Use inline context manager for test isolation - no hardcoded /tmp paths
     test_file = tmp_path / "test.py"
-    
-    fixer._log_complex_fixture("test_fixture", test_file, "complex pattern", output_path=unsolvable_file)
+
+    fixer._log_complex_fixture(
+        "test_fixture", test_file, "complex pattern", output_path=unsolvable_file
+    )
 
     assert unsolvable_file.exists()
     assert "test_fixture" in unsolvable_file.read_text()
-
-
 
 
 def test_log_complex_fixture_appends_to_existing(tmp_path: Path) -> None:
@@ -551,7 +525,9 @@ def test_log_complex_fixture_appends_to_existing(tmp_path: Path) -> None:
 
     # Use inline context manager for test isolation - no hardcoded /tmp paths
     test_file = tmp_path / "test.py"
-    fixer._log_complex_fixture("test_fixture", test_file, "complex pattern", output_path=unsolvable_file)
+    fixer._log_complex_fixture(
+        "test_fixture", test_file, "complex pattern", output_path=unsolvable_file
+    )
 
     call_args = unsolvable_file.read_text()
     assert "# Unsolvable Fixtures" in call_args

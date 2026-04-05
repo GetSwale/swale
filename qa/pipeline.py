@@ -5,14 +5,14 @@ import contextlib
 import logging
 from typing import TYPE_CHECKING, cast
 
+from opencode_pipelines.core.context import PipelineContext
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.orchestrator import PipelineOrchestrator
+from opencode_pipelines.core.steps import LoopSequence, StepSequence
 from opencode_pipelines.qa.plan import (
     BasePipeline,
     plan_is_complete,
 )
-from opencode_pipelines.core.steps import LoopSequence, StepSequence
 from opencode_pipelines.qa.steps import (
     analyze,
     evaluate,
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from opencode_pipelines.core.pipeline_registry import PipelineRegistry
     from opencode_pipelines.core.steps.base import BaseStep
     from opencode_pipelines.qa.loop import LoopStrategyProtocol
-    from opencode_pipelines.qa.models import QACtx, QAMetadata
+    from opencode_pipelines.qa.models import QACtx
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ class QAPipeline(BasePipeline):  # type: ignore[type-arg]
     (PipelineContext[QAMetadata]) rather than a schema type. This avoids the
     invariant type parameter issue where BaseStep[QAMetadata] cannot be assigned
     to BaseStep[QASchema].
-    
+
     SUPPRESS: Missing type parameters for BasePipeline is intentional per design
     decision documented in docstring (lines 41-44) to avoid invariant type parameter
     issue. Adding type parameter would break runtime compatibility with QACtx.

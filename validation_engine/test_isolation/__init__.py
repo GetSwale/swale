@@ -2,15 +2,15 @@
 """Test isolation validation module."""
 
 from .fixture_isolation_validator import (
-    FixtureIsolationValidator, 
-    ValidationResult,
+    FixtureIsolationValidator,
     FixtureIsolationValidatorCLI,
-    main as test_isolation_main
+    ValidationResult,
 )
+from .fixture_isolation_validator import main as test_isolation_main
 
 __all__ = [
-    'FixtureIsolationValidator',
-    'ValidationResult',
-    'FixtureIsolationValidatorCLI',
-    'main'
+    "FixtureIsolationValidator",
+    "FixtureIsolationValidatorCLI",
+    "ValidationResult",
+    "main",
 ]

@@ -149,7 +149,9 @@ def verify_blueprint_complete(
 
         _update_blueprint_checkboxes(
             blueprint_path=blueprint_path,
-            acs_to_uncheck=[_convert_ac_id_to_string(ac_id) for (ac_id, _) in failed_ac_with_errors],
+            acs_to_uncheck=[
+                _convert_ac_id_to_string(ac_id) for (ac_id, _) in failed_ac_with_errors
+            ],
         )
 
         cascade_changes: list[CascadeChange] = []
@@ -184,7 +186,10 @@ def verify_blueprint_complete(
             success=False,
             error="Some ACs failed semantic validation and were unchecked",
             details={
-                "failed_ac_ids": [_convert_ac_id_to_string(ac_id) for (ac_id, _) in failed_ac_with_errors],
+                "failed_ac_ids": [
+                    _convert_ac_id_to_string(ac_id)
+                    for (ac_id, _) in failed_ac_with_errors
+                ],
                 "cascade_changes": [
                     {
                         "description": change.description,

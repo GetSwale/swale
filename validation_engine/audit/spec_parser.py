@@ -45,7 +45,7 @@ class TypeHint:
 @dataclass
 class SpecExtraction:
     """Unified intermediate representation for all spec file types.
-    
+
     All violation detectors operate on this common IR regardless of source format.
     """
 
@@ -60,7 +60,7 @@ class SpecExtraction:
 
 class SpecParser(ABC):
     """Abstract base class for all spec parsers.
-    
+
     Strict interface that all parser implementations must follow.
     Enables polymorphic usage across different file types.
     """
@@ -68,10 +68,10 @@ class SpecParser(ABC):
     @abstractmethod
     def parse(self, spec_path: Path) -> SpecExtraction:
         """Parse a spec file into unified IR.
-        
+
         Args:
             spec_path: Path to the specification file to parse.
-            
+
         Returns:
             SpecExtraction containing parsed classes, imports, and code blocks.
         """
@@ -88,32 +88,31 @@ class BaseSpecParser(ABC):
 
     def _extract_annotation_str(self, node: any) -> str:  # type: ignore[type-arg]
         """Convert AST annotation to string representation.
-        
+
         Handles Name, Subscript (generics), Attribute, Constant, and Tuple nodes.
         """
         import ast
-        
+
         if isinstance(node, ast.Name):
             return node.id
-        elif isinstance(node, ast.Subscript):
+        if isinstance(node, ast.Subscript):
             value = self._extract_annotation_str(node.value)
             slice_val = self._extract_annotation_str(node.slice)
             return f"{value}[{slice_val}]"
-        elif isinstance(node, ast.Attribute):
+        if isinstance(node, ast.Attribute):
             value = self._extract_annotation_str(node.value)
             return f"{value}.{node.attr}"
-        elif isinstance(node, ast.Constant):
+        if isinstance(node, ast.Constant):
             return str(node.value)
-        elif isinstance(node, ast.Tuple):
+        if isinstance(node, ast.Tuple):
             elts = [self._extract_annotation_str(e) for e in node.elts]
             return ", ".join(elts)
-        else:
-            return "Any"
+        return "Any"
 
     def _is_protocol_class(self, node: any) -> bool:  # type: ignore[type-arg]
         """Check if an AST class node represents a Protocol."""
         import ast
-        
+
         for base in node.bases:
             if isinstance(base, ast.Name) and base.id == "Protocol":
                 return True
@@ -122,7 +121,7 @@ class BaseSpecParser(ABC):
 
 class PythonSpecParser(BaseSpecParser):
     """Python spec parser using AST analysis.
-    
+
     Parses .py files to extract class definitions, imports, and type hints.
     Uses Python's built-in ast module for robust parsing.
     """
@@ -130,10 +129,10 @@ class PythonSpecParser(BaseSpecParser):
     def parse(self, spec_path: Path) -> SpecExtraction:
         """Parse a Python file into unified IR."""
         import ast
-        
+
         content = spec_path.read_text()
         tree = ast.parse(content, filename=str(spec_path))
-        
+
         classes: list[ClassDefinition] = []
         imports: list[ImportStatement] = []
         type_hints: list[TypeHint] = []
@@ -144,7 +143,7 @@ class PythonSpecParser(BaseSpecParser):
                 bases: list[str] = []
                 methods: list[str] = []
                 fields: dict[str, str] = {}
-                
+
                 for base in node.bases:
                     if isinstance(base, ast.Name):
                         bases.append(base.id)
@@ -153,7 +152,9 @@ class PythonSpecParser(BaseSpecParser):
                             bases.append(base.value.id)
 
                 for item in node.body:
-                    if isinstance(item, ast.FunctionDef) and not item.name.startswith("_"):
+                    if isinstance(item, ast.FunctionDef) and not item.name.startswith(
+                        "_"
+                    ):
                         methods.append(item.name)
 
                 # Extract dataclass fields or __slots__
@@ -161,7 +162,7 @@ class PythonSpecParser(BaseSpecParser):
                     isinstance(d, ast.Name) and d.id == "dataclass"
                     for d in node.decorator_list
                 )
-                
+
                 if has_dataclass:
                     for item in node.body:
                         if isinstance(item, ast.AnnAssign):
@@ -169,7 +170,9 @@ class PythonSpecParser(BaseSpecParser):
                                 field_name = item.target.id
                                 field_type = "Any"
                                 if item.annotation:
-                                    field_type = self._extract_annotation_str(item.annotation)
+                                    field_type = self._extract_annotation_str(
+                                        item.annotation
+                                    )
                                 fields[field_name] = field_type
 
                 # Also extract fields from classes with __slots__ or type annotations (for markdown specs)
@@ -179,7 +182,9 @@ class PythonSpecParser(BaseSpecParser):
                             field_name = item.target.id
                             field_type = "Any"
                             if item.annotation:
-                                field_type = self._extract_annotation_str(item.annotation)
+                                field_type = self._extract_annotation_str(
+                                    item.annotation
+                                )
                             fields[field_name] = field_type
 
                 class_def = ClassDefinition(
@@ -188,27 +193,27 @@ class PythonSpecParser(BaseSpecParser):
                     bases=bases,
                     methods=methods,
                     fields=fields,
-                    type_hints={}
+                    type_hints={},
                 )
                 classes.append(class_def)
 
             # Extract imports
             elif isinstance(node, ast.Import):
                 for alias in node.names:
-                    imports.append(ImportStatement(
-                        module=alias.name,
-                        names=[alias.asname if alias.asname else alias.name],
-                        line_number=node.lineno
-                    ))
-            
+                    imports.append(
+                        ImportStatement(
+                            module=alias.name,
+                            names=[alias.asname if alias.asname else alias.name],
+                            line_number=node.lineno,
+                        )
+                    )
+
             elif isinstance(node, ast.ImportFrom):
                 module = node.module or ""
                 names = [alias.name for alias in node.names]
-                imports.append(ImportStatement(
-                    module=module,
-                    names=names,
-                    line_number=node.lineno
-                ))
+                imports.append(
+                    ImportStatement(module=module, names=names, line_number=node.lineno)
+                )
 
         return SpecExtraction(
             classes=classes,
@@ -217,7 +222,7 @@ class PythonSpecParser(BaseSpecParser):
             context_accesses=[],
             code_blocks=[],
             source_path=spec_path,
-            file_type="python"
+            file_type="python",
         )
 
     def get_supported_extensions(self) -> list[str]:
@@ -227,7 +232,7 @@ class PythonSpecParser(BaseSpecParser):
 
 class MarkdownSpecParser(BaseSpecParser):
     """Markdown spec parser using marko library.
-    
+
     Parses .md files to extract Python code blocks and analyze them as specs.
     Uses the marko markdown parsing library for robust extraction.
     """
@@ -235,6 +240,7 @@ class MarkdownSpecParser(BaseSpecParser):
     def __init__(self) -> None:
         import marko  # type: ignore[import-untyped]
         from marko.block import FencedCode  # type: ignore[import-untyped]
+
         self.marko = marko
         self.FencedCode = FencedCode
 
@@ -242,7 +248,7 @@ class MarkdownSpecParser(BaseSpecParser):
         """Parse a Markdown file into unified IR."""
         content = spec_path.read_text()
         doc = self.marko.parse(content)
-        
+
         classes: list[ClassDefinition] = []
         imports: list[ImportStatement] = []
         type_hints: list[TypeHint] = []
@@ -250,7 +256,9 @@ class MarkdownSpecParser(BaseSpecParser):
 
         # Recursively find all code blocks
         for element in doc.children:
-            self._extract_from_element(element, classes, imports, type_hints, code_blocks)
+            self._extract_from_element(
+                element, classes, imports, type_hints, code_blocks
+            )
 
         return SpecExtraction(
             classes=classes,
@@ -259,41 +267,46 @@ class MarkdownSpecParser(BaseSpecParser):
             context_accesses=[],
             code_blocks=code_blocks,
             source_path=spec_path,
-            file_type="markdown"
+            file_type="markdown",
         )
 
-    def _extract_from_element(self, element: any, classes: list[ClassDefinition],  # type: ignore[type-arg]
-                              imports: list[ImportStatement], type_hints: list[TypeHint], 
-                              code_blocks: list[str]) -> None:
+    def _extract_from_element(
+        self,
+        element: any,
+        classes: list[ClassDefinition],  # type: ignore[type-arg]
+        imports: list[ImportStatement],
+        type_hints: list[TypeHint],
+        code_blocks: list[str],
+    ) -> None:
         """Recursively extract content from markdown elements."""
         import ast
-        
+
         # Handle code blocks (marko uses FencedCode for ``` blocks)
         if isinstance(element, self.FencedCode):
             raw_text = element.children[0] if element.children else None
-            
+
             # Extract actual text from RawText node
-            if hasattr(raw_text, 'children') and raw_text.children:
-                code_content = ''.join(str(c) for c in raw_text.children)
+            if hasattr(raw_text, "children") and raw_text.children:
+                code_content = "".join(str(c) for c in raw_text.children)
             elif raw_text is not None:
                 code_content = str(raw_text)
             else:
                 code_content = ""
-            
+
             # Only parse Python code blocks (marko uses 'lang' attribute)
             if element.lang in ("python", "py"):
                 code_blocks.append(code_content)
-                
+
                 try:
                     tree = ast.parse(code_content, filename="<markdown>")
-                    
+
                     for node in ast.walk(tree):
                         # Extract classes from code block
                         if isinstance(node, ast.ClassDef):
                             bases: list[str] = []
                             methods: list[str] = []
                             fields: dict[str, str] = {}
-                            
+
                             for base in node.bases:
                                 if isinstance(base, ast.Name):
                                     bases.append(base.id)
@@ -302,14 +315,16 @@ class MarkdownSpecParser(BaseSpecParser):
                                         bases.append(base.value.id)
 
                             for item in node.body:
-                                if isinstance(item, ast.FunctionDef) and not item.name.startswith("_"):
+                                if isinstance(
+                                    item, ast.FunctionDef
+                                ) and not item.name.startswith("_"):
                                     methods.append(item.name)
 
                             has_dataclass = any(
                                 isinstance(d, ast.Name) and d.id == "dataclass"
-                                for d in getattr(node, 'decorator_list', [])
+                                for d in getattr(node, "decorator_list", [])
                             )
-                            
+
                             # Extract fields from dataclasses or annotated assignments (for markdown specs)
                             if has_dataclass:
                                 for item in node.body:
@@ -318,7 +333,11 @@ class MarkdownSpecParser(BaseSpecParser):
                                             field_name = item.target.id
                                             field_type = "Any"
                                             if item.annotation:
-                                                field_type = self._extract_annotation_str(item.annotation)
+                                                field_type = (
+                                                    self._extract_annotation_str(
+                                                        item.annotation
+                                                    )
+                                                )
                                             fields[field_name] = field_type
 
                             # Also extract type-annotated fields from non-dataclass classes (common in markdown specs)
@@ -328,7 +347,9 @@ class MarkdownSpecParser(BaseSpecParser):
                                         field_name = item.target.id
                                         field_type = "Any"
                                         if item.annotation:
-                                            field_type = self._extract_annotation_str(item.annotation)
+                                            field_type = self._extract_annotation_str(
+                                                item.annotation
+                                            )
                                         fields[field_name] = field_type
 
                             class_def = ClassDefinition(
@@ -337,40 +358,48 @@ class MarkdownSpecParser(BaseSpecParser):
                                 bases=bases,
                                 methods=methods,
                                 fields=fields,
-                                type_hints={}
+                                type_hints={},
                             )
                             classes.append(class_def)
 
                         # Extract imports from code block
                         elif isinstance(node, ast.Import):
                             for alias in node.names:
-                                imports.append(ImportStatement(
-                                    module=alias.name,
-                                    names=[alias.asname if alias.asname else alias.name],
-                                    line_number=node.lineno
-                                ))
-                        
+                                imports.append(
+                                    ImportStatement(
+                                        module=alias.name,
+                                        names=[
+                                            alias.asname if alias.asname else alias.name
+                                        ],
+                                        line_number=node.lineno,
+                                    )
+                                )
+
                         elif isinstance(node, ast.ImportFrom):
                             module = node.module or ""
                             names = [alias.name for alias in node.names]
-                            imports.append(ImportStatement(
-                                module=module,
-                                names=names,
-                                line_number=node.lineno
-                            ))
+                            imports.append(
+                                ImportStatement(
+                                    module=module, names=names, line_number=node.lineno
+                                )
+                            )
 
                 except SyntaxError:
                     # Skip code blocks that aren't valid Python
                     pass
 
             # Recursively process children of this element
-            if hasattr(element, 'children'):
+            if hasattr(element, "children"):
                 for child in element.children:  # type: ignore[attr-defined]
-                    self._extract_from_element(child, classes, imports, type_hints, code_blocks)
+                    self._extract_from_element(
+                        child, classes, imports, type_hints, code_blocks
+                    )
 
-        elif hasattr(element, 'children'):
+        elif hasattr(element, "children"):
             for child in element.children:  # type: ignore[attr-defined]
-                self._extract_from_element(child, classes, imports, type_hints, code_blocks)
+                self._extract_from_element(
+                    child, classes, imports, type_hints, code_blocks
+                )
 
     def get_supported_extensions(self) -> list[str]:
         """Return supported file extensions."""
@@ -378,12 +407,12 @@ class MarkdownSpecParser(BaseSpecParser):
 
 
 __all__ = [
-    "SpecParser",
-    "BaseSpecParser", 
-    "PythonSpecParser",
-    "MarkdownSpecParser",
-    "SpecExtraction",
+    "BaseSpecParser",
     "ClassDefinition",
     "ImportStatement",
+    "MarkdownSpecParser",
+    "PythonSpecParser",
+    "SpecExtraction",
+    "SpecParser",
     "TypeHint",
 ]

@@ -1,6 +1,5 @@
 """Tests for StandardsEnforcerMetadata - Green phase (passing tests)."""
 
-import pytest
 from opencode_pipelines.standards_enforcer.models import StandardsEnforcerMetadata
 
 
@@ -148,7 +147,7 @@ def test_standards_enforcer_metadata_has_defaults() -> None:
 
 def test_standards_enforcer_metadata_extends_pipeline_metadata() -> None:
     """AC-01.1: StandardsEnforcerMetadata extends PipelineMetadata."""
-    from opencode_pipelines.core.models import PipelineMetadata
+    from opencode_pipelines.core.context import PipelineMetadata
 
     metadata = StandardsEnforcerMetadata()
 

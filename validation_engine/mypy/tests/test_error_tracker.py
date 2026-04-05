@@ -18,13 +18,13 @@ class TestMypyErrorTracker:
         )
 
         tracker = MypyErrorTracker()
-        sample_output = 'src/opencode_pipelines/core/mypy_error_tracker.py:23:5: error: missing return type'
+        sample_output = "src/opencode_pipelines/core/mypy_error_tracker.py:23:5: error: missing return type"
 
         errors = tracker.parse_errors(sample_output)
 
         assert len(errors) == 1
         assert errors[0].line == 23
-        assert errors[0].type == 'missing-return-type'
+        assert errors[0].type == "missing-return-type"
 
     def test_detects_assignment_error(self, tmp_path: Path) -> None:
         """AC-03.A.2: Detects assignment errors from message content."""
@@ -33,12 +33,12 @@ class TestMypyErrorTracker:
         )
 
         tracker = MypyErrorTracker()
-        sample_output = 'file.py:45:12: error: cannot be assigned to parameter'
+        sample_output = "file.py:45:12: error: cannot be assigned to parameter"
 
         errors = tracker.parse_errors(sample_output)
 
         assert len(errors) == 1
-        assert errors[0].type == 'assignment-error'
+        assert errors[0].type == "assignment-error"
 
     def test_detects_attribute_error(self, tmp_path: Path) -> None:
         """AC-03.A.3: Detects attribute errors from message content."""
@@ -47,12 +47,12 @@ class TestMypyErrorTracker:
         )
 
         tracker = MypyErrorTracker()
-        sample_output = 'file.py:67:8: error: has no attribute'
+        sample_output = "file.py:67:8: error: has no attribute"
 
         errors = tracker.parse_errors(sample_output)
 
         assert len(errors) == 1
-        assert errors[0].type == 'attribute-error'
+        assert errors[0].type == "attribute-error"
 
     def test_empty_output(self, tmp_path: Path) -> None:
         """AC-03.A.8: Handles empty MyPy output gracefully."""
@@ -61,7 +61,7 @@ class TestMypyErrorTracker:
         )
 
         tracker = MypyErrorTracker()
-        errors = tracker.parse_errors('')
+        errors = tracker.parse_errors("")
 
         assert len(errors) == 0
 
@@ -76,7 +76,7 @@ class TestMypyErrorTracker:
     Expected type but got something else"""
         errors = tracker.parse_errors(sample_output)
         assert len(errors) == 1
-        assert 'Expected type' in errors[0].message
+        assert "Expected type" in errors[0].message
 
     def test_parse_error_with_note(self, tmp_path: Path) -> None:
         """Test parsing when note follows error."""
@@ -97,10 +97,10 @@ file.py:20:3: note: By default the bodies of functions are not checked"""
         )
 
         tracker = MypyErrorTracker()
-        sample_output = 'file.py:10:5: error: some unknown error message'
+        sample_output = "file.py:10:5: error: some unknown error message"
         errors = tracker.parse_errors(sample_output)
         assert len(errors) == 1
-        assert errors[0].type == 'unknown'
+        assert errors[0].type == "unknown"
 
     def test_mypy_error_tracker_init(self, tmp_path: Path) -> None:
         """Test MypyErrorTracker initialization with custom path."""
@@ -108,37 +108,41 @@ file.py:20:3: note: By default the bodies of functions are not checked"""
             MypyErrorTracker,
         )
 
-        tracker = MypyErrorTracker(project_root='/custom/path')
-        assert str(tracker.project_root) == '/custom/path'
+        tracker = MypyErrorTracker(project_root="/custom/path")
+        assert str(tracker.project_root) == "/custom/path"
 
-    @patch('subprocess.run')
+    @patch("subprocess.run")
     def test_run_mypy_in_ddev(self, mock_run: MagicMock, tmp_path: Path) -> None:
         """Test run_mypy in DDEV environment."""
         from opencode_pipelines.validation_engine.mypy.error_tracker import (
             MypyErrorTracker,
         )
 
-        with patch.dict(os.environ, {'IS_DDEV_PROJECT': 'true'}):
-            tracker = MypyErrorTracker(project_root='/var/www/html')
-            mock_run.return_value = MagicMock(returncode=1, stdout='error output', stderr='')
+        with patch.dict(os.environ, {"IS_DDEV_PROJECT": "true"}):
+            tracker = MypyErrorTracker(project_root="/var/www/html")
+            mock_run.return_value = MagicMock(
+                returncode=1, stdout="error output", stderr=""
+            )
             exit_code, output = tracker.run_mypy(strict_mode=True)
             assert exit_code == 1
-            assert 'error output' in output
+            assert "error output" in output
 
-    @patch('subprocess.run')
+    @patch("subprocess.run")
     def test_run_mypy_not_in_ddev(self, mock_run: MagicMock, tmp_path: Path) -> None:
         """Test run_mypy outside DDEV environment."""
         from opencode_pipelines.validation_engine.mypy.error_tracker import (
             MypyErrorTracker,
         )
 
-        with patch.dict(os.environ, {'IS_DDEV_PROJECT': 'false'}, clear=False):
-            tracker = MypyErrorTracker(project_root='/var/www/html')
-            mock_run.return_value = MagicMock(returncode=0, stdout='success', stderr='')
+        with patch.dict(os.environ, {"IS_DDEV_PROJECT": "false"}, clear=False):
+            tracker = MypyErrorTracker(project_root="/var/www/html")
+            mock_run.return_value = MagicMock(returncode=0, stdout="success", stderr="")
             exit_code, _output = tracker.run_mypy(strict_mode=True)
             assert exit_code == 0
 
-    @patch('opencode_pipelines.validation_engine.mypy.error_tracker.MypyErrorTracker.run_mypy')
+    @patch(
+        "opencode_pipelines.validation_engine.mypy.error_tracker.MypyErrorTracker.run_mypy"
+    )
     def test_generate_report(self, mock_run_mypy: MagicMock, tmp_path: Path) -> None:
         """Test generate_report creates markdown output."""
         from opencode_pipelines.validation_engine.mypy.error_tracker import (
@@ -146,36 +150,50 @@ file.py:20:3: note: By default the bodies of functions are not checked"""
         )
 
         tracker = MypyErrorTracker()
-        mock_run_mypy.return_value = (1, 'test.py:10:5: error: missing return type [missing-return-type]')
+        mock_run_mypy.return_value = (
+            1,
+            "test.py:10:5: error: missing return type [missing-return-type]",
+        )
         report = tracker.generate_report()
-        assert '# MyPy Error Report' in report
-        assert '**Status:** FAIL' in report
+        assert "# MyPy Error Report" in report
+        assert "**Status:** FAIL" in report
 
-    @patch('opencode_pipelines.validation_engine.mypy.error_tracker.MypyErrorTracker.run_mypy')
-    def test_generate_report_passes(self, mock_run_mypy: MagicMock, tmp_path: Path) -> None:
+    @patch(
+        "opencode_pipelines.validation_engine.mypy.error_tracker.MypyErrorTracker.run_mypy"
+    )
+    def test_generate_report_passes(
+        self, mock_run_mypy: MagicMock, tmp_path: Path
+    ) -> None:
         """Test generate_report when MyPy passes."""
         from opencode_pipelines.validation_engine.mypy.error_tracker import (
             MypyErrorTracker,
         )
 
         tracker = MypyErrorTracker()
-        mock_run_mypy.return_value = (0, '')
+        mock_run_mypy.return_value = (0, "")
         report = tracker.generate_report()
-        assert '**Status:** PASS' in report
+        assert "**Status:** PASS" in report
 
-    @patch('opencode_pipelines.validation_engine.mypy.error_tracker.MypyErrorTracker.run_mypy')
-    def test_generate_report_saves_to_file(self, mock_run_mypy: MagicMock, tmp_path: Path) -> None:
+    @patch(
+        "opencode_pipelines.validation_engine.mypy.error_tracker.MypyErrorTracker.run_mypy"
+    )
+    def test_generate_report_saves_to_file(
+        self, mock_run_mypy: MagicMock, tmp_path: Path
+    ) -> None:
         """Test generate_report saves to file when output_file specified."""
         from opencode_pipelines.validation_engine.mypy.error_tracker import (
             MypyErrorTracker,
         )
 
         tracker = MypyErrorTracker(project_root=str(tmp_path))
-        mock_run_mypy.return_value = (1, 'test.py:10:5: error: missing return type [missing-return-type]')
-        output_file = str(tmp_path / 'report.md')
+        mock_run_mypy.return_value = (
+            1,
+            "test.py:10:5: error: missing return type [missing-return-type]",
+        )
+        output_file = str(tmp_path / "report.md")
         tracker.generate_report(output_file=output_file)
         assert Path(output_file).exists()
 
 
-if __name__ == '__main__':
-    pytest.main([__file__, '-v'])
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

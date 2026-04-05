@@ -337,11 +337,15 @@ class TestRunAllChecks:
 
         checker = MyPyAcceptanceCriteria()
 
-        with patch.object(checker, 'check_a_zero_errors', return_value=CheckResult(
-            criterion_id="AC-4.5.4.A",
-            status=CheckStatus.PASS,
-            message="Test",
-        )):
+        with patch.object(
+            checker,
+            "check_a_zero_errors",
+            return_value=CheckResult(
+                criterion_id="AC-4.5.4.A",
+                status=CheckStatus.PASS,
+                message="Test",
+            ),
+        ):
             results = checker.run_all_checks()
 
         assert isinstance(results, AcceptanceCriteriaResults)

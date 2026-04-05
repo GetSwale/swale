@@ -29,7 +29,7 @@ from opencode_pipelines.core.interfaces.execution import (
 from opencode_pipelines.core.steps import LoopSequence, StepSequence
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
     from opencode_pipelines.core.steps.base import BaseStep
 
 
@@ -348,8 +348,9 @@ class PipelineExecutor:
         # Enforce MetadataProtocol contract at runtime for structural reliability
         self._validate_metadata_protocol(ctx.metadata)
 
-        from opencode_pipelines.core.models import PipelineContext, StepResult
+        from opencode_pipelines.core.context import PipelineContext
         from opencode_pipelines.core.models.execution_result import ExecutionResult
+        from opencode_pipelines.core.models.step_result import StepResult
 
         # NEW: Check ExecutionResult FIRST (before PipelineContext/StepResult)
         if isinstance(result, ExecutionResult):

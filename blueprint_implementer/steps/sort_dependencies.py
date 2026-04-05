@@ -70,7 +70,7 @@ class SortByDependencies(BaseStep[T]):
             ExecutionResult with sorted list of (prefix, subtask_path) tuples on success,
             or error
         """
-        from opencode_pipelines.core.models import PipelineContext
+        from opencode_pipelines.core.context import PipelineContext
 
         typed_ctx = ctx if isinstance(ctx, PipelineContext) else None
 

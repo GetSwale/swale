@@ -11,7 +11,7 @@ from opencode_pipelines.core.models.checkpoint_data import (
     CheckpointMetadata,
     StateCheckpoint,
 )
-from opencode_pipelines.core.models.context import (
+from opencode_pipelines.core.context import (
     PipelineContext,
     PipelineMetadata,
     PipelineState,

@@ -199,7 +199,9 @@ class TypedDictGenerator:
         parts = stem.split("_")
         return "".join(part.capitalize() for part in parts) if parts else "Config"
 
-    def _log_unsolvable_issue(self, file_path: str, output_path: Path | None = None) -> None:
+    def _log_unsolvable_issue(
+        self, file_path: str, output_path: Path | None = None
+    ) -> None:
         """Log an unresolvable issue to UNSOLVABLE_ISSUES.md.
 
         Args:

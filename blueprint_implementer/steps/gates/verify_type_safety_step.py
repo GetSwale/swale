@@ -8,7 +8,8 @@ from typing import Any
 from opencode_pipelines.blueprint_implementer.steps.gates.verify_type_safety import (
     verify_type_safety,
 )
-from opencode_pipelines.core.models import PipelineContext, Step, StepResult
+from opencode_pipelines.core.context import PipelineContext
+from opencode_pipelines.core.models.step_result import Step, StepResult
 
 
 class VerifyTypeSafetyStep(Step[None]):

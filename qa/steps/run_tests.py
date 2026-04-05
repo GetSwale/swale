@@ -184,7 +184,9 @@ class RunTestsStep(BaseStep[QAMetadata]):
                         )
             except Exception as e:
                 print(f"Warning: Could not parse PHPUnit JSON output: {e}")
-                json_file.write_text('{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[],"error":"Could not parse test results"}')
+                json_file.write_text(
+                    '{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[],"error":"Could not parse test results"}'
+                )
         else:
             print(f"No Unit tests found at {unit_dir}")
 
@@ -243,22 +245,23 @@ class RunTestsStep(BaseStep[QAMetadata]):
                         )
             except Exception as e:
                 print(f"Warning: Could not parse PHPUnit JSON output: {e}")
-                json_file.write_text('{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[],"error":"Could not parse test results"}')
+                json_file.write_text(
+                    '{"counts":{"tests":0,"failed":0,"assertions":0},"failed":[],"error":"Could not parse test results"}'
+                )
 
         (run_dir / "tests.exitcode").write_text(str(total_ec))
         ctx.metadata.test_exit_code = total_ec
 
         if total_ec == 0:
             return ExecutionResult(success=True, data=ctx)
-        else:
-            return ExecutionResult(
-                success=False,
-                error=Error(
-                    category=ErrorCategory.STEP_EXECUTION_ERROR,
-                    message=f"Tests failed with exit code {total_ec}",
-                ),
-                metadata=ResultMetadata(_data={"retryable": True}),
-            )
+        return ExecutionResult(
+            success=False,
+            error=Error(
+                category=ErrorCategory.STEP_EXECUTION_ERROR,
+                message=f"Tests failed with exit code {total_ec}",
+            ),
+            metadata=ResultMetadata(_data={"retryable": True}),
+        )
 
 
 def run(ctx: QACtx) -> ExecutionResult[QACtx]:
@@ -289,7 +292,7 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 def main(runner: CommandRunner | None = None) -> None:
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
     from opencode_pipelines.core.runner import CommandRunner
 
     if len(sys.argv) < 3:

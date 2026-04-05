@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    from opencode_pipelines.core.context import PipelineContext
     from opencode_pipelines.core.executor import PipelineExecutor
-    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.steps.base import BaseStep
 
 from opencode_pipelines.core.execution.base import ExecutionStrategy

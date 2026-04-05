@@ -1,12 +1,11 @@
-import pytest
-
-
 def test_init_has_docstring() -> None:
     """AC-01.A: Module has docstring describing its purpose."""
     from opencode_pipelines.validation_engine import __doc__
 
     assert __doc__ is not None, "Module should have a docstring"
-    assert "Validation Engine" in __doc__, "Docstring should mention 'Validation Engine'"
+    assert "Validation Engine" in __doc__, (
+        "Docstring should mention 'Validation Engine'"
+    )
 
 
 def test_init_has_all_list() -> None:
@@ -22,7 +21,9 @@ def test_all_exports_are_classes() -> None:
     from opencode_pipelines.validation_engine import __all__
 
     for name in __all__:
-        assert not name.startswith('_'), f"Export {name} should not be private (start with _)"
+        assert not name.startswith("_"), (
+            f"Export {name} should not be private (start with _)"
+        )
 
 
 def test_suite_config_importable() -> None:
@@ -56,10 +57,10 @@ def test_markdown_report_generator_importable() -> None:
 def test_all_exports_together() -> None:
     """AC-01.B: All exports can be imported together in one statement."""
     from opencode_pipelines.validation_engine import (
-        SuiteConfig,
-        SuiteResult,
         FullSuiteValidator,
         MarkdownReportGenerator,
+        SuiteConfig,
+        SuiteResult,
     )
 
     assert all([SuiteConfig, SuiteResult, FullSuiteValidator, MarkdownReportGenerator])
@@ -69,7 +70,7 @@ def test_no_private_exports() -> None:
     """AC-01.C: No private symbols (starting with _) are in __all__."""
     from opencode_pipelines.validation_engine import __all__
 
-    private_items = [item for item in __all__ if item.startswith('_')]
+    private_items = [item for item in __all__ if item.startswith("_")]
     assert len(private_items) == 0, f"Found private items in __all__: {private_items}"
 
 
@@ -77,7 +78,12 @@ def test_expected_exports_present() -> None:
     """AC-01.C: All expected CLI classes are in __all__."""
     from opencode_pipelines.validation_engine import __all__
 
-    expected = {'SuiteConfig', 'SuiteResult', 'FullSuiteValidator', 'MarkdownReportGenerator'}
+    expected = {
+        "SuiteConfig",
+        "SuiteResult",
+        "FullSuiteValidator",
+        "MarkdownReportGenerator",
+    }
     assert set(__all__) == expected, f"Expected {expected}, got {set(__all__)}"
 
 

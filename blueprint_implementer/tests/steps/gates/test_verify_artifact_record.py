@@ -3,7 +3,6 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
-import shutil
 
 from opencode_pipelines.blueprint_implementer.models.gate_result import GateResult
 
@@ -20,7 +19,7 @@ def test_missing_status_json() -> None:
         parent_spec_dir = Path(tmpdir)
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -54,7 +53,7 @@ def test_missing_status_md() -> None:
         (target_dir / "ST-05.subtask_03-status.json").write_text('{"files": []}')
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -89,7 +88,7 @@ def test_missing_history_json() -> None:
         (target_dir / "ST-05.subtask_03-status.md").write_text("# Status")
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -125,7 +124,7 @@ def test_missing_history_md() -> None:
         (target_dir / "ST-05.subtask_03-history.json").write_text('{"attempts": []}')
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -161,10 +160,12 @@ def test_missing_context_summary() -> None:
         (target_dir / "ST-05.subtask_03-history.json").write_text('{"attempts": []}')
         (target_dir / "ST-05.subtask_03-history.md").write_text("# History")
 
-        context_summary_path = parent_spec_dir / "05-validation-gates-context-summary.md"
+        context_summary_path = (
+            parent_spec_dir / "05-validation-gates-context-summary.md"
+        )
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -202,7 +203,7 @@ def test_no_artifacts_found() -> None:
         (target_dir / "ST-05.subtask_03-history.md").write_text("# History")
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -223,7 +224,7 @@ def test_no_artifacts_found() -> None:
 
 def test_promote_artifact_success() -> None:
     """AC-05.03.C: Verify artifact promotion succeeds and creates IMPLEMENTATION-LOG entry."""
-    from unittest.mock import MagicMock, patch
+    from unittest.mock import patch
 
     with tempfile.TemporaryDirectory() as tmpdir:
         st_dir = Path(tmpdir) / "ST-05-validation-gates"
@@ -236,7 +237,9 @@ def test_promote_artifact_success() -> None:
 
         # Create all required files with recent timestamp
         (target_dir / "ST-05.subtask_03-status.json").write_text(
-            '{"files": [{"path": "test.py", "timestamp": "' + datetime.now(timezone.utc).isoformat() + '"}]}'
+            '{"files": [{"path": "test.py", "timestamp": "'
+            + datetime.now(timezone.utc).isoformat()
+            + '"}]}'
         )
         (target_dir / "ST-05.subtask_03-status.md").write_text("# Status")
         (target_dir / "ST-05.subtask_03-history.json").write_text('{"attempts": []}')
@@ -255,7 +258,7 @@ class TestClass:
         log_path = parent_spec_dir / "05-validation-gates-IMPLEMENTATION-LOG.md"
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -299,7 +302,7 @@ def test_timestamp_freshness_check_stale() -> None:
         (target_dir / "ST-05.subtask_03-history.md").write_text("# History")
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -350,14 +353,16 @@ def test_priority_high_less_than_medium() -> None:
 
         # Create status file for the gate to scan
         (target_dir / "ST-05.subtask_03-status.json").write_text(
-            '{"files": [{"path": "test_ast.py", "timestamp": "' + datetime.now(timezone.utc).isoformat() + '"}]}'
+            '{"files": [{"path": "test_ast.py", "timestamp": "'
+            + datetime.now(timezone.utc).isoformat()
+            + '"}]}'
         )
         (target_dir / "ST-05.subtask_03-status.md").write_text("# Status")
         (target_dir / "ST-05.subtask_03-history.json").write_text('{"attempts": []}')
         (target_dir / "ST-05.subtask_03-history.md").write_text("# History")
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -397,7 +402,11 @@ def test_extract_subtask_slug() -> None:
 def test_extract_parent_stem() -> None:
     """Verify _extract_parent_stem correctly extracts parent stem from blueprint path."""
     with tempfile.TemporaryDirectory() as tmpdir:
-        temp_blueprint = Path(tmpdir) / "ST-05-validation-gates" / "ST-05.subtask_03.artifact_record_promotion.md"
+        temp_blueprint = (
+            Path(tmpdir)
+            / "ST-05-validation-gates"
+            / "ST-05.subtask_03.artifact_record_promotion.md"
+        )
 
         from opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record import (
             _extract_parent_stem,
@@ -409,7 +418,7 @@ def test_extract_parent_stem() -> None:
 
 def test_bidirectional_sync_creates_json() -> None:
     """AC-05.03.C: Verify bidirectional sync creates JSON file alongside MD."""
-    from unittest.mock import MagicMock, patch
+    from unittest.mock import patch
 
     with tempfile.TemporaryDirectory() as tmpdir:
         st_dir = Path(tmpdir) / "ST-05-validation-gates"
@@ -422,7 +431,9 @@ def test_bidirectional_sync_creates_json() -> None:
 
         # Create all required files with recent timestamp
         (target_dir / "ST-05.subtask_03-status.json").write_text(
-            '{"files": [{"path": "test.py", "timestamp": "' + datetime.now(timezone.utc).isoformat() + '"}]}'
+            '{"files": [{"path": "test.py", "timestamp": "'
+            + datetime.now(timezone.utc).isoformat()
+            + '"}]}'
         )
         (target_dir / "ST-05.subtask_03-status.md").write_text("# Status")
         (target_dir / "ST-05.subtask_03-history.json").write_text('{"attempts": []}')
@@ -441,7 +452,7 @@ class TestClass:
         log_path = parent_spec_dir / "05-validation-gates-IMPLEMENTATION-LOG.md"
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -458,7 +469,7 @@ class TestClass:
 
             assert isinstance(result, GateResult)
             assert result.success is True
-            
+
             # Verify JSON file created alongside MD
             json_log_path = Path(str(log_path).replace(".md", ".json"))
             assert json_log_path.exists()
@@ -479,7 +490,9 @@ def test_no_context_summary_optional() -> None:
 
         # Create all required files with recent timestamp
         (target_dir / "ST-05.subtask_03-status.json").write_text(
-            '{"files": [{"path": "test.py", "timestamp": "' + datetime.now(timezone.utc).isoformat() + '"}]}'
+            '{"files": [{"path": "test.py", "timestamp": "'
+            + datetime.now(timezone.utc).isoformat()
+            + '"}]}'
         )
         (target_dir / "ST-05.subtask_03-status.md").write_text("# Status")
         (target_dir / "ST-05.subtask_03-history.json").write_text('{"attempts": []}')
@@ -496,7 +509,7 @@ class TestClass:
         )
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -535,7 +548,7 @@ def test_empty_files_list_no_artifacts() -> None:
         (target_dir / "ST-05.subtask_03-history.md").write_text("# History")
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -568,13 +581,15 @@ def test_malformed_status_json() -> None:
         parent_spec_dir = Path(tmpdir)
 
         # Create status.json with malformed JSON
-        (target_dir / "ST-05.subtask_03-status.json").write_text('{"files": invalid json}')
+        (target_dir / "ST-05.subtask_03-status.json").write_text(
+            '{"files": invalid json}'
+        )
         (target_dir / "ST-05.subtask_03-status.md").write_text("# Status")
         (target_dir / "ST-05.subtask_03-history.json").write_text('{"attempts": []}')
         (target_dir / "ST-05.subtask_03-history.md").write_text("# History")
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -625,7 +640,7 @@ class TestClass:
         )
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -659,7 +674,7 @@ def test_files_modified_not_created() -> None:
         # Create status file with stale timestamp (modified file)
         stale_time = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
         fresh_time = datetime.now(timezone.utc).isoformat()
-        
+
         json_content = f"""{{
             "files": [
                 {{"path": "old_file.py", "timestamp": "{stale_time}"}},
@@ -674,7 +689,7 @@ def test_files_modified_not_created() -> None:
         # Create both files - old one should be modified, new one created
         old_file = target_dir / "old_file.py"
         old_file.write_text("class OldClass:\n    pass\n")
-        
+
         new_file = target_dir / "new_file.py"
         new_file.write_text(
             """
@@ -685,7 +700,7 @@ class NewClass:
         )
 
         with patch(
-            'opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug'
+            "opencode_pipelines.blueprint_implementer.steps.gates.verify_artifact_record._extract_subtask_slug"
         ) as mock_slug:
             mock_slug.return_value = "ST-05.subtask_03"
 
@@ -701,7 +716,7 @@ class NewClass:
 
             assert isinstance(result, GateResult)
             assert result.success is True
-            
+
             # Verify new file was created (has artifacts)
             if result.details and "artifact_record" in result.details:
                 artifact = result.details["artifact_record"]

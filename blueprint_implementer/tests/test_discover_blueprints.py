@@ -2,12 +2,10 @@
 
 from pathlib import Path
 
-import pytest
-
 from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
     DiscoverBlueprints,
 )
-from opencode_pipelines.core.models.error import Error, ErrorCategory
+from opencode_pipelines.core.models.error import ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
 
 
@@ -50,7 +48,9 @@ class TestDiscoverBlueprintsMigration:
         )
 
         result = step._execute(ctx)
-        assert isinstance(result, ExecutionResult), "_execute must return ExecutionResult"
+        assert isinstance(result, ExecutionResult), (
+            "_execute must return ExecutionResult"
+        )
 
     def test_error_uses_error_instance_not_string(self) -> None:
         """AC-01.B: Verify errors use Error instances with categories."""
@@ -70,9 +70,9 @@ class TestDiscoverBlueprintsMigration:
         result = step._execute(ctx)
         assert isinstance(result, ExecutionResult), "Must return ExecutionResult"
         if not result.success and result.error:
-            assert hasattr(
-                result.error, "category"
-            ), "Error must have category attribute"
-            assert isinstance(
-                result.error.category, ErrorCategory
-            ), "Category must be ErrorCategory enum"
+            assert hasattr(result.error, "category"), (
+                "Error must have category attribute"
+            )
+            assert isinstance(result.error.category, ErrorCategory), (
+                "Category must be ErrorCategory enum"
+            )

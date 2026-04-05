@@ -16,10 +16,7 @@ from datetime import datetime
 from pathlib import Path
 import re
 
-from typing import Any as TypingAny
-
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.qa.models import QACtx, QAMetadata
@@ -480,9 +477,7 @@ def _format_activity_section(activity: str) -> str:
     return f"## Activity Log\n\n{activity}"
 
 
-def run(
-    context: QACtx, pipeline_outcome: str = "complete"
-) -> ExecutionResult[QACtx]:
+def run(context: QACtx, pipeline_outcome: str = "complete") -> ExecutionResult[QACtx]:
     """Execute report step."""
     step = ReportStep()
     return step._execute(context, pipeline_outcome)
@@ -660,7 +655,6 @@ def main() -> None:
     """Main entry point for direct execution."""
     import argparse
 
-    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.runner import PROJECT_ROOT, CommandRunner
 
     # Resolve OC_RUN

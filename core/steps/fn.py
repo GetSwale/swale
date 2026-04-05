@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
 
 from opencode_pipelines.core.models.error import ErrorCategory, StepError
 from opencode_pipelines.core.models.execution_result import ExecutionResult

@@ -1,7 +1,7 @@
 """Unit tests for ValidationCache class."""
 
-import json
 from datetime import datetime, timedelta
+import json
 from pathlib import Path
 import tempfile
 from unittest.mock import MagicMock
@@ -46,10 +46,14 @@ def test_ttl_expiration() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         cache = ValidationCache(Path(tmpdir), ttl_hours=1)
 
-        cache.cache_file.write_text(json.dumps({
-            "timestamp": (datetime.now() - timedelta(hours=2)).isoformat(),
-            "source_hash": "abc123"
-        }))
+        cache.cache_file.write_text(
+            json.dumps(
+                {
+                    "timestamp": (datetime.now() - timedelta(hours=2)).isoformat(),
+                    "source_hash": "abc123",
+                }
+            )
+        )
 
         assert not cache.is_valid(Path("/workspace/src")), "Should expire after TTL"
 
@@ -59,10 +63,14 @@ def test_source_hash_mismatch() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         cache = ValidationCache(Path(tmpdir))
 
-        cache.cache_file.write_text(json.dumps({
-            "timestamp": datetime.now().isoformat(),
-            "source_hash": "different_hash"
-        }))
+        cache.cache_file.write_text(
+            json.dumps(
+                {
+                    "timestamp": datetime.now().isoformat(),
+                    "source_hash": "different_hash",
+                }
+            )
+        )
 
         assert not cache.is_valid(Path("/workspace/src")), "Should detect hash mismatch"
 
@@ -122,7 +130,9 @@ def test_json_decode_error_handling() -> None:
 
         cache.cache_file.write_text("not valid json {{{")
 
-        assert not cache.is_valid(Path("/workspace/src")), "Should return False on decode error"
+        assert not cache.is_valid(Path("/workspace/src")), (
+            "Should return False on decode error"
+        )
 
 
 def test_missing_key_handling() -> None:
@@ -132,7 +142,9 @@ def test_missing_key_handling() -> None:
 
         cache.cache_file.write_text(json.dumps({"random_key": "value"}))
 
-        assert not cache.is_valid(Path("/workspace/src")), "Should return False on missing key"
+        assert not cache.is_valid(Path("/workspace/src")), (
+            "Should return False on missing key"
+        )
 
 
 def test_cache_ttl_default() -> None:
@@ -165,10 +177,14 @@ def test_load_returns_none_when_ttl_expired() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         cache = ValidationCache(Path(tmpdir), ttl_hours=1)
 
-        cache.cache_file.write_text(json.dumps({
-            "timestamp": (datetime.now() - timedelta(hours=2)).isoformat(),
-            "source_hash": "abc123"
-        }))
+        cache.cache_file.write_text(
+            json.dumps(
+                {
+                    "timestamp": (datetime.now() - timedelta(hours=2)).isoformat(),
+                    "source_hash": "abc123",
+                }
+            )
+        )
 
         loaded = cache.load(Path("/workspace/src"))
         assert loaded is None, "Load should return None for expired cache"
@@ -179,10 +195,14 @@ def test_load_returns_none_when_hash_mismatched() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         cache = ValidationCache(Path(tmpdir))
 
-        cache.cache_file.write_text(json.dumps({
-            "timestamp": datetime.now().isoformat(),
-            "source_hash": "different_hash"
-        }))
+        cache.cache_file.write_text(
+            json.dumps(
+                {
+                    "timestamp": datetime.now().isoformat(),
+                    "source_hash": "different_hash",
+                }
+            )
+        )
 
         loaded = cache.load(Path("/workspace/src"))
         assert loaded is None, "Load should return None for hash mismatch"
@@ -255,11 +275,15 @@ def test_config_serialization_in_save() -> None:
 
         mock_result = MagicMock()
         mock_result.config.project_root = Path("/workspace/src")
-        
-        from opencode_pipelines.validation_engine.validate_all import ExitPolicy, Severity
+
+        from opencode_pipelines.validation_engine.validate_all import (
+            ExitPolicy,
+            Severity,
+        )
+
         mock_result.config.exit_policy = ExitPolicy.STRICT
         mock_result.config.severity_threshold = Severity.HIGH
-        
+
         mock_result.is_success.return_value = True
         mock_result.test_results = []
         mock_result.race_safety = MagicMock(total_issues=0)
@@ -283,11 +307,11 @@ def test_summary_serialization_in_save() -> None:
         mock_result.config.project_root = Path("/workspace/src")
         mock_result.is_success.return_value = True
         mock_result.test_results = ["test1", "test2"]
-        
+
         race_mock = MagicMock(total_issues=5)
         iso_mock = MagicMock(total_issues=3)
         mypy_mock = MagicMock(total_issues=2)
-        
+
         mock_result.race_safety = race_mock
         mock_result.test_isolation = iso_mock
         mock_result.mypy_acceptance = mypy_mock
@@ -308,11 +332,15 @@ def test_load_preserves_config_and_summary() -> None:
 
         mock_result = MagicMock()
         mock_result.config.project_root = Path("/workspace/src")
-        
-        from opencode_pipelines.validation_engine.validate_all import ExitPolicy, Severity
+
+        from opencode_pipelines.validation_engine.validate_all import (
+            ExitPolicy,
+            Severity,
+        )
+
         mock_result.config.exit_policy = ExitPolicy.STRICT
         mock_result.config.severity_threshold = Severity.HIGH
-        
+
         mock_result.is_success.return_value = True
         mock_result.test_results = []
         mock_result.race_safety = MagicMock(total_issues=0)
@@ -335,11 +363,11 @@ def test_hash_includes_all_py_files_recursively() -> None:
         src_dir.mkdir()
 
         (src_dir / "main.py").write_text("def a(): pass")
-        
+
         subdir = src_dir / "subdir"
         subdir.mkdir()
         (subdir / "util.py").write_text("def b(): pass")
-        
+
         deep_subdir = subdir / "deep"
         deep_subdir.mkdir()
         (deep_subdir / "helper.py").write_text("def c(): pass")
@@ -468,12 +496,13 @@ def test_is_valid_with_partial_cache_data() -> None:
         cache = ValidationCache(Path(tmpdir))
 
         # Cache with only timestamp, no source_hash
-        cache.cache_file.write_text(json.dumps({
-            "timestamp": datetime.now().isoformat()
-        }))
+        cache.cache_file.write_text(
+            json.dumps({"timestamp": datetime.now().isoformat()})
+        )
 
-        assert not cache.is_valid(Path("/workspace/src")), \
+        assert not cache.is_valid(Path("/workspace/src")), (
             "Should return False for missing source_hash"
+        )
 
 
 def test_cache_file_permissions() -> None:
@@ -501,7 +530,7 @@ def test_load_with_corrupted_config_returns_none() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         src_dir = Path(tmpdir) / "src"
         src_dir.mkdir()
-        
+
         test_file = src_dir / "test.py"
         test_file.write_text("def main(): pass")
 
@@ -509,11 +538,15 @@ def test_load_with_corrupted_config_returns_none() -> None:
 
         mock_result = MagicMock()
         mock_result.config.project_root = Path(tmpdir)
-        
-        from opencode_pipelines.validation_engine.validate_all import ExitPolicy, Severity
+
+        from opencode_pipelines.validation_engine.validate_all import (
+            ExitPolicy,
+            Severity,
+        )
+
         mock_result.config.exit_policy = ExitPolicy.STRICT
         mock_result.config.severity_threshold = Severity.HIGH
-        
+
         mock_result.is_success.return_value = True
         mock_result.test_results = []
         mock_result.race_safety = MagicMock(total_issues=0)
@@ -521,11 +554,11 @@ def test_load_with_corrupted_config_returns_none() -> None:
         mock_result.mypy_acceptance = MagicMock(total_issues=0)
 
         cache.save(mock_result)
-        
+
         # Get the saved hash
         data = json.loads(cache.cache_file.read_text())
         original_hash = data["source_hash"]
-        
+
         # Corrupt by changing source file (which changes computed hash)
         test_file.write_text("def main(): return True")
 

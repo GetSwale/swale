@@ -8,7 +8,8 @@ from typing import TypeVar
 from opencode_pipelines.blueprint_implementer.models import (
     BlueprintImplementerMetadata,
 )
-from opencode_pipelines.core.models import ExecutionResult, PipelineContext
+from opencode_pipelines.core.context import PipelineContext
+from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.steps.base import BaseStep
 
 Path = pl.Path

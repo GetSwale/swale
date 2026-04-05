@@ -21,13 +21,13 @@ from opencode_pipelines.core.domain_types import (
     ValidationStatus,
 )
 import opencode_pipelines.core.models as p_models
-import opencode_pipelines.qa.plan as p_plan
-from opencode_pipelines.qa.plan import PlanFile
 from opencode_pipelines.core.runner import CommandRunner
 from opencode_pipelines.core.tests.conftest import FakeRunner
 import opencode_pipelines.core.utils as p_utils
 from opencode_pipelines.qa.models import QAMetadata
 import opencode_pipelines.qa.orchestrate_file as m
+import opencode_pipelines.qa.plan as p_plan
+from opencode_pipelines.qa.plan import PlanFile
 import opencode_pipelines.qa.plan_validator as q_plan
 import opencode_pipelines.qa.steps.plan as qaplan
 
@@ -217,7 +217,9 @@ def test_step_review_allows_human_review_if_start_at_review(
     run_dir = tmp_dir / "run"
     run_dir.mkdir()
 
-    from opencode_pipelines.core.execution.gating import create_gating_manager_from_context
+    from opencode_pipelines.core.execution.gating import (
+        create_gating_manager_from_context,
+    )
 
     start_at = "review"
     gating = create_gating_manager_from_context(start_at)
@@ -852,14 +854,18 @@ def test_returns_false_when_git_missing() -> None:
 
 
 def test_returns_true_when_inside_repo() -> None:
-    with patch("opencode_pipelines.core.utils.git.shutil.which", return_value="/usr/bin/git"):
+    with patch(
+        "opencode_pipelines.core.utils.git.shutil.which", return_value="/usr/bin/git"
+    ):
         runner = MagicMock(spec=CommandRunner)
         runner.run.return_value = 0
         assert p_utils.in_git_repo(runner) is True
 
 
 def test_returns_false_when_outside_repo() -> None:
-    with patch("opencode_pipelines.core.utils.git.shutil.which", return_value="/usr/bin/git"):
+    with patch(
+        "opencode_pipelines.core.utils.git.shutil.which", return_value="/usr/bin/git"
+    ):
         runner = MagicMock(spec=CommandRunner)
         runner.run.return_value = 128
         assert p_utils.in_git_repo(runner) is False

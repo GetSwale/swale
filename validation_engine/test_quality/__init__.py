@@ -3,7 +3,7 @@
 This module provides functions for analyzing test files and detecting
 common lazy testing patterns via AST analysis:
 - metadata_only: Checks metadata without function calls
-- uninvoked_mocks: Mock created but never used  
+- uninvoked_mocks: Mock created but never used
 - hasattr_workaround: Uses hasattr() as type workaround (policy violation)
 - none_context: PipelineContext with None values
 - no_function_called: Test sets up but doesn't exercise code
@@ -18,7 +18,7 @@ Usage:
     result = detect_in_directory(Path("src/opencode_pipelines"))
 """
 
-from .lazy_tests import detect_in_directory
 from .imports import validate_test_file
+from .lazy_tests import detect_in_directory
 
 __all__ = ["detect_in_directory", "validate_test_file"]

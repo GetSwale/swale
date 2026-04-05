@@ -6,12 +6,10 @@ enabling consistent detection logic regardless of source format (.py or .md).
 """
 
 from abc import ABC, abstractmethod
-from pathlib import Path
 from typing import Any
 
 from opencode_pipelines.validation_engine.audit.violations import (
     ViolationType,
-    VIOLATION_SEVERITY_MAP,
 )
 
 
@@ -255,7 +253,6 @@ class SimilarityMatchDetector(ViolationDetector):
     def __init__(self, scanner: Any) -> None:  # type: ignore[type-arg]
         self.scanner = scanner
         import difflib
-        import re
 
         self.SequenceMatcher = difflib.SequenceMatcher
 
@@ -481,12 +478,12 @@ class EnhancedProtocolViolationDetector(ViolationDetector):
 
 
 __all__ = [
-    "ViolationDetector",
-    "ImportErrorDetector",
-    "ProtocolViolationDetector",
     "ContextAttributeDetector",
+    "EnhancedProtocolViolationDetector",
+    "ImportErrorDetector",
     "PatternReinventionDetector",
+    "ProtocolViolationDetector",
     "SRPDetector",
     "SimilarityMatchDetector",
-    "EnhancedProtocolViolationDetector",
+    "ViolationDetector",
 ]

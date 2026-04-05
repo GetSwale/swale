@@ -2,8 +2,8 @@
 
 __all__ = [
     "conftest",
-    "test_integration",
-    "test_end_to_end",
     "test_cli_integration",
+    "test_end_to_end",
+    "test_integration",
     "test_report_generation",
 ]

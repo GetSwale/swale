@@ -1,8 +1,8 @@
 """Tests for StandardsEnforcerPipeline - Green phase (passing tests)."""
 
-from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
+from opencode_pipelines.core.steps.composite import LoopSequence
 from opencode_pipelines.standards_enforcer.pipeline import (
-    StandardsEnforcerCtx,  # noqa: F401
+    StandardsEnforcerCtx,
     should_continue_type_loop,
     standards_enforcer_pipeline,
 )
@@ -42,7 +42,9 @@ def test_pipeline_phase_ordering() -> None:
 
     # Phase 4: Pytest regression loop
     pytest_loop_idx = (
-        slugs.index("pytest_regression_loop") if "pytest_regression_loop" in slugs else -1
+        slugs.index("pytest_regression_loop")
+        if "pytest_regression_loop" in slugs
+        else -1
     )
 
     # Phase 5: Final report should come last
@@ -125,7 +127,6 @@ def test_pipeline_has_pytest_regression_loop() -> None:
 
 def test_standards_enforcer_ctx_is_type_alias() -> None:
     """AC-01.2: StandardsEnforcerCtx is a proper type alias."""
-    from typing import get_args, get_origin
 
     # TypeAlias should be resolvable
     assert StandardsEnforcerCtx is not None

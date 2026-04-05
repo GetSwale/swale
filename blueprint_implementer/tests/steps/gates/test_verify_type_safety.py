@@ -257,7 +257,9 @@ def test_run_ruff_format_failure() -> None:
         mock_result = MagicMock()
         mock_result.returncode = 1
         # Ruff format output includes diff markers
-        mock_result.stdout = "--- example.py\n+++ example.py\n@@ -1 +1 @@\n-old line\n+new line\n"
+        mock_result.stdout = (
+            "--- example.py\n+++ example.py\n@@ -1 +1 @@\n-old line\n+new line\n"
+        )
         mock_result.stderr = ""
 
         mock_run.return_value = mock_result
@@ -304,7 +306,9 @@ def test_run_ruff_check_timeout() -> None:
     ) as mock_run:
         import subprocess
 
-        mock_run.side_effect = subprocess.TimeoutExpired(cmd=["ruff", "check"], timeout=300)
+        mock_run.side_effect = subprocess.TimeoutExpired(
+            cmd=["ruff", "check"], timeout=300
+        )
 
         from opencode_pipelines.blueprint_implementer.steps.gates.verify_type_safety import (
             _run_ruff_check,
@@ -323,7 +327,9 @@ def test_run_ruff_format_timeout() -> None:
     ) as mock_run:
         import subprocess
 
-        mock_run.side_effect = subprocess.TimeoutExpired(cmd=["ruff", "format"], timeout=300)
+        mock_run.side_effect = subprocess.TimeoutExpired(
+            cmd=["ruff", "format"], timeout=300
+        )
 
         from opencode_pipelines.blueprint_implementer.steps.gates.verify_type_safety import (
             _run_ruff_format,

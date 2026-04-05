@@ -10,9 +10,7 @@ import pytest
 class TestMyPyAcceptanceCriteriaBranchCoverage:
     """Unit tests to cover specific branches in acceptance_criteria module."""
 
-    def test_check_c_return_type_coverage_warning(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_c_return_type_coverage_warning(self, tmp_path: Path) -> None:
         """AC-03.C.3: Check C warns when coverage below 95%."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -20,7 +18,10 @@ class TestMyPyAcceptanceCriteriaBranchCoverage:
         )
 
         test_dir = tmp_path / "test_project"
-        core_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core"
+        core_dir = (
+            test_dir
+            / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core"
+        )
         models_dir = core_dir / "models"
         models_dir.mkdir(parents=True)
 
@@ -40,9 +41,7 @@ class TestClass:
         assert isinstance(result, CheckResult)
         assert result.criterion_id == "AC-4.5.4.C"
 
-    def test_check_d_generic_parameterization_warning(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_d_generic_parameterization_warning(self, tmp_path: Path) -> None:
         """AC-03.C.4: Check D warns when unparameterized types found."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -51,7 +50,9 @@ class TestClass:
         )
 
         test_dir = tmp_path / "test_project"
-        src_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines"
+        src_dir = (
+            test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines"
+        )
         src_dir.mkdir(parents=True)
 
         # Create file with unparameterized PipelineContext
@@ -73,9 +74,7 @@ class Example:
         assert result.status == CheckStatus.WARNING
         assert "unparameterized" in result.message.lower()
 
-    def test_check_e_cleanup_suppressions_fail(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_e_cleanup_suppressions_fail(self, tmp_path: Path) -> None:
         """AC-03.C.5: Check E fails when suppressions found."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -84,7 +83,9 @@ class Example:
         )
 
         test_dir = tmp_path / "test_project"
-        src_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines"
+        src_dir = (
+            test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines"
+        )
         src_dir.mkdir(parents=True)
 
         # Create file with type: ignore comment (not metadata related)
@@ -103,9 +104,7 @@ x: int  # type: ignore for testing
         assert result.status == CheckStatus.FAIL
         assert "suppression" in result.message.lower()
 
-    def test_check_f_protocol_implementations_warning(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_f_protocol_implementations_warning(self, tmp_path: Path) -> None:
         """AC-03.C.6: Check F warns when no protocol files found."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -114,7 +113,9 @@ x: int  # type: ignore for testing
         )
 
         test_dir = tmp_path / "test_project"
-        src_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines"
+        src_dir = (
+            test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines"
+        )
         src_dir.mkdir(parents=True)
 
         # Create file without protocol in name
@@ -127,9 +128,7 @@ x: int  # type: ignore for testing
         assert result.criterion_id == "AC-4.5.4.F"
         assert result.status == CheckStatus.WARNING
 
-    def test_check_g_no_any_types_in_core_warning(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_g_no_any_types_in_core_warning(self, tmp_path: Path) -> None:
         """AC-03.C.13: Check G warns when Any types found outside executor.py."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -138,7 +137,10 @@ x: int  # type: ignore for testing
         )
 
         test_dir = tmp_path / "test_project"
-        core_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core"
+        core_dir = (
+            test_dir
+            / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core"
+        )
         core_dir.mkdir(parents=True)
 
         # Create file with Any types (not in executor.py)
@@ -159,9 +161,7 @@ def func(x: Any) -> Any:
         assert result.criterion_id == "AC-4.5.4.G"
         assert result.status == CheckStatus.WARNING
 
-    def test_check_h_abstract_method_signatures_warning(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_h_abstract_method_signatures_warning(self, tmp_path: Path) -> None:
         """AC-03.C.14: Check H warns when no abstract methods found."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -170,7 +170,10 @@ def func(x: Any) -> Any:
         )
 
         test_dir = tmp_path / "test_project"
-        steps_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core/steps"
+        steps_dir = (
+            test_dir
+            / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core/steps"
+        )
         steps_dir.mkdir(parents=True)
 
         # Create base.py without @abstractmethod decorator
@@ -190,9 +193,7 @@ class BaseStep:
         assert result.criterion_id == "AC-4.5.4.H"
         assert result.status == CheckStatus.WARNING
 
-    def test_check_j_step_execute_return_types_warning(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_j_step_execute_return_types_warning(self, tmp_path: Path) -> None:
         """AC-03.C.16: Check J warns when step _execute missing return type."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -200,7 +201,10 @@ class BaseStep:
         )
 
         test_dir = tmp_path / "test_project"
-        qa_steps_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/qa/steps"
+        qa_steps_dir = (
+            test_dir
+            / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/qa/steps"
+        )
         qa_steps_dir.mkdir(parents=True)
 
         # Create step without return type annotation on _execute
@@ -230,7 +234,10 @@ class ExampleStep:
         )
 
         test_dir = tmp_path / "test_project"
-        core_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core"
+        core_dir = (
+            test_dir
+            / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core"
+        )
         core_dir.mkdir(parents=True)
 
         # Create executor.py without execute method
@@ -249,9 +256,7 @@ class Executor:
         assert result.criterion_id == "AC-4.5.4.K"
         assert result.status == CheckStatus.WARNING
 
-    def test_check_l_loop_sequence_typing_warning(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_l_loop_sequence_typing_warning(self, tmp_path: Path) -> None:
         """AC-03.C.18: Check L warns when LoopSequence not generic."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -260,7 +265,10 @@ class Executor:
         )
 
         test_dir = tmp_path / "test_project"
-        steps_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core/steps"
+        steps_dir = (
+            test_dir
+            / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core/steps"
+        )
         steps_dir.mkdir(parents=True)
 
         # Create loops.py with LoopSequence but not Generic[T]
@@ -279,9 +287,7 @@ class LoopSequence:
         assert result.criterion_id == "AC-4.5.4.L"
         assert result.status == CheckStatus.WARNING
 
-    def test_check_m_checkpoint_serialization_warning(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_m_checkpoint_serialization_warning(self, tmp_path: Path) -> None:
         """AC-03.C.19: Check M warns when checkpoint.to_dict() missing return type."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -290,7 +296,10 @@ class LoopSequence:
         )
 
         test_dir = tmp_path / "test_project"
-        core_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core"
+        core_dir = (
+            test_dir
+            / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core"
+        )
         core_dir.mkdir(parents=True)
 
         # Create checkpoint.py without return type on to_dict()
@@ -310,9 +319,7 @@ class Checkpoint:
         assert result.criterion_id == "AC-4.5.4.M"
         assert result.status == CheckStatus.WARNING
 
-    def test_check_n_metadata_class_annotations_warning(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_n_metadata_class_annotations_warning(self, tmp_path: Path) -> None:
         """AC-03.C.20: Check N warns when metadata class lacks annotations."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -320,7 +327,10 @@ class Checkpoint:
         )
 
         test_dir = tmp_path / "test_project"
-        models_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core/models"
+        models_dir = (
+            test_dir
+            / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core/models"
+        )
         models_dir.mkdir(parents=True)
 
         # Create models.py with metadata class without field annotations
@@ -338,9 +348,7 @@ class TestMetadata:
         assert isinstance(result, CheckResult)
         assert result.criterion_id == "AC-4.5.4.N"
 
-    def test_check_o_command_runner_protocols_warning(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_o_command_runner_protocols_warning(self, tmp_path: Path) -> None:
         """AC-03.C.7: Check O warns when no CommandRunner protocol found."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -349,7 +357,9 @@ class TestMetadata:
         )
 
         test_dir = tmp_path / "test_project"
-        src_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines"
+        src_dir = (
+            test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines"
+        )
         src_dir.mkdir(parents=True)
 
         # Create file without CommandRunnerProtocol
@@ -362,9 +372,7 @@ class TestMetadata:
         assert result.criterion_id == "AC-4.5.4.O"
         assert result.status == CheckStatus.WARNING
 
-    def test_check_p_validation_engine_integration_fail(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_p_validation_engine_integration_fail(self, tmp_path: Path) -> None:
         """AC-03.C.8: Check P fails when validation engine missing submodules."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -373,7 +381,9 @@ class TestMetadata:
         )
 
         test_dir = tmp_path / "test_project"
-        src_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines"
+        src_dir = (
+            test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines"
+        )
         src_dir.mkdir(parents=True)
 
         # Create validation_engine without mypy or test_quality subdirs
@@ -386,9 +396,7 @@ class TestMetadata:
         assert result.criterion_id == "AC-4.5.4.P"
         assert result.status == CheckStatus.FAIL
 
-    def test_check_q_test_coverage_requirements_fail(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_q_test_coverage_requirements_fail(self, tmp_path: Path) -> None:
         """AC-03.C.9: Check Q fails when no MyPy tests found."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -397,7 +405,10 @@ class TestMetadata:
         )
 
         test_dir = tmp_path / "test_project"
-        mypy_tests_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/validation_engine/mypy/tests"
+        mypy_tests_dir = (
+            test_dir
+            / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/validation_engine/mypy/tests"
+        )
         mypy_tests_dir.mkdir(parents=True)
 
         # Create directory but no test_*.py files
@@ -410,9 +421,7 @@ class TestMetadata:
         assert result.criterion_id == "AC-4.5.4.Q"
         assert result.status == CheckStatus.FAIL
 
-    def test_check_r_documentation_completeness_warning(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_r_documentation_completeness_warning(self, tmp_path: Path) -> None:
         """AC-03.C.10: Check R warns when module documentation incomplete."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -420,7 +429,10 @@ class TestMetadata:
         )
 
         test_dir = tmp_path / "test_project"
-        mypy_module = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/validation_engine/mypy/error_tracker.py"
+        mypy_module = (
+            test_dir
+            / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/validation_engine/mypy/error_tracker.py"
+        )
         mypy_module.parent.mkdir(parents=True)
         # Create file without proper docstring
         mypy_module.write_text(
@@ -435,9 +447,7 @@ class TestMetadata:
         assert isinstance(result, CheckResult)
         assert result.criterion_id == "AC-4.5.4.R"
 
-    def test_check_s_migration_backward_compat_fail(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_s_migration_backward_compat_fail(self, tmp_path: Path) -> None:
         """AC-03.C.11: Check S fails when re-export wrapper missing."""
         from opencode_pipelines.validation_engine.mypy.acceptance_criteria import (
             CheckResult,
@@ -446,7 +456,10 @@ class TestMetadata:
         )
 
         test_dir = tmp_path / "test_project"
-        core_dir = test_dir / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core"
+        core_dir = (
+            test_dir
+            / ".opencode/pipelines/src/opencode_pipelines/opencode_pipelines/core"
+        )
         core_dir.mkdir(parents=True)
 
         # Create wrapper file without proper import
@@ -627,11 +640,15 @@ class TestRunAllChecks:
 
         checker = MyPyAcceptanceCriteria()
 
-        with patch.object(checker, 'check_a_zero_errors', return_value=CheckResult(
-            criterion_id="AC-4.5.4.A",
-            status=CheckStatus.PASS,
-            message="Test",
-        )):
+        with patch.object(
+            checker,
+            "check_a_zero_errors",
+            return_value=CheckResult(
+                criterion_id="AC-4.5.4.A",
+                status=CheckStatus.PASS,
+                message="Test",
+            ),
+        ):
             results = checker.run_all_checks()
 
         assert isinstance(results, AcceptanceCriteriaResults)

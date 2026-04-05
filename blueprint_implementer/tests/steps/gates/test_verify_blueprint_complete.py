@@ -3,8 +3,8 @@
 TDD Red Phase: Write failing tests first before implementation.
 """
 
-from pathlib import Path
 import json
+from pathlib import Path
 import tempfile
 from unittest.mock import MagicMock, patch
 
@@ -125,7 +125,9 @@ def test_audit_log_format() -> None:
     """AC-05.02.C: Verify audit log entries have required schema fields."""
     with tempfile.TemporaryDirectory() as tmpdir:
         temp_blueprint = Path(tmpdir) / "test_blueprint.md"
-        temp_blueprint.write_text("## Progress Tracker\n- [x] **AC-01.1**: Some feature")
+        temp_blueprint.write_text(
+            "## Progress Tracker\n- [x] **AC-01.1**: Some feature"
+        )
 
         with patch(
             "opencode_pipelines.blueprint_implementer.steps.gates.verify_blueprint_complete.BlueprintParser"
@@ -165,7 +167,7 @@ def test_audit_log_format() -> None:
                 assert "[ ]" in md_content
 
                 json_path = audit_log_path.with_suffix(".json")
-                with open(json_path, "r", encoding="utf-8") as f:
+                with open(json_path, encoding="utf-8") as f:
                     entries = json.load(f)
 
                 assert len(entries) > 0
@@ -393,7 +395,9 @@ def test_json_audit_entry_schema() -> None:
     """AC-05.02.C: Verify JSON audit entry has all required fields with correct types."""
     with tempfile.TemporaryDirectory() as tmpdir:
         temp_blueprint = Path(tmpdir) / "test_blueprint.md"
-        temp_blueprint.write_text("## Progress Tracker\n- [x] **AC-01.1**: Some feature")
+        temp_blueprint.write_text(
+            "## Progress Tracker\n- [x] **AC-01.1**: Some feature"
+        )
 
         with patch(
             "opencode_pipelines.blueprint_implementer.steps.gates.verify_blueprint_complete.BlueprintParser"
@@ -427,7 +431,7 @@ def test_json_audit_entry_schema() -> None:
                 )
 
                 json_path = audit_log_path.with_suffix(".json")
-                with open(json_path, "r", encoding="utf-8") as f:
+                with open(json_path, encoding="utf-8") as f:
                     entries = json.load(f)
 
                 entry = entries[0]

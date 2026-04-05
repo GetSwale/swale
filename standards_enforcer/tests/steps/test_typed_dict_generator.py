@@ -1,12 +1,9 @@
 """Tests for TypedDictGenerator."""
-import tempfile
 
 from pathlib import Path
-from tempfile import NamedTemporaryFile
-from typing import Optional
+import tempfile
 
 import libcst as cst
-import pytest
 
 
 class TestSyntheticTypedDict:
@@ -18,12 +15,10 @@ class TestSyntheticTypedDict:
             SyntheticTypedDict,
         )
 
-        td = SyntheticTypedDict(
-            name="Config", fields={"name": "str", "timeout": "int"}
-        )
+        td = SyntheticTypedDict(name="Config", fields={"name": "str", "timeout": "int"})
         result = td.to_source()
 
-        assert 'class Config(TypedDict):' in result
+        assert "class Config(TypedDict):" in result
         assert '"name": str' in result
         assert '"timeout": int' in result
 
@@ -36,7 +31,7 @@ class TestSyntheticTypedDict:
         td = SyntheticTypedDict(name="EmptyConfig", fields={})
         result = td.to_source()
 
-        assert 'class EmptyConfig(TypedDict):' in result
+        assert "class EmptyConfig(TypedDict):" in result
         assert "    pass" in result
 
 
@@ -221,9 +216,11 @@ class TestUNSOLVABLE_ISSUESLogging:
 
         generator = TypedDictGenerator()
         output_file = tmp_path / "UNSOLVABLE_ISSUES.md"
-        
+
         # Use inline context manager for test isolation - no hardcoded /tmp paths
-        generator._log_unsolvable_issue(str(tmp_path / "test.py"), output_path=output_file)
+        generator._log_unsolvable_issue(
+            str(tmp_path / "test.py"), output_path=output_file
+        )
 
         assert output_file.exists()
 
@@ -237,9 +234,11 @@ class TestUNSOLVABLE_ISSUESLogging:
         unsolvable_file.write_text("# Existing Issues\n\n")
 
         generator = TypedDictGenerator()
-        
+
         # Use inline context manager for test isolation - no hardcoded /tmp paths
-        generator._log_unsolvable_issue(str(tmp_path / "test.py"), output_path=unsolvable_file)
+        generator._log_unsolvable_issue(
+            str(tmp_path / "test.py"), output_path=unsolvable_file
+        )
 
         content = unsolvable_file.read_text()
         assert "# Existing Issues" in content
@@ -252,8 +251,8 @@ class TestIntegrationWithLibcst:
     def test_full_workflow_docstring_extraction(self, tmp_path: Path) -> None:
         """Test complete workflow from file to TypedDict source code."""
         from opencode_pipelines.standards_enforcer.steps.typed_dict_generator import (
-            TypedDictGenerator,
             SyntheticTypedDict,
+            TypedDictGenerator,
         )
 
         test_content = """

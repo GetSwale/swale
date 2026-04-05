@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Tests for CoreModuleScanner utility methods."""
 
-import pytest
 from pathlib import Path
 import sys
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -37,7 +38,7 @@ class TestCoreScannerFindClass:
         # Exact match required
         result_exact = scanner.find_class("PipelineContext")
         result_wrong_case = scanner.find_class("pipelinecontext")
-        
+
         assert result_exact is not None
         assert result_wrong_case is None
 
@@ -127,7 +128,7 @@ class TestCoreScannerDetectorAccess:
     def test_class_names_form_set_for_lookup(self, scanner):
         """Verify class names can be used for fast lookup."""
         class_names = {cls.name for cls in scanner.classes}
-        
+
         # Test that set contains expected classes
         # (actual validation depends on what's scanned)
         assert isinstance(class_names, set)

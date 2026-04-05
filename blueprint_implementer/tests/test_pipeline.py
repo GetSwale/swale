@@ -1,6 +1,7 @@
 """Tests for pipeline definition update."""
 
 import ast
+
 from opencode_pipelines.blueprint_implementer.pipeline import pipeline
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
 
@@ -11,33 +12,21 @@ class TestPipelineDefinitionUpdate:
     def test_pipeline_instantiates_successfully(self) -> None:
         """AC-05.A: Verify pipeline object can be imported and instantiated."""
         assert hasattr(pipeline, "steps"), "Pipeline must have steps attribute"
-        assert isinstance(pipeline, StepSequence), "Pipeline must be StepSequence instance"
+        assert isinstance(pipeline, StepSequence), (
+            "Pipeline must be StepSequence instance"
+        )
 
     def test_all_four_steps_present(self) -> None:
         """AC-05.A: Verify all 4 migrated steps are present in pipeline."""
-        from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
-            DiscoverBlueprints,
-        )
-        from opencode_pipelines.blueprint_implementer.steps.sort_dependencies import (
-            SortByDependencies,
-        )
-        from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
-            RunNextSubtaskAgentStep,
-        )
-        from opencode_pipelines.blueprint_implementer.steps.report import ReportStep
 
         step_types = [type(step).__name__ for step in pipeline.steps]
         assert "DiscoverBlueprints" in step_types, "DiscoverBlueprints must be present"
-        assert (
-            "SortByDependencies" in step_types
-        ), "SortByDependencies must be present"
+        assert "SortByDependencies" in step_types, "SortByDependencies must be present"
         assert "ReportStep" in step_types, "ReportStep must be present"
 
     def test_no_manual_execute_calls(self) -> None:
         """AC-05.B: Verify no manual _execute() calls in pipeline definition."""
-        with open(
-            "src/opencode_pipelines/blueprint_implementer/pipeline.py"
-        ) as f:
+        with open("src/opencode_pipelines/blueprint_implementer/pipeline.py") as f:
             tree = ast.parse(f.read())
 
         found_execute = False
@@ -60,20 +49,17 @@ class TestPipelineDefinitionUpdate:
         from opencode_pipelines.blueprint_implementer.steps.discover_blueprints import (
             DiscoverBlueprints,
         )
+        from opencode_pipelines.blueprint_implementer.steps.report import ReportStep
         from opencode_pipelines.blueprint_implementer.steps.sort_dependencies import (
             SortByDependencies,
         )
-        from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step import (
-            RunNextSubtaskAgentStep,
-        )
-        from opencode_pipelines.blueprint_implementer.steps.report import ReportStep
 
-        discover_check = any(
-            isinstance(s, DiscoverBlueprints) for s in pipeline.steps
-        )
+        discover_check = any(isinstance(s, DiscoverBlueprints) for s in pipeline.steps)
         sort_check = any(isinstance(s, SortByDependencies) for s in pipeline.steps)
         report_check = any(isinstance(s, ReportStep) for s in pipeline.steps)
 
-        assert discover_check, "DiscoverBlueprints must be instance not method reference"
+        assert discover_check, (
+            "DiscoverBlueprints must be instance not method reference"
+        )
         assert sort_check, "SortByDependencies must be instance not method reference"
         assert report_check, "ReportStep must be instance not method reference"

@@ -1,9 +1,5 @@
 """Tests for SortByDependencies migration."""
 
-from pathlib import Path
-
-import pytest
-
 from opencode_pipelines.blueprint_implementer.steps.sort_dependencies import (
     SortByDependencies,
 )
@@ -40,7 +36,9 @@ class TestSortByDependenciesMigration:
         """AC-03.B: Verify _execute returns ExecutionResult[list[tuple[str, Path]]]."""
         step = SortByDependencies()
         result = step._execute(None)  # type: ignore[arg-type]
-        assert isinstance(result, ExecutionResult), "_execute must return ExecutionResult"
+        assert isinstance(result, ExecutionResult), (
+            "_execute must return ExecutionResult"
+        )
 
     def test_execute_returns_error_when_no_blueprints(self) -> None:
         """AC-03.B: Verify _execute returns error when blueprints not provided."""

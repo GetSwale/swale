@@ -1,6 +1,6 @@
 import os
-import tempfile
 from pathlib import Path
+import tempfile
 
 
 def test_missing_required_argument_returns_exit_code_2() -> None:
@@ -19,17 +19,17 @@ def test_missing_required_argument_returns_exit_code_2() -> None:
 
 def test_nonexistent_directory_returns_exit_code_1() -> None:
     """AC-12.00.C: Non-existent directory returns exit code 1 (via PipelineExecutor failure)."""
-    import tempfile
+
+    import time
+
+    # Use a completely unique path outside of pytest's tmp_path to avoid any collision
+    import uuid
 
     from click.testing import CliRunner
 
     from opencode_pipelines.blueprint_implementer.orchestrate import (
         blueprint_implementer_pipeline,
     )
-
-    # Use a completely unique path outside of pytest's tmp_path to avoid any collision
-    import uuid
-    import time
 
     # Create a truly unique path that cannot possibly collide with anything
     timestamp = int(time.time() * 1000)
@@ -48,7 +48,9 @@ def test_nonexistent_directory_returns_exit_code_1() -> None:
     # Now it returns 1 because the failure happens inside executor.execute() which catches the StepResult(success=False)
     # and raises an exception or the pipeline returns a failed context.
     # Actually, in orchestrate.py, any Exception returns 1.
-    assert result.exit_code == 1, f"Expected exit code 1 (generic failure), got {result.exit_code}"
+    assert result.exit_code == 1, (
+        f"Expected exit code 1 (generic failure), got {result.exit_code}"
+    )
     assert f"Error: Target directory {nonexistent_path} does not exist" in result.output
 
 
@@ -97,8 +99,13 @@ def test_empty_directory_returns_exit_code_1() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 1, f"Expected exit code 1 (empty workspace failure), got {result.exit_code}"
-        assert f"Error: No ST-* blueprints found in target directory {tmpdir}" in result.output
+        assert result.exit_code == 1, (
+            f"Expected exit code 1 (empty workspace failure), got {result.exit_code}"
+        )
+        assert (
+            f"Error: No ST-* blueprints found in target directory {tmpdir}"
+            in result.output
+        )
 
 
 def test_env_var_max_retries_loaded() -> None:
@@ -115,7 +122,9 @@ def test_env_var_max_retries_loaded() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 1, f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        assert result.exit_code == 1, (
+            f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        )
 
 
 def test_env_var_timeout_loaded() -> None:
@@ -132,7 +141,9 @@ def test_env_var_timeout_loaded() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 1, f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        assert result.exit_code == 1, (
+            f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        )
 
 
 def test_cli_args_override_env_vars() -> None:
@@ -153,7 +164,9 @@ def test_cli_args_override_env_vars() -> None:
             ["--target-dir", tmpdir, "--max-retries", "5", "--timeout", "900"],
         )
 
-        assert result.exit_code == 1, f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        assert result.exit_code == 1, (
+            f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        )
 
 
 def test_error_messages_to_stderr() -> None:
@@ -175,7 +188,9 @@ def test_error_messages_to_stderr() -> None:
             blueprint_implementer_pipeline, ["--target-dir", str(nonexistent_path)]
         )
 
-        assert result.exit_code == 1, f"Expected exit code 1 (generic failure), got {result.exit_code}"
+        assert result.exit_code == 1, (
+            f"Expected exit code 1 (generic failure), got {result.exit_code}"
+        )
         assert "does not exist" in result.output
 
 
@@ -194,7 +209,9 @@ def test_resume_from_option_accepted() -> None:
             ["--target-dir", tmpdir, "--resume-from", "_05"],
         )
 
-        assert result.exit_code == 1, f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        assert result.exit_code == 1, (
+            f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        )
 
 
 def test_default_timeout_is_600() -> None:
@@ -212,7 +229,9 @@ def test_default_timeout_is_600() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 1, f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        assert result.exit_code == 1, (
+            f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        )
 
 
 def test_default_max_retries_is_3_from_env() -> None:
@@ -230,7 +249,9 @@ def test_default_max_retries_is_3_from_env() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 1, f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        assert result.exit_code == 1, (
+            f"Expected exit code 1 (failure due to empty workspace), got {result.exit_code}"
+        )
 
 
 def test_help_output_contains_required_flag_indicator() -> None:
@@ -289,7 +310,9 @@ def test_exit_code_3_for_missing_directory() -> None:
             blueprint_implementer_pipeline, ["--target-dir", str(nonexistent_path)]
         )
 
-        assert result.exit_code == 1, f"Expected exit code 1 (invalid path), got {result.exit_code}"
+        assert result.exit_code == 1, (
+            f"Expected exit code 1 (invalid path), got {result.exit_code}"
+        )
         assert "does not exist" in result.output
 
 
@@ -299,8 +322,9 @@ def test_exit_code_4_for_empty_directory() -> None:
     Note: Exit code 1 is now used for any pipeline failure, including
     empty workspaces, as validation has moved into the pipeline.
     """
-    from click.testing import CliRunner
     import tempfile
+
+    from click.testing import CliRunner
 
     from opencode_pipelines.blueprint_implementer.orchestrate import (
         blueprint_implementer_pipeline,
@@ -310,7 +334,9 @@ def test_exit_code_4_for_empty_directory() -> None:
         runner = CliRunner()
         result = runner.invoke(blueprint_implementer_pipeline, ["--target-dir", tmpdir])
 
-        assert result.exit_code == 1, f"Expected exit code 1 (empty workspace), got {result.exit_code}"
+        assert result.exit_code == 1, (
+            f"Expected exit code 1 (empty workspace), got {result.exit_code}"
+        )
         assert "No ST-* blueprints found" in result.output
 
 
@@ -355,9 +381,13 @@ def test_exit_code_1_pattern_documented() -> None:
 
     # Verify current implementation has exit code 0 and 1 cases
     import os
-    source_file = os.path.join(os.path.dirname(blueprint_implementer_pipeline.__module__.replace(".", "/")), "orchestrate.py")
+
+    source_file = os.path.join(
+        os.path.dirname(blueprint_implementer_pipeline.__module__.replace(".", "/")),
+        "orchestrate.py",
+    )
     if os.path.exists(source_file):
-        with open(source_file, "r") as f:
+        with open(source_file) as f:
             content = f.read()
             # Should have return 0 for success case
             assert "return 0" in content, "Success case should return 0"
@@ -405,9 +435,7 @@ def test_execute_pipeline_success_case_returns_zero(tmp_path: Path) -> None:
     from opencode_pipelines.blueprint_implementer.orchestrate import execute_pipeline
     from opencode_pipelines.core.models import PipelineContext
 
-    metadata = BlueprintImplementerMetadata(
-        total_subtasks=1, completed=1, failures=0
-    )
+    metadata = BlueprintImplementerMetadata(total_subtasks=1, completed=1, failures=0)
 
     ctx: PipelineContext[BlueprintImplementerMetadata] = PipelineContext(
         runner=None,  # type: ignore[arg-type]
@@ -420,7 +448,10 @@ def test_execute_pipeline_success_case_returns_zero(tmp_path: Path) -> None:
     ctx.dynamic_fields["target_dir"] = tmp_path
     ctx.dynamic_fields["blueprint_files"] = []
     ctx.dynamic_fields["sorted_subtasks"] = []
-    from opencode_pipelines.blueprint_implementer.steps.step_states import BlueprintStepStateManager
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
+
     ctx.dynamic_fields["step_manager"] = BlueprintStepStateManager(target_dir=tmp_path)
 
     # We only want to test the orchestrator's response to metadata,
@@ -439,9 +470,7 @@ def test_execute_pipeline_failure_case_returns_one(tmp_path: Path) -> None:
     from opencode_pipelines.blueprint_implementer.orchestrate import execute_pipeline
     from opencode_pipelines.core.models import PipelineContext
 
-    metadata = BlueprintImplementerMetadata(
-        total_subtasks=1, completed=0, failures=1
-    )
+    metadata = BlueprintImplementerMetadata(total_subtasks=1, completed=0, failures=1)
 
     ctx: PipelineContext[BlueprintImplementerMetadata] = PipelineContext(
         runner=None,  # type: ignore[arg-type]
@@ -454,7 +483,10 @@ def test_execute_pipeline_failure_case_returns_one(tmp_path: Path) -> None:
     ctx.dynamic_fields["target_dir"] = tmp_path
     ctx.dynamic_fields["blueprint_files"] = []
     ctx.dynamic_fields["sorted_subtasks"] = []
-    from opencode_pipelines.blueprint_implementer.steps.step_states import BlueprintStepStateManager
+    from opencode_pipelines.blueprint_implementer.steps.step_states import (
+        BlueprintStepStateManager,
+    )
+
     ctx.dynamic_fields["step_manager"] = BlueprintStepStateManager(target_dir=tmp_path)
 
     # Skip to report step which will just reflect metadata
@@ -468,10 +500,12 @@ def test_has_pending_subtasks_returns_true_for_pending() -> None:
     """AC-02.E.6: Verify has_pending_subtasks returns True for PENDING subtask."""
     from unittest.mock import MagicMock
 
+    from opencode_pipelines.blueprint_implementer.orchestrate import (
+        has_pending_subtasks,
+    )
     from opencode_pipelines.blueprint_implementer.steps.step_states import (
         SubtaskCompletionStatus,
     )
-    from opencode_pipelines.blueprint_implementer.orchestrate import has_pending_subtasks
     from opencode_pipelines.core.models import PipelineContext
 
     mock_manager = MagicMock()
@@ -495,10 +529,12 @@ def test_has_pending_subtasks_returns_false_for_all_completed() -> None:
     """AC-02.E.7: Verify has_pending_subtasks returns False when all done."""
     from unittest.mock import MagicMock
 
+    from opencode_pipelines.blueprint_implementer.orchestrate import (
+        has_pending_subtasks,
+    )
     from opencode_pipelines.blueprint_implementer.steps.step_states import (
         SubtaskCompletionStatus,
     )
-    from opencode_pipelines.blueprint_implementer.orchestrate import has_pending_subtasks
     from opencode_pipelines.core.models import PipelineContext
 
     mock_manager = MagicMock()

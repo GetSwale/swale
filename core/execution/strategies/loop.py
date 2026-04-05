@@ -9,8 +9,8 @@ from opencode_pipelines.core.execution.base import ExecutionStrategy
 from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
 
 if TYPE_CHECKING:
+    from opencode_pipelines.core.context import PipelineContext
     from opencode_pipelines.core.executor import PipelineExecutor
-    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.steps.base import BaseStep
 
 

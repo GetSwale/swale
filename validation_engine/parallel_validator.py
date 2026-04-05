@@ -70,9 +70,8 @@ class ParallelValidator:
             futures = {}
 
             # Submit race safety validator if not skipped and exists
-            if (
-                not self.config.skip_race_safety
-                and hasattr(self, "race_safety_validator")
+            if not self.config.skip_race_safety and hasattr(
+                self, "race_safety_validator"
             ):
                 try:
                     futures["race_safety"] = executor.submit(
@@ -82,9 +81,8 @@ class ParallelValidator:
                     print(f"❌ Failed to submit race_safety validator: {e}")
 
             # Submit test isolation validator if not skipped and exists
-            if (
-                not self.config.skip_test_isolation
-                and hasattr(self, "test_isolation_validator")
+            if not self.config.skip_test_isolation and hasattr(
+                self, "test_isolation_validator"
             ):
                 try:
                     futures["test_isolation"] = executor.submit(
@@ -112,9 +110,7 @@ class ParallelValidator:
 
         return results
 
-    def _create_error_result(
-        self, name: str, error_msg: str
-    ) -> ValidationResult:
+    def _create_error_result(self, name: str, error_msg: str) -> ValidationResult:
         """Create placeholder result for failed validator.
 
         Args:

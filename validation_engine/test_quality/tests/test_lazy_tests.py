@@ -1,7 +1,10 @@
 import ast
 from pathlib import Path
-import pytest
-from opencode_pipelines.validation_engine.test_quality.lazy_tests import TestIssue, DetectionResult, analyze_test_function, detect_in_directory
+
+from opencode_pipelines.validation_engine.test_quality.lazy_tests import (
+    analyze_test_function,
+    detect_in_directory,
+)
 
 
 def test_detects_hasattr_workaround():
@@ -15,8 +18,8 @@ def test_something():
     func_node = tree.body[0]
     issues = analyze_test_function(Path("test.py"), func_node)
 
-    assert any(issue.pattern == 'hasattr_workaround' for issue in issues)
-    assert any(issue.severity == 'error' for issue in issues)
+    assert any(issue.pattern == "hasattr_workaround" for issue in issues)
+    assert any(issue.severity == "error" for issue in issues)
 
 
 def test_detects_uninvoked_mocks():
@@ -31,7 +34,7 @@ def test_example():
     func_node = tree.body[0]
     issues = analyze_test_function(Path("test.py"), func_node)
 
-    assert any(issue.pattern == 'uninvoked_mocks' for issue in issues)
+    assert any(issue.pattern == "uninvoked_mocks" for issue in issues)
 
 
 def test_detects_pass_only():
@@ -44,7 +47,7 @@ def test_example():
     func_node = tree.body[0]
     issues = analyze_test_function(Path("test.py"), func_node)
 
-    assert any(issue.pattern == 'pass_only' for issue in issues)
+    assert any(issue.pattern == "pass_only" for issue in issues)
 
 
 def test_detects_constant_assertion():
@@ -57,7 +60,7 @@ def test_example():
     func_node = tree.body[0]
     issues = analyze_test_function(Path("test.py"), func_node)
 
-    assert any(issue.pattern == 'constant_assertion' for issue in issues)
+    assert any(issue.pattern == "constant_assertion" for issue in issues)
 
 
 def test_detects_constant_comparison():
@@ -70,7 +73,7 @@ def test_example():
     func_node = tree.body[0]
     issues = analyze_test_function(Path("test.py"), func_node)
 
-    assert any(issue.pattern == 'constant_comparison' for issue in issues)
+    assert any(issue.pattern == "constant_comparison" for issue in issues)
 
 
 def test_detects_empty_assertions():
@@ -84,7 +87,7 @@ def test_example():
     func_node = tree.body[0]
     issues = analyze_test_function(Path("test.py"), func_node)
 
-    assert any(issue.pattern == 'empty_assertions' for issue in issues)
+    assert any(issue.pattern == "empty_assertions" for issue in issues)
 
 
 def test_detects_no_function_called():
@@ -97,7 +100,7 @@ def test_example():
     func_node = tree.body[0]
     issues = analyze_test_function(Path("test.py"), func_node)
 
-    assert any(issue.pattern == 'no_function_called' for issue in issues)
+    assert any(issue.pattern == "no_function_called" for issue in issues)
 
 
 def test_detects_none_context():
@@ -110,7 +113,7 @@ def test_example():
     func_node = tree.body[0]
     issues = analyze_test_function(Path("test.py"), func_node)
 
-    assert any(issue.pattern == 'none_context' for issue in issues)
+    assert any(issue.pattern == "none_context" for issue in issues)
 
 
 def test_detects_static_only():
@@ -126,17 +129,17 @@ def test_example():
     func_node = tree.body[0]
     issues = analyze_test_function(Path("test.py"), func_node)
 
-    assert any(issue.pattern == 'static_only' for issue in issues)
+    assert any(issue.pattern == "static_only" for issue in issues)
 
 
 def test_detect_in_directory():
     """Test directory scanning functionality."""
     import shutil
-    
+
     tmp_path = Path("/tmp/test_scan_67890")
     if tmp_path.exists():
         shutil.rmtree(tmp_path)
-    
+
     tmp_path.mkdir(exist_ok=True)
 
     (tmp_path / "test_one.py").write_text("def test_a(): pass")

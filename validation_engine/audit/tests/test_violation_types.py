@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Tests for ViolationType enum and violation utilities."""
 
-import pytest
 from pathlib import Path
 
 # Import from auditor module
 import sys
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from opencode_pipelines.validation_engine.audit.violations import (
-    ViolationType,
     VIOLATION_SEVERITY_MAP,
+    ViolationType,
 )
 
 
@@ -67,9 +67,9 @@ class TestViolationSeverityMap:
     def test_all_violation_types_have_severity(self):
         """Verify every ViolationType has a severity mapping."""
         for violation_type in ViolationType:
-            assert (
-                violation_type in VIOLATION_SEVERITY_MAP
-            ), f"{violation_type} missing from severity map"
+            assert violation_type in VIOLATION_SEVERITY_MAP, (
+                f"{violation_type} missing from severity map"
+            )
 
     def test_import_error_is_critical(self):
         """IMPORT_ERROR should be CRITICAL severity."""
@@ -106,9 +106,10 @@ class TestViolationSeverityMap:
         assert VIOLATION_SEVERITY_MAP[ViolationType.MISSING_IMPLEMENTATION] == "HIGH"
         assert VIOLATION_SEVERITY_MAP[ViolationType.FIELD_MISMATCH] == "MEDIUM"
         assert VIOLATION_SEVERITY_MAP[ViolationType.MISSING_METHOD] == "HIGH"
-        assert (
-            VIOLATION_SEVERITY_MAP[ViolationType.CONTEXT_VIOLATION] in ["MEDIUM", "LOW"]
-        )
+        assert VIOLATION_SEVERITY_MAP[ViolationType.CONTEXT_VIOLATION] in [
+            "MEDIUM",
+            "LOW",
+        ]
 
 
 class TestSeverityValues:
@@ -119,6 +120,6 @@ class TestSeverityValues:
     def test_all_severities_are_valid(self):
         """Verify all mapped severities are in valid set."""
         for violation_type, severity in VIOLATION_SEVERITY_MAP.items():
-            assert (
-                severity in self.VALID_SEVERITIES
-            ), f"Invalid severity '{severity}' for {violation_type}"
+            assert severity in self.VALID_SEVERITIES, (
+                f"Invalid severity '{severity}' for {violation_type}"
+            )

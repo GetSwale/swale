@@ -9,7 +9,7 @@ import re
 import shutil
 from typing import TYPE_CHECKING
 
-from opencode_pipelines.qa.plan.schema import QASchema, QAPlanSchema
+from opencode_pipelines.qa.plan.schema import QAPlanSchema, QASchema
 
 if TYPE_CHECKING:
     from collections.abc import Callable

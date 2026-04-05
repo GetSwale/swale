@@ -16,9 +16,9 @@ if TYPE_CHECKING:
 
 
 # Import PipelineState at module level to avoid circular dependency issues
-from opencode_pipelines.core.models import (
+from opencode_pipelines.core.context import PipelineState
+from opencode_pipelines.core.domain_types import (
     ImplementationStatus,
-    PipelineState,
     PlanStatus,
     ValidationStatus,
 )

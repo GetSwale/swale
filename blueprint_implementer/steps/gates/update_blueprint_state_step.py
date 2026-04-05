@@ -21,7 +21,8 @@ from opencode_pipelines.blueprint_implementer.steps.gates.verify_blueprint_compl
 from opencode_pipelines.blueprint_implementer.validators.blueprint_parser import (
     BlueprintParser,
 )
-from opencode_pipelines.core.models import PipelineContext, Step, StepResult
+from opencode_pipelines.core.context import PipelineContext
+from opencode_pipelines.core.models.step_result import Step, StepResult
 
 
 class UpdateBlueprintStateStep(Step[None]):

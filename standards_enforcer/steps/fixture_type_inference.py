@@ -63,12 +63,13 @@ class FixtureFixer:
 
                 if result.success and result.inferred_type is not None:
                     self.modified = True
-                    return self.parent._add_return_annotation(updated_node, result.inferred_type)
-                else:
-                    self.parent._log_complex_fixture(
-                        fixture_name, self.file_path, result.reason
+                    return self.parent._add_return_annotation(
+                        updated_node, result.inferred_type
                     )
-                    return updated_node
+                self.parent._log_complex_fixture(
+                    fixture_name, self.file_path, result.reason
+                )
+                return updated_node
 
         transformer = FixtureTransformer(self, file_path)
         new_tree = tree.visit(transformer)
@@ -178,7 +179,9 @@ class FixtureFixer:
 
         return None
 
-    def _add_return_annotation(self, node: cst.FunctionDef, annotation: str) -> cst.FunctionDef:
+    def _add_return_annotation(
+        self, node: cst.FunctionDef, annotation: str
+    ) -> cst.FunctionDef:
         """Add return type annotation to function.
 
         Args:
