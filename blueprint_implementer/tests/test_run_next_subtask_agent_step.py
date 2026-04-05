@@ -11,7 +11,7 @@ from opencode_pipelines.blueprint_implementer.steps.run_next_subtask_agent_step 
 from opencode_pipelines.core.interfaces import CommandRunnerProtocol
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.models import PipelineContext
 
 
 @pytest.fixture

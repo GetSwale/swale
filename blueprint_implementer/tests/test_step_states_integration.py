@@ -9,8 +9,8 @@ from opencode_pipelines.blueprint_implementer.steps.step_states import (
     BlueprintStepStateManager,
     SubtaskCompletionStatus,
 )
-from opencode_pipelines.core.checkpoint import StateCheckpoint
-from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.models import StateCheckpoint
+from opencode_pipelines.core.models import PipelineContext
 
 
 class StepManagerData(dict[str, Any]):

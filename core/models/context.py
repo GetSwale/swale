@@ -1,16 +1,13 @@
-# Data Models for Pipeline State Management
+# Pipeline Context and Metadata Models
 
-"""Domain layer: Pure data containers for pipeline state tracking."""
+"""Domain layer: Pipeline execution context and metadata containers."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
-from functools import total_ordering
 from pathlib import Path
 from typing import TYPE_CHECKING, Generic, TypeVar
 
-# Protocol imports for type checking
 if TYPE_CHECKING:
     from opencode_pipelines.core.interfaces import (
         CommandRunnerProtocol,
@@ -24,131 +21,7 @@ from opencode_pipelines.core.domain_types import (
     ValidationStatus,
 )
 
-T = TypeVar("T")  # Bound checked at runtime in executor via Metadata Protocol
-
-# Priority ordering constant (module-level for reuse across comparisons)
-_PRIORITY_ORDER: dict[str, int] = {"high": 0, "medium": 1, "low": 2}
-
-
-@total_ordering
-class Priority(Enum):
-    """File processing priority levels.
-
-    HIGH priority files are processed first (lowest comparison value),
-    followed by MEDIUM, then LOW. This ordering ensures critical files
-    are handled before dependencies discovered during fix attempts.
-    """
-
-    HIGH = "high"  # Initial files discovered in baseline
-    MEDIUM = "medium"  # Dependencies discovered during fix attempts
-    LOW = "low"  # Dependent modules (files that import modified code)
-
-    def __lt__(self, other: object) -> bool:
-        """Compare priority for sorting.
-
-        Args:
-            other: Another Priority instance to compare against.
-
-        Returns:
-            True if self has higher priority (lower numeric value) than other.
-        """
-        if not isinstance(other, Priority):
-            return NotImplemented
-        return _PRIORITY_ORDER[self.value] < _PRIORITY_ORDER[other.value]
-
-    def __eq__(self, other: object) -> bool:
-        """Check equality between two Priority instances.
-
-        Args:
-            other: Another object to compare against.
-
-        Returns:
-            True if both are Priority instances with the same value.
-        """
-        if not isinstance(other, Priority):
-            return NotImplemented
-        return self.value == other.value
-
-
-class ReviewStatus(str, Enum):
-    """Review status enumeration for plan approval states."""
-
-    DRAFT = "DRAFT"
-    REVIEW_COMPLETE = "REVIEW_COMPLETE"
-
-
-@dataclass(frozen=False)
-class FileEntry:
-    """Single file entry in retry queue.
-
-    Implements immutability pattern via with_retry_count() method that returns
-    a new instance rather than modifying the original, enabling safe concurrent
-    updates to retry state.
-
-    Attributes:
-        path: Path to the file being tracked
-        priority: Processing priority level (HIGH/MEDIUM/LOW)
-        retry_count: Number of times this file has been retried (default 0)
-    """
-
-    path: Path
-    priority: Priority
-    retry_count: int = 0
-
-    def with_retry_count(self, count: int) -> FileEntry:
-        """Return new entry with updated retry count.
-
-        Implements immutability pattern by returning a new instance rather than
-        modifying the original. This enables safe concurrent updates to retry state.
-
-        Args:
-            count: New retry count value.
-
-        Returns:
-            New FileEntry instance with updated retry_count.
-        """
-        return FileEntry(path=self.path, priority=self.priority, retry_count=count)
-
-
-@dataclass(frozen=False)
-class FixResult:
-    """Result of applying fixes to a file.
-
-    Captures the outcome of fix attempts and enables discovery of nested dependencies
-    that require separate processing through the retry queue system.
-
-    Attributes:
-        success: Whether the fix was applied successfully
-        requires_nested_fix: True if fixing this file discovered other files needing fixes
-        dependency_file: Path to a newly discovered dependency requiring separate handling
-        rollback_needed: True if changes should be rolled back due to errors
-        error_count: Number of errors encountered during fix attempt
-    """
-
-    success: bool
-    requires_nested_fix: bool = False
-    dependency_file: Path | None = None
-    rollback_needed: bool = False
-    error_count: int = 0
-
-
-@dataclass(frozen=False)
-class DependencyResolverResult:
-    """Result of processing a file with dependency discovery.
-
-    Complete result object containing all information about files processed and
-    dependencies discovered during a single resolution operation. All fields are
-    required - this represents a complete atomic operation result.
-
-    Attributes:
-        files_processed: List of paths for files that were successfully processed
-        dependencies_discovered: List of paths for newly discovered dependencies
-        errors_resolved: Total count of errors fixed during processing
-    """
-
-    files_processed: list[Path]
-    dependencies_discovered: list[Path]
-    errors_resolved: int
+T = TypeVar("T")
 
 
 @dataclass(frozen=False)
@@ -712,7 +585,7 @@ class PipelineContext(Generic[T]):
 
             # Resolve checkpoint relative to run_dir's parent if it's a specific timestamped dir
             # The checkpoint system often saves to run_dir directly or one level up.
-            from opencode_pipelines.core.checkpoint import StateCheckpoint
+            from opencode_pipelines.core.models import StateCheckpoint
 
             # Try run_dir first, then parent if run_dir ends with a timestamp
             checkpoint_file = StateCheckpoint.load_latest(run_path)
@@ -741,27 +614,6 @@ class PipelineContext(Generic[T]):
 
             traceback.print_exc()
             return None
-
-    def update_statuses(self) -> None:
-        """Update all status fields from plan file.
-
-        DEPRECATED: This method has been moved to QA domain layer for domain-specific logic.
-
-        The core layer should not parse markdown plan files or understand QA-specific
-        status transitions (DRAFT, REVIEW_COMPLETE, NOT_STARTED, etc.).
-
-        To update statuses in the QA pipeline, call:
-            from opencode_pipelines.qa.pipeline import QAPipeline
-            pipeline = QAPipeline()
-            pipeline._update_plan_statuses(ctx)
-
-        Raises:
-            NotImplementedError: Always raised to prevent misuse of this method.
-        """
-        raise NotImplementedError(
-            "Status tracking has been moved to the QA domain layer. "
-            "Use QAPipeline._update_plan_statuses() instead."
-        )
 
     @staticmethod
     def with_gating(
@@ -882,7 +734,9 @@ class PipelineContext(Generic[T]):
             ...     gating=gating  # Explicit injection
             ... )
         """
-        from opencode_pipelines.core.gating import create_gating_manager_from_context
+        from opencode_pipelines.core.execution.gating import (
+            create_gating_manager_from_context,
+        )
 
         gating = create_gating_manager_from_context(start_at) if start_at else None
 
@@ -902,15 +756,7 @@ class PipelineContext(Generic[T]):
 
 
 __all__ = [
-    "DependencyResolverResult",
-    "FileEntry",
-    "FixResult",
-    "ImplementationStatus",
     "PipelineContext",
     "PipelineMetadata",
     "PipelineState",
-    "PlanStatus",
-    "Priority",
-    "ReviewStatus",
-    "ValidationStatus",
 ]

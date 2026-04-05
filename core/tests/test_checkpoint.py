@@ -1,6 +1,6 @@
 """Tests for StepState base class with StepStatus enum."""
 
-from opencode_pipelines.core.checkpoint import (
+from opencode_pipelines.core.models import (
     StepState,
     StepStateManager,
     StepStatus,

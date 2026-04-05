@@ -21,14 +21,14 @@ import sys
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.models import PipelineContext
 
 # Import core types
 from opencode_pipelines.core.domain_types import ImplementationStatus
-from opencode_pipelines.core.gating import create_gating_manager_from_context
+from opencode_pipelines.core.execution.gating import create_gating_manager_from_context
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.plan import PlanFile, snapshot_plan, validate_plan_detailed
+from opencode_pipelines.qa.plan import PlanFile, snapshot_plan, validate_plan_detailed
 from opencode_pipelines.core.runner import CommandRunner, translate_args
 from opencode_pipelines.core.steps.base import BaseStep
 from opencode_pipelines.core.utils import enforce_tests_only_diff
@@ -217,7 +217,7 @@ def main(runner: CommandRunner | None = None) -> None:
     if runner is None:
         runner = CommandRunner(PROJECT_ROOT, OC_RUN)
 
-    from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.models import PipelineContext
 
     directory = Path(args.directory)
     if not directory.is_dir():

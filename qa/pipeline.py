@@ -6,9 +6,9 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.models import PipelineContext
+from opencode_pipelines.core.models import PipelineContext
 from opencode_pipelines.core.orchestrator import PipelineOrchestrator
-from opencode_pipelines.core.plan import (
+from opencode_pipelines.qa.plan import (
     BasePipeline,
     plan_is_complete,
 )

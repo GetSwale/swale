@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 import pytest
 
 from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.plan import PlanFile
+from opencode_pipelines.qa.plan import PlanFile
 from opencode_pipelines.qa.loop import DefaultLoopStrategy, LoopStrategyProtocol
 from opencode_pipelines.qa.models import QAMetadata
 from opencode_pipelines.qa.pipeline import QAPipeline

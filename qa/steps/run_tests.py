@@ -289,7 +289,7 @@ OC_RUN = PROJECT_ROOT / ".opencode/bin/oc-run.sh"
 
 
 def main(runner: CommandRunner | None = None) -> None:
-    from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.runner import CommandRunner
 
     if len(sys.argv) < 3:

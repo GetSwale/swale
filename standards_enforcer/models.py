@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from opencode_pipelines.core.models.models import (
+from opencode_pipelines.core.models import (
     PipelineMetadata,
 )
 

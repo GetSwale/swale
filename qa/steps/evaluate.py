@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 from typing import Any
 
-from opencode_pipelines.core.gating import create_gating_manager_from_context
+from opencode_pipelines.core.execution.gating import create_gating_manager_from_context
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult
 from opencode_pipelines.core.steps.base import BaseStep
@@ -418,7 +418,7 @@ def _module_root_from_php(php_file: Path, project_root: Path) -> str | None:
 
 
 if __name__ == "__main__":
-    from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.models import PipelineContext
     from opencode_pipelines.core.runner import CommandRunner
 
     if len(sys.argv) < 3:

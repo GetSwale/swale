@@ -162,7 +162,7 @@ def main(runner: CommandRunner | None = None) -> None:
         oc_run_path = project_root / ".opencode/bin/oc-run.sh"
         runner = CommandRunner(project_root, oc_run_path)
 
-    from opencode_pipelines.core.models.models import PipelineContext
+    from opencode_pipelines.core.models import PipelineContext
 
     # Build a minimal ctx if needed
     metadata = QAMetadata(

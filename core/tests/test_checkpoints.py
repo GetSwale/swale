@@ -10,8 +10,8 @@ import tempfile
 
 import pytest
 
-from opencode_pipelines.core.checkpoint import StateCheckpoint
 from opencode_pipelines.core.domain_types import ImplementationStatus
+from opencode_pipelines.core.models import StateCheckpoint
 from opencode_pipelines.core.tests.conftest import (
     MetadataFixture,
     get_dict_from_checkpoint,
@@ -365,7 +365,9 @@ class TestShouldCreateCheckpoint:
     def test_key_steps_always_checkpoint(self) -> None:
         """Verify checkpoints created after important state-changing steps."""
 
-        from opencode_pipelines.core.checkpoint import should_create_checkpoint
+        from opencode_pipelines.core.utils.checkpoint_utils import (
+            should_create_checkpoint,
+        )
 
         key_steps = ["run_tests", "validate", "evaluate", "plan"]
 
@@ -376,7 +378,9 @@ class TestShouldCreateCheckpoint:
     def test_miscellaneous_steps_no_checkpoints(self) -> None:
         """Verify no checkpoints created after non-key steps (performance optimization)."""
 
-        from opencode_pipelines.core.checkpoint import should_create_checkpoint
+        from opencode_pipelines.core.utils.checkpoint_utils import (
+            should_create_checkpoint,
+        )
 
         # These are NOT in the key set - checkpoint only after meaningful state changes
         misc_steps = ["analyze", "preflight"]  # plan removed - handled separately
@@ -390,7 +394,7 @@ class TestCheckpointMetadata:
     """Test checkpoint metadata handling."""
 
     def test_default_metadata_has_timestamp(self) -> None:
-        from opencode_pipelines.core.checkpoint import CheckpointMetadata
+        from opencode_pipelines.core.models import CheckpointMetadata
 
         md = CheckpointMetadata()
 
@@ -417,7 +421,7 @@ class TestRehydrationIntegration:
     ) -> None:
         """Verify PipelineContext correctly restores loop counters from checkpoint."""
 
-        from opencode_pipelines.core.models.models import PipelineContext
+        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.runner import CommandRunner
 
         # Create checkpoint with specific loop state
@@ -459,7 +463,7 @@ class TestRehydrationIntegration:
     ) -> None:
         """Verify start_at remains set when no checkpoint exists."""
 
-        from opencode_pipelines.core.models.models import PipelineContext
+        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.runner import CommandRunner
 
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
@@ -496,7 +500,7 @@ class TestExecutorCheckpointIntegration:
         """Verify executor creates checkpoint after run_tests step."""
 
         from opencode_pipelines.core.executor import PipelineExecutor
-        from opencode_pipelines.core.models.models import PipelineContext
+        from opencode_pipelines.core.models import PipelineContext
         from opencode_pipelines.core.runner import CommandRunner
         from opencode_pipelines.core.steps.fn import FnStep
 

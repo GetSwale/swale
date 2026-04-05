@@ -1,8 +1,0 @@
-{
-  "status": "success",
-  "timestamp": "2026-03-14T17:02:04.468958",
-  "run_id": "test_run",
-  "file": "/tmp/test.py",
-  "error_class": "missing_return_type",
-  "rollback_needed": false
-}

@@ -65,7 +65,9 @@ def pipeline_context_with_gating(tmp_path: Path) -> PipelineContext[object]:
 
     Uses proper fixture pattern - returns context, doesn't call directly in tests.
     """
-    from opencode_pipelines.core.gating import create_gating_manager_from_context
+    from opencode_pipelines.core.execution.gating import (
+        create_gating_manager_from_context,
+    )
 
     metadata = MetadataFixture(
         php_file=tmp_path / "Foo.php",
@@ -91,7 +93,9 @@ def pipeline_context_with_index_start(
     tmp_path: Path,
 ) -> PipelineContext[object]:
     """Create context with index-based start_at."""
-    from opencode_pipelines.core.gating import create_gating_manager_from_context
+    from opencode_pipelines.core.execution.gating import (
+        create_gating_manager_from_context,
+    )
 
     metadata = MetadataFixture(
         php_file=tmp_path / "Foo.php",
@@ -117,7 +121,9 @@ def pipeline_context_with_slug_start(
     tmp_path: Path,
 ) -> PipelineContext[object]:
     """Create context with slug-based start_at."""
-    from opencode_pipelines.core.gating import create_gating_manager_from_context
+    from opencode_pipelines.core.execution.gating import (
+        create_gating_manager_from_context,
+    )
 
     metadata = MetadataFixture(
         php_file=tmp_path / "Foo.php",
@@ -682,7 +688,7 @@ class TestCheckpointFailurePaths:
 
         Executor should log the error gracefully without breaking pipeline execution.
         """
-        from opencode_pipelines.core.checkpoint import StateCheckpoint
+        from opencode_pipelines.core.models import StateCheckpoint
 
         # Create a checkpoint that will fail to save
         StateCheckpoint(
@@ -707,7 +713,7 @@ class TestCheckpointFailurePaths:
 
         Executor should handle corrupted checkpoint files gracefully.
         """
-        from opencode_pipelines.core.checkpoint import StateCheckpoint
+        from opencode_pipelines.core.models import StateCheckpoint
 
         # Create a corrupted checkpoint file
         corrupted_file = tmp_path / "corrupted.json"
@@ -723,7 +729,7 @@ class TestCheckpointFailurePaths:
 
         Checkpoint.save() should convert all Path objects to strings for JSON compatibility.
         """
-        from opencode_pipelines.core.checkpoint import StateCheckpoint
+        from opencode_pipelines.core.models import StateCheckpoint
 
         # Create checkpoint with string paths (StateCheckpoint expects str, not Path)
         path_str = str(tmp_run_dir / "nested" / "path.php")
@@ -746,7 +752,7 @@ class TestCheckpointFailurePaths:
 
         Executor should handle partial/incomplete checkpoint files gracefully.
         """
-        from opencode_pipelines.core.checkpoint import StateCheckpoint
+        from opencode_pipelines.core.models import StateCheckpoint
 
         # Create incomplete checkpoint file (truncated JSON)
         partial_file = tmp_run_dir / "partial.json"
@@ -764,7 +770,7 @@ class TestCheckpointFailurePaths:
 
         Multiple processes accessing same checkpoint file should be handled gracefully.
         """
-        from opencode_pipelines.core.checkpoint import StateCheckpoint
+        from opencode_pipelines.core.models import StateCheckpoint
 
         # Create a checkpoint
         checkpoint = StateCheckpoint(
@@ -1090,7 +1096,7 @@ class TestPerformanceScenarios:
 
         Verify that saved checkpoints can be loaded correctly.
         """
-        from opencode_pipelines.core.checkpoint import StateCheckpoint
+        from opencode_pipelines.core.models import StateCheckpoint
 
         # Create and save checkpoint
         original: StateCheckpoint = StateCheckpoint(

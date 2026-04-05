@@ -11,29 +11,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-class QASchema:
-    """Standard schema for the QA pipeline.
-
-    Maps fields like 'Implementation status' and 'Validation status' to the
-    standard PipelineState attributes.
-    """
-
-    @property
-    def field_mapping(self) -> dict[str, str]:
-        return {
-            "plan_status": "Plan status",
-            "implementation_status": "Implementation status",
-            "validation_status": "Validation status",
-            "loop_count": "Loop count",
-            "last_action": "Last action",
-            "requires_human_review": "Requires human review",
-        }
-
-    @property
-    def required_sections(self) -> list[str]:
-        return ["## Pipeline State", "## Summary", "## Activity Log"]
-
-
 def validate_qa_plan_features(plan: Path, text: str) -> tuple[bool, list[str]]:
     """QA-specific validation checks.
 

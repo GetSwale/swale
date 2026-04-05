@@ -1,13 +1,13 @@
 # State Schema Definitions
 
-"""Domain layer: Schema definitions for pipeline state parsing and persistence."""
+"""Domain layer: Schema definitions for QA pipeline state parsing and persistence."""
 
 from __future__ import annotations
 
 from typing import Protocol
 
 
-class StateSchema(Protocol):
+class QAPlanSchema(Protocol):
     """Protocol for defining how to map markdown plan fields to PipelineState.
 
     This allows different pipelines to define their own field names in the
@@ -25,8 +25,12 @@ class StateSchema(Protocol):
         ...
 
 
-class DefaultSchema:
-    """Minimal default schema for basic pipelines."""
+class QASchema:
+    """Standard schema for the QA pipeline.
+
+    Maps fields like 'Implementation status' and 'Validation status' to the
+    standard PipelineState attributes.
+    """
 
     @property
     def field_mapping(self) -> dict[str, str]:
@@ -41,4 +45,4 @@ class DefaultSchema:
 
     @property
     def required_sections(self) -> list[str]:
-        return ["## Pipeline State"]
+        return ["## Pipeline State", "## Summary", "## Activity Log"]

@@ -9,7 +9,7 @@ import re
 import shutil
 from typing import TYPE_CHECKING
 
-from opencode_pipelines.core.plan.schema import DefaultSchema, StateSchema
+from opencode_pipelines.qa.plan.schema import QASchema, QAPlanSchema
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 def validate_plan_detailed(
     plan: Path,
-    schema: StateSchema | None = None,
+    schema: QAPlanSchema | None = None,
     extra_validators: list[Callable[[Path, str], tuple[bool, list[str]]]] | None = None,
 ) -> tuple[bool, list[str]]:
     """Validate a pipeline plan file for structural and semantic correctness.
@@ -43,7 +43,7 @@ def validate_plan_detailed(
         Tuple of (is_valid, list_of_failure_reasons)
     """
     failures = []
-    schema = schema or DefaultSchema()
+    schema = schema or QASchema()
 
     # Use EAFY pattern (try-except) instead of LBYL (if exists) to prevent TOCTOU race conditions
     try:
@@ -142,7 +142,7 @@ def plan_is_complete(plan: Path) -> bool:
     Returns:
         True if plan is complete for both statuses, False otherwise
     """
-    from opencode_pipelines.core.plan.file import PlanFile
+    from opencode_pipelines.qa.plan.file import PlanFile
 
     try:
         pf = PlanFile(plan)

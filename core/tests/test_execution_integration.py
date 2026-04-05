@@ -5,8 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.models.models import PipelineMetadata
+from opencode_pipelines.core.models import PipelineContext, PipelineMetadata
 from opencode_pipelines.core.steps.fn import FnStep
 
 
@@ -132,7 +131,7 @@ class TestMiddlewareExceptionHandling:
 
 def test_checkpoint_middleware_type_compatibility(tmp_path: Path) -> None:
     """Verify CheckpointMiddleware type conversions work correctly."""
-    from opencode_pipelines.core.checkpoint import (
+    from opencode_pipelines.core.utils.checkpoint_utils import (
         extract_loop_counters_from_context,
     )
 

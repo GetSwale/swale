@@ -76,7 +76,7 @@ def test_exponential_backoff_pattern() -> None:
 
 def test_checkpoint_state_format() -> None:
     """AC-12.02.C: Verify checkpoint state includes retry_count."""
-    from opencode_pipelines.core.checkpoint import StepStateManager
+    from opencode_pipelines.core.models import StepStateManager
     from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
 
     sm: StepStateManager[Any] = StepStateManager(retry_strategy=DefaultRetryStrategy())
