@@ -4,7 +4,7 @@
 from pathlib import Path
 import tempfile
 
-from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+from opencode_pipelines.core.artifact.models import ArtifactRecord
 from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
 
 

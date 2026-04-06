@@ -10,9 +10,9 @@ import shutil
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    from opencode_pipelines.core.context import PipelineContext
     from opencode_pipelines.core.interfaces import CommandRunnerProtocol
     from opencode_pipelines.core.interfaces.metadata import MetadataProtocol
-    from opencode_pipelines.core.models import PipelineContext
 
 
 def in_git_repo(

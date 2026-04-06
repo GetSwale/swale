@@ -10,6 +10,7 @@ from opencode_pipelines.core.interfaces.runner import (
     RetryStrategyProtocol,
     StepStateManagerProtocol,
 )
+from opencode_pipelines.core.interfaces.serialization import DictConvertibleProtocol
 from opencode_pipelines.core.interfaces.step import (
     StepExecutionProtocol,
     StepStateProtocol,
@@ -21,6 +22,7 @@ __all__ = [
     "BaseStep",  # For backward compatibility
     "CommandArgs",
     "CommandRunnerProtocol",
+    "DictConvertibleProtocol",
     "GatingManagerProtocol",
     "GenericStepStateManagerProtocol",
     "LoopStrategyProtocol",

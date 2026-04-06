@@ -4,7 +4,12 @@ import json
 from pathlib import Path
 from typing import TypedDict
 
-from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+from opencode_pipelines.core.artifact.models import ArtifactRecord
+from opencode_pipelines.core.artifact.serialization import (
+    artifact_record_to_markdown,
+    parse_artifact_record_from_markdown,
+)
+from opencode_pipelines.core.interfaces.serialization import DictConvertibleProtocol
 
 
 class TestResult(TypedDict):
@@ -133,7 +138,7 @@ class MarkdownParserUtility:
 
     @staticmethod
     def save_bidirectional(
-        md_path: Path, json_data: dict[str, object] | ArtifactRecord
+        md_path: Path, json_data: dict[str, object] | DictConvertibleProtocol
     ) -> tuple[Path, Path]:
         """Save data in both markdown and JSON formats (keep in sync).
 
@@ -168,8 +173,8 @@ class MarkdownParserUtility:
         # Derive JSON path from markdown path
         json_path = Path(str(md_path).replace(".md", ".json"))
 
-        # Handle ArtifactRecord input by converting to dict
-        if isinstance(json_data, ArtifactRecord):
+        # Handle DictConvertibleProtocol input by converting to dict
+        if isinstance(json_data, DictConvertibleProtocol):
             data_to_save: dict[str, object] = json_data.to_dict()
         else:
             data_to_save = json_data
@@ -243,41 +248,20 @@ class MarkdownParserUtility:
 
         Returns:
             Markdown text ready to append to IMPLEMENTATION-LOG
-
-        Format:
-            ### Validated Artifacts
-
-            #### {artifact_id} ({artifact_type})
-            - **Source Subtask**: {source_subtask or "N/A"}
-            - **File Path**: {file_path or "N/A"}
-            - **Validated At**: {validated_at}
-            - **Dependencies**: {dependencies or "None"}
-            - **Description**: {description or "N/A"}
-
-        Example:
-            >>> record = ArtifactRecord(
-            ...     artifact_id="test-1",
-            ...     artifact_type="utility_class",
-            ...     source_subtask="subtask_00"
-            ... )
-            >>> md = MarkdownParserUtility.artifact_record_to_markdown(record)
         """
-        dependencies_str: str = (
-            ", ".join(record.dependencies) if record.dependencies else "None"
-        )
+        return artifact_record_to_markdown(record)
 
-        lines: list[str] = [
-            "### Validated Artifacts",
-            "",
-            f"#### {record.artifact_id} ({record.artifact_type})",
-            f"- **Source Subtask**: {record.source_subtask or 'N/A'}",
-            f"- **File Path**: {record.file_path or 'N/A'}",
-            f"- **Validated At**: {record.validated_at}",
-            f"- **Dependencies**: {dependencies_str}",
-            f"- **Description**: {record.description or 'N/A'}",
-        ]
+    @staticmethod
+    def parse_artifact_record_from_markdown(md_content: str) -> list[ArtifactRecord]:
+        """Parse markdown content back into a list of ArtifactRecord instances.
 
-        return "\n".join(lines) + "\n"
+        Args:
+            md_content: Markdown string containing artifact records
+
+        Returns:
+            List of ArtifactRecord objects parsed from markdown
+        """
+        return parse_artifact_record_from_markdown(md_content)
 
     @staticmethod
     def _dict_to_markdown(data: dict[str, object]) -> str:
@@ -350,91 +334,3 @@ class MarkdownParserUtility:
 
         return data
 
-    @staticmethod
-    def parse_artifact_record_from_markdown(
-        md_content: str,
-    ) -> list[ArtifactRecord]:
-        """Parse markdown content back into a list of ArtifactRecord instances.
-
-        Args:
-            md_content: Markdown string containing artifact records
-
-        Returns:
-            List of ArtifactRecord objects parsed from markdown
-
-        Implementation Notes:
-            - Parse header-level artifact IDs (e.g., #### ST-03/AC-01)
-            - Extract attribute lines with bullet points using pattern: - **Key:** value
-            - Handle optional fields gracefully (dependencies, description)
-            - Return empty list if no valid records found
-
-        Markdown Parsing Rules:
-            - Bullet point format: `- **Key:** value` or `- **Key:** *value*`
-            - Extraction pattern uses regex to match bold keys and capture values
-            - Examples:
-                - Input: "- **subtask:** ST-03" → Output: {"subtask": "ST-03"}
-                - Input: "- **status:** *COMPLETED*" → Output: {"status": "COMPLETED"} (strips italics)
-
-        Example Usage:
-            >>> md_content = \"\"\"#### ST-01/AC-01 (test_file)
-
-            ... - **Source Subtask**: ST-01
-            ... - **File Path**: src/test.py
-            ... \"\"\"
-            >>> records = MarkdownParserUtility.parse_artifact_record_from_markdown(md_content)
-            >>> len(records) == 1
-            True
-        """
-        import re
-
-        records: list[ArtifactRecord] = []
-        lines = md_content.split("\n")
-
-        current_record_data: dict[str, object] = {}
-        in_record = False
-
-        for line in lines:
-            # Match header-level artifact IDs (#### ST-03/AC-01)
-            header_match = re.match(r"^####\s+(\S+)\s+\(([^)]+)\)", line.strip())
-            if header_match:
-                # Save previous record if exists
-                if in_record and current_record_data.get("artifact_id"):
-                    records.append(ArtifactRecord.from_dict(current_record_data))
-
-                # Start new record
-                in_record = True
-                current_record_data = {
-                    "artifact_id": header_match.group(1),
-                    "artifact_type": header_match.group(2),
-                }
-                continue
-
-            # Match bullet points with bold keys: `- **Key:** value`
-            stripped_line = line.strip()
-            if stripped_line.startswith("- **"):
-                match = re.match(r"- \*\*([\w\s]+)\*\*: (.+)", stripped_line)
-                if match:
-                    key = match.group(1).strip()
-                    value = match.group(2).strip()
-
-                    # Strip italics markers (*value*)
-                    if value.startswith("*") and value.endswith("*"):
-                        value = value[1:-1]
-
-                    # Convert comma-separated dependency string to list for from_dict()
-                    normalized_key = key.lower().replace(" ", "_")
-                    if normalized_key == "dependencies":
-                        if value != "None" and value:
-                            current_record_data[normalized_key] = [
-                                v.strip() for v in value.split(",")
-                            ]
-                        else:
-                            current_record_data[normalized_key] = []
-                    else:
-                        current_record_data[normalized_key] = value
-
-        # Don't forget the last record
-        if in_record and current_record_data.get("artifact_id"):
-            records.append(ArtifactRecord.from_dict(current_record_data))
-
-        return records

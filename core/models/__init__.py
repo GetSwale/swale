@@ -2,6 +2,11 @@
 
 """Public API for data models in the opencode_pipelines.core package."""
 
+from opencode_pipelines.core.context import (
+    PipelineContext,
+    PipelineMetadata,
+    PipelineState,
+)
 from opencode_pipelines.core.domain_types import (
     ImplementationStatus,
     PlanStatus,
@@ -10,11 +15,6 @@ from opencode_pipelines.core.domain_types import (
 from opencode_pipelines.core.models.checkpoint_data import (
     CheckpointMetadata,
     StateCheckpoint,
-)
-from opencode_pipelines.core.models.context import (
-    PipelineContext,
-    PipelineMetadata,
-    PipelineState,
 )
 from opencode_pipelines.core.models.error import Error, ErrorCategory
 from opencode_pipelines.core.models.execution_result import ExecutionResult

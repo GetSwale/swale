@@ -147,7 +147,7 @@ class StateCheckpoint:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> StateCheckpoint:
+    def from_dict(cls: type[StateCheckpoint], data: dict[str, object]) -> StateCheckpoint:
         """Create checkpoint from dictionary (JSON deserialization).
 
         This handles both nested format with metadata/context keys and flat format for backward compatibility."""

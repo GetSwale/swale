@@ -28,7 +28,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, TypeVar, cast, runtime_checkable
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
     from opencode_pipelines.core.steps.base import BaseStep
 
 
@@ -197,7 +197,7 @@ def extract_metadata_type_from_context(
             for base in orig_bases:
                 # Look for PipelineContext[T] pattern
                 if hasattr(base, "__origin__") and hasattr(base, "__args__"):
-                    from opencode_pipelines.core.models import PipelineContext
+                    from opencode_pipelines.core.context import PipelineContext
 
                     # Check if this is a PipelineContext specialization
                     origin = base.__origin__

@@ -13,7 +13,7 @@ from opencode_pipelines.core.steps.base import BaseStep
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from opencode_pipelines.core.models import PipelineContext
+    from opencode_pipelines.core.context import PipelineContext
 
 
 @dataclass(frozen=False)
