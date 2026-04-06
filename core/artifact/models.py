@@ -3,9 +3,11 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from opencode_pipelines.core.interfaces.serialization import DictConvertibleProtocol
+
 
 @dataclass(frozen=False)
-class ArtifactRecord:
+class ArtifactRecord(DictConvertibleProtocol):
     """Generic artifact metadata structure, reusable across all pipelines.
 
     Attributes:
@@ -46,7 +48,7 @@ class ArtifactRecord:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> "ArtifactRecord":
+    def from_dict(cls: type["ArtifactRecord"], data: dict[str, object]) -> "ArtifactRecord":
         """Create record from dictionary (JSON deserialization).
 
         Args:

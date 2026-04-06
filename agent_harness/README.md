@@ -11,7 +11,7 @@ This package provides **infrastructure for running external AI agents**. It is N
 
 ## What Does NOT Belong Here
 
-- `AgentProtocol` interface → `core/interfaces.py` (framework protocol)
+- `AgentProtocol` interface → `core/interfaces/` (framework protocol)
 - `AgentStep` primitive → `steps/agent.py` (step implementation)
 - Team orchestration → `teams/`
 
