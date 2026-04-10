@@ -206,15 +206,21 @@ class MiddlewareChain(Generic[T]):
 
 
 class CheckpointMiddleware(ExecutionMiddleware[T]):
-    """Middleware for creating checkpoints after key steps.
+    """Middleware for creating resume checkpoints after checkpointable steps.
 
-    This middleware encapsulates checkpoint creation logic, removing it from
-    the executor's core execution loop. It follows the Single Responsibility
-    Principle by handling only state persistence concerns.
+    This middleware creates resume checkpoints (StateCheckpoint files) for steps
+    where should_create_checkpoint() returns True. Distinct from audit entries,
+    which are handled by StepState automatically.
+
+    Terminology:
+        - Resume checkpoints: StateCheckpoint files for execution resumption
+        - Audit entries: StepState.audit_entries for observability (handled by StepState)
+
+    See [02.07.20 Checkpoint Boundaries] for checkpoint terminology.
     """
 
     def __init__(self) -> None:
-        """Initialize checkpoint middleware."""
+        """Initialize resume checkpoint middleware."""
         pass
 
     def before_step(self, step: BaseStep[T] | None, ctx: PipelineContext[T]) -> None:
@@ -269,16 +275,19 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
             print(f"     Traceback: {traceback.format_exc()}")
 
     def after_step(self, step: BaseStep[T] | None, ctx: PipelineContext[T]) -> None:
-        """Create checkpoint after step execution if applicable.
+        """Create resume checkpoint after step execution if applicable.
 
         Args:
             step: The executed step (used for slug-based checkpoint filtering)
             ctx: Updated pipeline context
 
         Implementation Details:
-            - Only creates checkpoints for steps where should_create_checkpoint() returns True
+            - Only creates resume checkpoints for steps where should_create_checkpoint() returns True
             - Extracts loop counters and metadata from context
             - Handles errors gracefully without breaking execution flow
+
+        Note:
+            This creates resume checkpoints only. Audit entries are handled by StepState automatically.
 
         Exception Safety:
             Catches all exceptions during checkpoint save and logs warnings
