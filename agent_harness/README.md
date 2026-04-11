@@ -4,7 +4,7 @@ This package provides **infrastructure for running external AI agents**. It is N
 
 ## What Belongs Here
 
-- `backends/` - Backend implementations (Native, HTTP API, Docker, etc.)
+- `runners/` - Harness runner implementations (Native, HTTP API, Docker, etc.)
 - `lifecycle.py` - `lifecycle_manager` context manager (03.06.x)
 - `session.py` - Session management (fork, abort, correction messages)
 - `mcp/` - MCP tool provider integration (03.06.45)
