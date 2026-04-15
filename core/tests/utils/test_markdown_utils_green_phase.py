@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.utils.markdown_utils import TestResult
+    from swale.core.utils.markdown_utils import TestResult
 
 
 class TestMarkdownParserUtility:
@@ -16,7 +16,7 @@ class TestMarkdownParserUtility:
 
     def test_serialize_results_to_markdown_bullets_with_empty_results(self) -> None:
         """GREEN: Verify empty results produces appropriate output."""
-        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
+        from swale.core.utils.markdown_utils import MarkdownParserUtility
 
         result = MarkdownParserUtility.serialize_results_to_markdown_bullets(
             results=[], exit_code=0
@@ -28,7 +28,7 @@ class TestMarkdownParserUtility:
 
     def test_serialize_results_to_markdown_bullets_with_single_result(self) -> None:
         """GREEN: Verify single test result formatted correctly."""
-        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
+        from swale.core.utils.markdown_utils import MarkdownParserUtility
 
         results: list[TestResult] = [
             {
@@ -53,7 +53,7 @@ class TestMarkdownParserUtility:
 
     def test_serialize_results_to_markdown_table_format(self) -> None:
         """GREEN: Verify table format includes proper headers."""
-        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
+        from swale.core.utils.markdown_utils import MarkdownParserUtility
 
         results: list[TestResult] = [
             {
@@ -80,7 +80,7 @@ class TestMarkdownParserUtility:
         """GREEN: Verify save_bidirectional creates both .md and .json files."""
         import tempfile
 
-        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
+        from swale.core.utils.markdown_utils import MarkdownParserUtility
 
         with tempfile.TemporaryDirectory() as tmpdir:
             md_path = Path(tmpdir) / "test.md"
@@ -102,7 +102,7 @@ class TestMarkdownParserUtility:
         """GREEN: Verify load_bidirectional correctly loads JSON format."""
         import tempfile
 
-        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
+        from swale.core.utils.markdown_utils import MarkdownParserUtility
 
         with tempfile.TemporaryDirectory() as tmpdir:
             json_path = Path(tmpdir) / "test.json"
@@ -123,7 +123,7 @@ class TestMarkdownParserUtility:
         """GREEN: Verify missing file returns empty dict and unknown format."""
         import tempfile
 
-        from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
+        from swale.core.utils.markdown_utils import MarkdownParserUtility
 
         with tempfile.TemporaryDirectory() as tmpdir:
             missing_path = Path(tmpdir) / "nonexistent.md"

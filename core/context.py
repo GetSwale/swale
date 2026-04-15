@@ -9,13 +9,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Generic, TypeVar
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.interfaces import (
+    from swale.core.interfaces import (
         CommandRunnerProtocol,
         GatingManagerProtocol,
     )
-    from opencode_pipelines.core.models.error import Error
+    from swale.core.models.error import Error
 
-from opencode_pipelines.core.domain_types import (
+from swale.core.domain_types import (
     ImplementationStatus,
     PlanStatus,
     ValidationStatus,
@@ -585,7 +585,7 @@ class PipelineContext(Generic[T]):
 
             # Resolve checkpoint relative to run_dir's parent if it's a specific timestamped dir
             # The checkpoint system often saves to run_dir directly or one level up.
-            from opencode_pipelines.core.models.checkpoint_data import StateCheckpoint
+            from swale.core.models.checkpoint_data import StateCheckpoint
 
             # Try run_dir first, then parent if run_dir ends with a timestamp
             checkpoint_file = StateCheckpoint.load_latest(run_path)
@@ -734,7 +734,7 @@ class PipelineContext(Generic[T]):
             ...     gating=gating  # Explicit injection
             ... )
         """
-        from opencode_pipelines.core.execution.gating import (
+        from swale.core.execution.gating import (
             create_gating_manager_from_context,
         )
 

@@ -1,7 +1,7 @@
 """Tests for StepStateManager implementation."""
 
-from opencode_pipelines.core.models import StepState, StepStateManager
-from opencode_pipelines.core.utils.retry_strategies import (
+from swale.core.models import StepState, StepStateManager
+from swale.core.utils.retry_strategies import (
     DefaultRetryStrategy,
     FixedBackoffStrategy,
     NoRetryStrategy,
@@ -76,7 +76,7 @@ def test_step_state_manager_should_resume_pending() -> None:
 
 def test_step_state_manager_protocol_conformance() -> None:
     """AC-06.2.C: StepStateManager conforms to StepStateManagerProtocol."""
-    from opencode_pipelines.core.interfaces import StepStateManagerProtocol
+    from swale.core.interfaces import StepStateManagerProtocol
 
     manager: StepStateManager[StepState] = StepStateManager()
     assert isinstance(manager, StepStateManagerProtocol) is True
@@ -84,7 +84,7 @@ def test_step_state_manager_protocol_conformance() -> None:
 
 def test_blueprint_step_state_manager_subclass_conformance() -> None:
     """AC-06.2.C: Subclasses of StepStateManager also pass isinstance checks."""
-    from opencode_pipelines.core.interfaces import StepStateManagerProtocol
+    from swale.core.interfaces import StepStateManagerProtocol
 
     class BlueprintStepStateManager(StepStateManager[StepState]):
         """Domain-specific step manager for blueprint subtasks."""
@@ -246,7 +246,7 @@ class TestProtocolConformance:
 
     def test_step_manager_implements_base_protocol(self) -> None:
         """StepStateManager implements StepStateManagerProtocol."""
-        from opencode_pipelines.core.interfaces import StepStateManagerProtocol
+        from swale.core.interfaces import StepStateManagerProtocol
 
         manager: StepStateManager[StepState] = StepStateManager()
 

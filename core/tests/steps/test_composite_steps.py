@@ -5,17 +5,17 @@
 from collections.abc import Callable
 from typing import TypeVar
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.composite import (
+from swale.core.models import PipelineContext
+from swale.core.steps.composite import (
     CompositeStep,
     LoopSequence,
     StepSequence,
 )
-from opencode_pipelines.core.steps.fn import FnStep
-from opencode_pipelines.core.tests.conftest import (
+from swale.core.steps.fn import FnStep
+from swale.core.tests.conftest import (
     MetadataFixture as TestMetadata,
 )
-from opencode_pipelines.core.tests.conftest import (
+from swale.core.tests.conftest import (
     MockCommandRunner,
     MockPipelineContext,
 )
@@ -28,7 +28,7 @@ class TestBaseStepInheritance:
 
     def test_simplestep_is_base_step(self) -> None:
         """Verify SimpleStep is a valid BaseStep."""
-        from opencode_pipelines.core.steps.base import BaseStep
+        from swale.core.steps.base import BaseStep
 
         step: FnStep[object] = FnStep(name="Test", slug="test", fn=lambda c: c)
         assert isinstance(step, BaseStep), "SimpleStep should inherit from BaseStep"
@@ -183,7 +183,7 @@ class TestLoopSequenceBasic:
         self, fake_runner: MockCommandRunner
     ) -> None:
         """Test that LoopSequence repeats until condition is met."""
-        from opencode_pipelines.core.executor import PipelineExecutor
+        from swale.core.executor import PipelineExecutor
 
         def check_condition(ctx: PipelineContext[object]) -> bool:
             return ctx.total_loops < 3
@@ -215,7 +215,7 @@ class TestLoopSequenceBasic:
 
     def test_loop_sequence_max_iterations(self, fake_runner: MockCommandRunner) -> None:
         """Test that LoopSequence respects max_loops limit."""
-        from opencode_pipelines.core.executor import PipelineExecutor
+        from swale.core.executor import PipelineExecutor
 
         def always_true(ctx: PipelineContext[object]) -> bool:
             return True
@@ -249,7 +249,7 @@ class TestLoopSequenceBasic:
         self, fake_runner: MockCommandRunner
     ) -> None:
         """Test LoopSequence with nested StepSequence."""
-        from opencode_pipelines.core.executor import PipelineExecutor
+        from swale.core.executor import PipelineExecutor
 
         executed: list[str] = []
 
@@ -286,7 +286,7 @@ class TestLoopSequenceBasic:
         self, fake_runner: MockCommandRunner
     ) -> None:
         """Test that LoopSequence executes at least once."""
-        from opencode_pipelines.core.executor import PipelineExecutor
+        from swale.core.executor import PipelineExecutor
 
         executed: list[str] = []
 

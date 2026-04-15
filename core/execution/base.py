@@ -6,9 +6,9 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.context import PipelineContext
-    from opencode_pipelines.core.executor import PipelineExecutor
-    from opencode_pipelines.core.steps.base import BaseStep
+    from swale.core.context import PipelineContext
+    from swale.core.executor import PipelineExecutor
+    from swale.core.steps.base import BaseStep
 
 
 class ExecutionStrategy(ABC):
@@ -119,14 +119,14 @@ def get_strategy_registry() -> StrategyRegistry:
         - StepSequence → SequenceExecutionStrategy
         - LoopSequence → LoopExecutionStrategy
     """
-    from opencode_pipelines.core.execution.strategies.loop import LoopExecutionStrategy
-    from opencode_pipelines.core.execution.strategies.sequence import (
+    from swale.core.execution.strategies.loop import LoopExecutionStrategy
+    from swale.core.execution.strategies.sequence import (
         SequenceExecutionStrategy,
     )
-    from opencode_pipelines.core.execution.strategies.simple import (
+    from swale.core.execution.strategies.simple import (
         SimpleExecutionStrategy,
     )
-    from opencode_pipelines.core.steps import FnStep, LoopSequence, StepSequence
+    from swale.core.steps import FnStep, LoopSequence, StepSequence
 
     registry = StrategyRegistry()
     registry.register(FnStep, SimpleExecutionStrategy())

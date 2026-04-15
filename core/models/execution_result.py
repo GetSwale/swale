@@ -3,10 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Generic, TypeVar
 
-from opencode_pipelines.core.models.metadata import ResultMetadata
+from swale.core.models.metadata import ResultMetadata
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models.error import Error
+    from swale.core.models.error import Error
 
 T = TypeVar("T")
 

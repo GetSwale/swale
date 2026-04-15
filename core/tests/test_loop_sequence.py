@@ -24,11 +24,11 @@ on the PipelineContext dataclass via replace() pattern with object.__setattr__()
 import contextlib
 from pathlib import Path
 
-from opencode_pipelines.core.executor import PipelineExecutor
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
-from opencode_pipelines.core.steps.fn import FnStep
-from opencode_pipelines.core.tests.conftest import (
+from swale.core.executor import PipelineExecutor
+from swale.core.models import PipelineContext
+from swale.core.steps.composite import LoopSequence, StepSequence
+from swale.core.steps.fn import FnStep
+from swale.core.tests.conftest import (
     MetadataFixture,
     MockCommandRunner,
     get_int_field,

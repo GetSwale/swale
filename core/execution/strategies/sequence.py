@@ -5,17 +5,17 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING
 
-from opencode_pipelines.core.execution.base import ExecutionStrategy
-from opencode_pipelines.core.execution.gating import (
+from swale.core.execution.base import ExecutionStrategy
+from swale.core.execution.gating import (
     create_gating_manager_from_context,
     generate_step_token,
 )
-from opencode_pipelines.core.steps.composite import StepSequence
+from swale.core.steps.composite import StepSequence
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.context import PipelineContext
-    from opencode_pipelines.core.executor import PipelineExecutor
-    from opencode_pipelines.core.steps.base import BaseStep
+    from swale.core.context import PipelineContext
+    from swale.core.executor import PipelineExecutor
+    from swale.core.steps.base import BaseStep
 
 
 class SequenceExecutionStrategy(ExecutionStrategy):

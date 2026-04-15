@@ -11,8 +11,8 @@ from typing import (
 )
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.context import PipelineContext
-    from opencode_pipelines.core.models.execution_result import ExecutionResult
+    from swale.core.context import PipelineContext
+    from swale.core.models.execution_result import ExecutionResult
 
 
 T = TypeVar("T")

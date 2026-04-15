@@ -5,10 +5,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.context import PipelineContext
-    from opencode_pipelines.core.interfaces import CommandRunnerProtocol
-    from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
-    from opencode_pipelines.core.pipeline_registry import PipelineRegistry
+    from swale.core.context import PipelineContext
+    from swale.core.interfaces import CommandRunnerProtocol
+    from swale.core.pipeline_configuration import PipelineConfiguration
+    from swale.core.pipeline_registry import PipelineRegistry
 
 
 class PipelineOrchestrator:
@@ -25,8 +25,8 @@ class PipelineOrchestrator:
         config: "PipelineConfiguration | None" = None,
         runner: Optional["CommandRunnerProtocol"] = None,
     ) -> None:
-        from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
-        from opencode_pipelines.core.pipeline_registry import PipelineRegistry
+        from swale.core.pipeline_configuration import PipelineConfiguration
+        from swale.core.pipeline_registry import PipelineRegistry
 
         self.registry = registry or PipelineRegistry()
         self.config = config or PipelineConfiguration("generic", [], {}, {})
@@ -65,7 +65,7 @@ class PipelineOrchestrator:
         Returns:
             PipelineContext[T] with generic metadata type parameter
         """
-        from opencode_pipelines.core.models import PipelineContext
+        from swale.core.models import PipelineContext
 
         assert self.runner is not None, "Runner must be provided to orchestrator"
         assert plan is not None, "plan is required"
@@ -78,7 +78,7 @@ class PipelineOrchestrator:
             with suppress(AttributeError):
                 object.__setattr__(metadata, "php_file", php_file)
 
-        from opencode_pipelines.core.context import PipelineContext
+        from swale.core.context import PipelineContext
 
         ctx: PipelineContext[object] = PipelineContext[object](
             runner=self.runner,

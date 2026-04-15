@@ -19,11 +19,11 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from opencode_pipelines.core.executor import ExecutionTrace, PipelineExecutor
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
-from opencode_pipelines.core.steps.fn import FnStep
-from opencode_pipelines.core.tests.conftest import (
+from swale.core.executor import ExecutionTrace, PipelineExecutor
+from swale.core.models import PipelineContext
+from swale.core.steps.composite import LoopSequence, StepSequence
+from swale.core.steps.fn import FnStep
+from swale.core.tests.conftest import (
     MetadataFixture,
     get_dict_from_checkpoint,
 )
@@ -65,7 +65,7 @@ def pipeline_context_with_gating(tmp_path: Path) -> PipelineContext[object]:
 
     Uses proper fixture pattern - returns context, doesn't call directly in tests.
     """
-    from opencode_pipelines.core.execution.gating import (
+    from swale.core.execution.gating import (
         create_gating_manager_from_context,
     )
 
@@ -93,7 +93,7 @@ def pipeline_context_with_index_start(
     tmp_path: Path,
 ) -> PipelineContext[object]:
     """Create context with index-based start_at."""
-    from opencode_pipelines.core.execution.gating import (
+    from swale.core.execution.gating import (
         create_gating_manager_from_context,
     )
 
@@ -121,7 +121,7 @@ def pipeline_context_with_slug_start(
     tmp_path: Path,
 ) -> PipelineContext[object]:
     """Create context with slug-based start_at."""
-    from opencode_pipelines.core.execution.gating import (
+    from swale.core.execution.gating import (
         create_gating_manager_from_context,
     )
 
@@ -688,7 +688,7 @@ class TestCheckpointFailurePaths:
 
         Executor should log the error gracefully without breaking pipeline execution.
         """
-        from opencode_pipelines.core.models import StateCheckpoint
+        from swale.core.models import StateCheckpoint
 
         # Create a checkpoint that will fail to save
         StateCheckpoint(
@@ -713,7 +713,7 @@ class TestCheckpointFailurePaths:
 
         Executor should handle corrupted checkpoint files gracefully.
         """
-        from opencode_pipelines.core.models import StateCheckpoint
+        from swale.core.models import StateCheckpoint
 
         # Create a corrupted checkpoint file
         corrupted_file = tmp_path / "corrupted.json"
@@ -729,7 +729,7 @@ class TestCheckpointFailurePaths:
 
         Checkpoint.save() should convert all Path objects to strings for JSON compatibility.
         """
-        from opencode_pipelines.core.models import StateCheckpoint
+        from swale.core.models import StateCheckpoint
 
         # Create checkpoint with string paths (StateCheckpoint expects str, not Path)
         path_str = str(tmp_run_dir / "nested" / "path.php")
@@ -752,7 +752,7 @@ class TestCheckpointFailurePaths:
 
         Executor should handle partial/incomplete checkpoint files gracefully.
         """
-        from opencode_pipelines.core.models import StateCheckpoint
+        from swale.core.models import StateCheckpoint
 
         # Create incomplete checkpoint file (truncated JSON)
         partial_file = tmp_run_dir / "partial.json"
@@ -770,7 +770,7 @@ class TestCheckpointFailurePaths:
 
         Multiple processes accessing same checkpoint file should be handled gracefully.
         """
-        from opencode_pipelines.core.models import StateCheckpoint
+        from swale.core.models import StateCheckpoint
 
         # Create a checkpoint
         checkpoint = StateCheckpoint(
@@ -1096,7 +1096,7 @@ class TestPerformanceScenarios:
 
         Verify that saved checkpoints can be loaded correctly.
         """
-        from opencode_pipelines.core.models import StateCheckpoint
+        from swale.core.models import StateCheckpoint
 
         # Create and save checkpoint
         original: StateCheckpoint = StateCheckpoint(

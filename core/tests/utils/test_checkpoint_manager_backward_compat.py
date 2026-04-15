@@ -4,8 +4,8 @@
 def test_get_file_status_returns_enum_or_string() -> None:
     """AC-09.02.B, C: Verify get_file_status maintains return type from StepState."""
 
-    from opencode_pipelines.core.models import StepStatus
-    from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
+    from swale.core.models import StepStatus
+    from swale.core.utils.checkpoint_manager import CheckpointManager
 
     manager = CheckpointManager(run_id="test_run")
     status = manager.get_file_status("test.py")
@@ -18,7 +18,7 @@ def test_get_file_status_returns_enum_or_string() -> None:
 def test_record_fix_attempt_success() -> None:
     """AC-09.02.B, C: Verify record_fix_attempt works with success=True."""
 
-    from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
+    from swale.core.utils.checkpoint_manager import CheckpointManager
 
     manager = CheckpointManager(run_id="test_run")
     # Should not raise exceptions
@@ -28,7 +28,7 @@ def test_record_fix_attempt_success() -> None:
 def test_record_fix_attempt_failure() -> None:
     """AC-09.02.B, C: Verify record_fix_attempt works with success=False."""
 
-    from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
+    from swale.core.utils.checkpoint_manager import CheckpointManager
 
     manager = CheckpointManager(run_id="test_run")
     # Should not raise exceptions
@@ -40,8 +40,8 @@ def test_record_fix_attempt_failure() -> None:
 def test_internal_uses_step_manager() -> None:
     """AC-09.02.A: Verify internal implementation uses StepStateManager."""
 
-    from opencode_pipelines.core.models import StepStateManager
-    from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
+    from swale.core.models import StepStateManager
+    from swale.core.utils.checkpoint_manager import CheckpointManager
 
     manager = CheckpointManager(run_id="test_run")
     assert hasattr(manager, "_step_manager"), "Must have _step_manager attribute"
@@ -53,8 +53,8 @@ def test_internal_uses_step_manager() -> None:
 def test_multiple_file_status_independent() -> None:
     """AC-09.02.B, C: Verify status tracking is independent per file."""
 
-    from opencode_pipelines.core.models import StepStatus
-    from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
+    from swale.core.models import StepStatus
+    from swale.core.utils.checkpoint_manager import CheckpointManager
 
     manager = CheckpointManager(run_id="test_run")
     status1 = manager.get_file_status("file1.py")
@@ -68,7 +68,7 @@ def test_existing_methods_preserved() -> None:
     """Verify existing methods (save_file_checkpoint, restore_file_checkpoint) still work."""
     from pathlib import Path
 
-    from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
+    from swale.core.utils.checkpoint_manager import CheckpointManager
 
     manager = CheckpointManager(run_id="test_run")
 
@@ -84,7 +84,7 @@ def test_existing_methods_preserved() -> None:
 
 def test_class_docstring_updated() -> None:
     """AC-09.02.D: Verify class docstring includes migration documentation."""
-    from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
+    from swale.core.utils.checkpoint_manager import CheckpointManager
 
     doc: str | None = CheckpointManager.__doc__
     assert doc is not None, "Docstring must be present"

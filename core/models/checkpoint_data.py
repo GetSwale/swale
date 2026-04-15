@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import cast
 
-from opencode_pipelines.core.domain_types import (
+from swale.core.domain_types import (
     ImplementationStatus,
     PlanStatus,
     ValidationStatus,

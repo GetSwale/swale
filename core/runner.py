@@ -7,10 +7,10 @@ Translates absolute host paths to /workspace-relative paths so the container
 can find files correctly.
 
 Modes:
-  python3 -m opencode_pipelines.core.runner run --agent my-agent "..."  # standalone or attach
-  python3 -m opencode_pipelines.core.runner __serve__                      # start persistent server
-  python3 -m opencode_pipelines.core.runner __stop__                       # stop persistent server
-  python3 -m opencode_pipelines.core.runner __shell__ [args...]            # debug shell
+  python3 -m swale.core.runner run --agent my-agent "..."  # standalone or attach
+  python3 -m swale.core.runner __serve__                      # start persistent server
+  python3 -m swale.core.runner __stop__                       # stop persistent server
+  python3 -m swale.core.runner __shell__ [args...]            # debug shell
 """
 
 import contextlib
@@ -29,7 +29,7 @@ SERVER_PORT = os.environ.get("OPENCODE_SERVER_PORT", "4096")
 SERVER_URL = f"http://localhost:{SERVER_PORT}"
 IMAGE = "ghcr.io/anomalyco/opencode"
 
-# Since this file is in src/opencode_pipelines/core/runner.py
+# Since this file is in src/swale/core/runner.py
 # The project root is 3 levels up.
 SCRIPT_DIR = Path(__file__).resolve().parent
 _env_root = os.environ.get("PROJECT_ROOT")
@@ -203,7 +203,7 @@ class CommandRunner:
         cmd = [
             sys.executable,
             "-m",
-            "opencode_pipelines.core.runner",
+            "swale.core.runner",
             "run",
             "--agent",
             agent,
@@ -293,8 +293,8 @@ def get_agent_model(agent_name: str, project_root: Path) -> str | None:
     """
     Find the agent file and extract the model from frontmatter.
     """
-    # Search in opencode_pipelines/*/agents/
-    src_root = project_root / ".opencode/pipelines/src/opencode_pipelines"
+    # Search in swale/*/agents/
+    src_root = project_root / ".opencode/pipelines/src/swale"
     agent_files = list(src_root.glob(f"*/agents/{agent_name}.md"))
 
     if not agent_files:
@@ -346,7 +346,7 @@ def common_flags(project_root: Path, pipeline_name: str | None = None) -> list[s
     if pipeline_name:
         agent_volume = [
             "-v",
-            f"{host_root}/.opencode/pipelines/src/opencode_pipelines/{pipeline_name}/agents:{CONTAINER_HOME}/.config/opencode/agents:rw",
+            f"{host_root}/.opencode/pipelines/src/swale/{pipeline_name}/agents:{CONTAINER_HOME}/.config/opencode/agents:rw",
         ]
 
     uid_gid = f"{os.getuid()}:{os.getgid()}"
@@ -391,8 +391,8 @@ def setup_agents(project_root: Path) -> None:
     1. ~/.config/opencode/agents/ (for the container volume mount)
     2. .opencode/agents/ (as requested by user)
     """
-    # Find all agents in opencode_pipelines/*/agents/*.md
-    src_root = project_root / ".opencode/pipelines/src/opencode_pipelines"
+    # Find all agents in swale/*/agents/*.md
+    src_root = project_root / ".opencode/pipelines/src/swale"
     agent_files = list(src_root.glob("*/agents/*.md"))
 
     if not agent_files:

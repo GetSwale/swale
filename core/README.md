@@ -90,9 +90,9 @@ core/
 ### Defining a Custom Step
 
 ```python
-from opencode_pipelines.core.steps.base import BaseStep
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.models.execution_result import ExecutionResult
+from swale.core.steps.base import BaseStep
+from swale.core.models import PipelineContext
+from swale.core.models.execution_result import ExecutionResult
 
 
 class MyCustomStep(BaseStep[object]):
@@ -106,7 +106,7 @@ class MyCustomStep(BaseStep[object]):
 ### Registering a Pipeline Command
 
 ```python
-from opencode_pipelines.core.cli import create_cli
+from swale.core.cli import create_cli
 
 def main():
     cli = create_cli()
@@ -122,8 +122,8 @@ def main():
 ### Using Checkpointing
 
 ```python
-from opencode_pipelines.core.utils.checkpoint_manager import CheckpointManager
-from opencode_pipelines.core.models import StateCheckpoint, StepState
+from swale.core.utils.checkpoint_manager import CheckpointManager
+from swale.core.models import StateCheckpoint, StepState
 
 checkpoint = CheckpointManager(plan_id="my-plan")
 
@@ -141,10 +141,10 @@ All core tests follow the same structure as production code:
 
 ```bash
 # Run all core tests
-ddev exec python3 -m pytest src/opencode_pipelines/core/tests/ -v
+ddev exec python3 -m pytest src/swale/core/tests/ -v
 
 # Run specific test module
-ddev exec python3 -m pytest src/opencode_pipelines/core/tests/test_runner.py -v
+ddev exec python3 -m pytest src/swale/core/tests/test_runner.py -v
 ```
 
 ## Type Safety
@@ -167,7 +167,7 @@ See [STANDARDS.md](./STANDARDS.md) for complete type policy.
 
 ## Integration with QA Pipeline
 
-The core module is consumed by the QA pipeline (`src/opencode_pipelines/qa/`) for:
+The core module is consumed by the QA pipeline (`src/swale/qa/`) for:
 
 - Step execution orchestration
 - Plan validation and tracking

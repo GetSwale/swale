@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from opencode_pipelines.core.steps.composite import StepSequence
-from opencode_pipelines.core.steps.fn import FnStep
+from swale.core.steps.composite import StepSequence
+from swale.core.steps.fn import FnStep
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models import PipelineContext
+    from swale.core.models import PipelineContext
 
 
 class TestStepSequenceAddStep:
@@ -79,7 +79,7 @@ class TestStepSequenceOldMethodRemoved:
             seq.add("test")  # type: ignore[attr-defined]
 
         # Calling add() with a step also fails (method doesn't exist)
-        from opencode_pipelines.core.steps.fn import FnStep
+        from swale.core.steps.fn import FnStep
 
         def dummy_fn(ctx: PipelineContext[object]) -> PipelineContext[object]:
             return ctx

@@ -6,9 +6,9 @@ from collections.abc import Callable
 from dataclasses import field
 from pathlib import Path
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps import FnStep, LoopSequence, StepSequence
-from opencode_pipelines.core.tests.conftest import MetadataFixture, MockCommandRunner
+from swale.core.models import PipelineContext
+from swale.core.steps import FnStep, LoopSequence, StepSequence
+from swale.core.tests.conftest import MetadataFixture, MockCommandRunner
 
 
 class ExecutionContext(PipelineContext[object]):
@@ -136,7 +136,7 @@ class TestFullHierarchyExecution:
         outer_seq.add_sequence(inner_seq)
         outer_seq.add_step(FnStep("outer-2", "o2", make_step("outer-2")))
 
-        from opencode_pipelines.core.execution.gating import (
+        from swale.core.execution.gating import (
             create_gating_manager_from_context,
         )
 
@@ -189,7 +189,7 @@ class TestFullHierarchyExecution:
         )
 
         ctx = ExecutionContext(total_loops=0)
-        from opencode_pipelines.core.executor import PipelineExecutor
+        from swale.core.executor import PipelineExecutor
 
         executor: PipelineExecutor = PipelineExecutor()
         result = executor.execute(loop_seq, ctx)
@@ -212,7 +212,7 @@ class TestFullHierarchyExecution:
             return step_fn
 
         # Level 1: Outer loop (2 iterations)
-        from opencode_pipelines.core.steps.composite import StepSequence
+        from swale.core.steps.composite import StepSequence
 
         level_1_inner: StepSequence = StepSequence()
         level_1_inner.add_step(FnStep("l1-step", "l1s", make_step("l1-step")))
@@ -235,7 +235,7 @@ class TestFullHierarchyExecution:
         outer_seq.add_step(FnStep("end", "e", make_step("end")))
 
         ctx = ExecutionContext(total_loops=0)
-        from opencode_pipelines.core.executor import PipelineExecutor
+        from swale.core.executor import PipelineExecutor
 
         executor: PipelineExecutor = PipelineExecutor()
         executor.execute(outer_seq, ctx)
@@ -276,7 +276,7 @@ class TestFullHierarchyExecution:
         seq.add_sequence(tactical_seq)
 
         # Start from implement (child of tactical)
-        from opencode_pipelines.core.execution.gating import (
+        from swale.core.execution.gating import (
             create_gating_manager_from_context,
         )
 
@@ -285,7 +285,7 @@ class TestFullHierarchyExecution:
             gating=create_gating_manager_from_context("impl"),
         )
 
-        from opencode_pipelines.core.executor import PipelineExecutor
+        from swale.core.executor import PipelineExecutor
 
         executor: PipelineExecutor = PipelineExecutor()
         executor.execute(seq, ctx)
@@ -392,7 +392,7 @@ class TestExecutionFlowEdgeCases:
         )
 
         ctx = ExecutionContext(total_loops=0)
-        from opencode_pipelines.core.executor import PipelineExecutor
+        from swale.core.executor import PipelineExecutor
 
         executor: PipelineExecutor = PipelineExecutor()
         result = executor.execute(seq, ctx)

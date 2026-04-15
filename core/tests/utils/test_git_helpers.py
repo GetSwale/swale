@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from opencode_pipelines.core.runner import CommandRunner
+from swale.core.runner import CommandRunner
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ class TestInGitRepo:
         runner = MagicMock(spec=CommandRunner)
         runner.run.return_value = 0
 
-        from opencode_pipelines.core.utils.git import in_git_repo
+        from swale.core.utils.git import in_git_repo
 
         result = in_git_repo(runner)
 
@@ -44,7 +44,7 @@ class TestInGitRepo:
         runner = MagicMock(spec=CommandRunner)
         runner.run.return_value = 1
 
-        from opencode_pipelines.core.utils.git import in_git_repo
+        from swale.core.utils.git import in_git_repo
 
         result = in_git_repo(runner)
 
@@ -69,8 +69,8 @@ class TestEnforceTestsOnlyDiff:
         )
         ctx.data_root = tmp_dir
 
-        with patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=False):
-            from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+        with patch("swale.core.utils.git.in_git_repo", return_value=False):
+            from swale.core.utils.git import enforce_tests_only_diff
 
             result = enforce_tests_only_diff(ctx)
 
@@ -91,12 +91,12 @@ class TestEnforceTestsOnlyDiff:
         ctx.data_root = tmp_dir
 
         with (
-            patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True),
+            patch("swale.core.utils.git.in_git_repo", return_value=True),
             patch(
-                "opencode_pipelines.core.utils.git._git_changed_files", return_value=[]
+                "swale.core.utils.git._git_changed_files", return_value=[]
             ),
         ):
-            from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+            from swale.core.utils.git import enforce_tests_only_diff
 
             result = enforce_tests_only_diff(ctx)
 
@@ -121,13 +121,13 @@ class TestEnforceTestsOnlyDiff:
         ]
 
         with (
-            patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True),
+            patch("swale.core.utils.git.in_git_repo", return_value=True),
             patch(
-                "opencode_pipelines.core.utils.git._git_changed_files",
+                "swale.core.utils.git._git_changed_files",
                 return_value=test_files,
             ),
         ):
-            from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+            from swale.core.utils.git import enforce_tests_only_diff
 
             result = enforce_tests_only_diff(ctx)
 
@@ -154,13 +154,13 @@ class TestEnforceTestsOnlyDiff:
         ]
 
         with (
-            patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True),
+            patch("swale.core.utils.git.in_git_repo", return_value=True),
             patch(
-                "opencode_pipelines.core.utils.git._git_changed_files",
+                "swale.core.utils.git._git_changed_files",
                 return_value=non_test_files,
             ),
         ):
-            from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+            from swale.core.utils.git import enforce_tests_only_diff
 
             result = enforce_tests_only_diff(ctx)
 
@@ -185,13 +185,13 @@ class TestEnforceTestsOnlyDiff:
         ]
 
         with (
-            patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True),
+            patch("swale.core.utils.git.in_git_repo", return_value=True),
             patch(
-                "opencode_pipelines.core.utils.git._git_changed_files",
+                "swale.core.utils.git._git_changed_files",
                 return_value=mixed_files,
             ),
         ):
-            from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+            from swale.core.utils.git import enforce_tests_only_diff
 
             result = enforce_tests_only_diff(ctx)
 
@@ -215,13 +215,13 @@ class TestEnforceTestsOnlyDiff:
         ]
 
         with (
-            patch("opencode_pipelines.core.utils.git.in_git_repo", return_value=True),
+            patch("swale.core.utils.git.in_git_repo", return_value=True),
             patch(
-                "opencode_pipelines.core.utils.git._git_changed_files",
+                "swale.core.utils.git._git_changed_files",
                 return_value=kernel_test_files,
             ),
         ):
-            from opencode_pipelines.core.utils.git import enforce_tests_only_diff
+            from swale.core.utils.git import enforce_tests_only_diff
 
             result = enforce_tests_only_diff(ctx)
 

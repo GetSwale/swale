@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 
-from opencode_pipelines.core.models import StepState, StepStateManager
+from swale.core.models import StepState, StepStateManager
 
 
 @dataclass(frozen=False)

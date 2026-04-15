@@ -6,7 +6,7 @@ Generic serialization utilities remain in core/utils/markdown_utils.py.
 
 import re
 
-from opencode_pipelines.core.artifact.models import ArtifactRecord
+from swale.core.artifact.models import ArtifactRecord
 
 
 def artifact_record_to_markdown(record: ArtifactRecord) -> str:

@@ -4,10 +4,10 @@ from abc import ABC
 from pathlib import Path
 from typing import Generic, TypeVar
 
-from opencode_pipelines.core.context import PipelineContext
-from opencode_pipelines.core.models.checkpoint_data import StateCheckpoint
-from opencode_pipelines.core.steps.base import BaseStep
-from opencode_pipelines.core.utils.checkpoint_utils import (
+from swale.core.context import PipelineContext
+from swale.core.models.checkpoint_data import StateCheckpoint
+from swale.core.steps.base import BaseStep
+from swale.core.utils.checkpoint_utils import (
     extract_loop_counters_from_context,
     should_create_checkpoint,
 )
@@ -241,7 +241,7 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
         try:
             from dataclasses import replace
 
-            from opencode_pipelines.core.models import StateCheckpoint
+            from swale.core.models import StateCheckpoint
 
             run_dir_raw = getattr(ctx, "run_dir", None)
             if not run_dir_raw:
@@ -304,7 +304,7 @@ class CheckpointMiddleware(ExecutionMiddleware[T]):
             # Extract loop counters (from executor.py lines 680-682)
             loop_counters = extract_loop_counters_from_context(ctx)
 
-            from opencode_pipelines.core.domain_types import (
+            from swale.core.domain_types import (
                 ImplementationStatus,
                 PlanStatus,
                 ValidationStatus,

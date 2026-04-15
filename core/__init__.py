@@ -1,6 +1,6 @@
 # Core package exports - exceptions (deprecated)
 
-"""Exception class exports from opencode_pipelines.core.
+"""Exception class exports from swale.core.
 
 NOTE: These exception classes have been removed as they were never used in the codebase.
 The functional error handling pattern using ExecutionResult is now the standard approach.

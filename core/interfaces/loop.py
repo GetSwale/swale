@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, TypeVar, runtime_checkable
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.context import PipelineContext
+    from swale.core.context import PipelineContext
 
 # Type variable for context - implementations specify the exact metadata type
 # Using object as bound for infrastructure-level generic code

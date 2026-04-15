@@ -31,13 +31,13 @@ if TYPE_CHECKING:
 if TYPE_CHECKING:
     from pathlib import Path
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.composite import (
+from swale.core.models import PipelineContext
+from swale.core.steps.composite import (
     LoopIterationContext,
     LoopSequence,
     StepSequence,
 )
-from opencode_pipelines.core.steps.fn import FnStep
+from swale.core.steps.fn import FnStep
 
 # ============================================================================
 # FIXTURES
@@ -61,7 +61,7 @@ def basic_sequence() -> StepSequence:
 @pytest.fixture
 def sample_context(tmp_path: Path) -> PipelineContext[object]:
     """Create a sample PipelineContext for testing composite steps."""
-    from opencode_pipelines.core.execution.gating import (
+    from swale.core.execution.gating import (
         create_gating_manager_from_context,
     )
 

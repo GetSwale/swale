@@ -12,14 +12,14 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-from opencode_pipelines.core.interfaces import (
+from swale.core.interfaces import (
     RetryStrategyProtocol,
     StepStateManagerProtocol,
 )
-from opencode_pipelines.core.interfaces.serialization import DictConvertibleProtocol
-from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.metadata import ResultMetadata
-from opencode_pipelines.core.utils.retry_strategies import DefaultRetryStrategy
+from swale.core.interfaces.serialization import DictConvertibleProtocol
+from swale.core.models.execution_result import ExecutionResult
+from swale.core.models.metadata import ResultMetadata
+from swale.core.utils.retry_strategies import DefaultRetryStrategy
 
 
 @dataclass(frozen=False)
@@ -536,7 +536,7 @@ class StepStateManager(StepStateManagerProtocol, Generic[T]):
         Raises:
             MaxRetriesExceeded: NEVER RAISED - converted to ExecutionResult per Phase 0!
         """
-        from opencode_pipelines.core.models.error import Error, ErrorCategory
+        from swale.core.models.error import Error, ErrorCategory
 
         state = self._get_state(step_id)
 

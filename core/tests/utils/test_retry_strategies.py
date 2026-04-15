@@ -1,7 +1,7 @@
 """Unit tests for retry strategy implementations."""
 
-from opencode_pipelines.core.interfaces import RetryStrategyProtocol
-from opencode_pipelines.core.utils.retry_strategies import (
+from swale.core.interfaces import RetryStrategyProtocol
+from swale.core.utils.retry_strategies import (
     DefaultRetryStrategy,
     FixedBackoffStrategy,
     NoRetryStrategy,

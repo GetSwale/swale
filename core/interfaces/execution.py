@@ -28,8 +28,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, TypeVar, cast, runtime_checkable
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.context import PipelineContext
-    from opencode_pipelines.core.steps.base import BaseStep
+    from swale.core.context import PipelineContext
+    from swale.core.steps.base import BaseStep
 
 
 # Unbound TypeVar for utility functions using structural duck typing
@@ -138,8 +138,8 @@ def extract_metadata_type_from_step(step: BaseStep[object]) -> type | None:
             for base in orig_bases:
                 # Look for BaseStep[T] pattern
                 if hasattr(base, "__origin__") and hasattr(base, "__args__"):
-                    from opencode_pipelines.core.steps.base import BaseStep
-                    from opencode_pipelines.core.steps.fn import FnStep
+                    from swale.core.steps.base import BaseStep
+                    from swale.core.steps.fn import FnStep
 
                     # Check if this is a BaseStep specialization (including subclasses like FnStep)
                     origin = base.__origin__
@@ -197,7 +197,7 @@ def extract_metadata_type_from_context(
             for base in orig_bases:
                 # Look for PipelineContext[T] pattern
                 if hasattr(base, "__origin__") and hasattr(base, "__args__"):
-                    from opencode_pipelines.core.context import PipelineContext
+                    from swale.core.context import PipelineContext
 
                     # Check if this is a PipelineContext specialization
                     origin = base.__origin__

@@ -4,8 +4,8 @@
 from pathlib import Path
 import tempfile
 
-from opencode_pipelines.core.artifact.models import ArtifactRecord
-from opencode_pipelines.core.utils.markdown_utils import MarkdownParserUtility
+from swale.core.artifact.models import ArtifactRecord
+from swale.core.utils.markdown_utils import MarkdownParserUtility
 
 
 class TestSaveBidirectional:

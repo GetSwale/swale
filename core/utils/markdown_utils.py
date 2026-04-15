@@ -4,12 +4,12 @@ import json
 from pathlib import Path
 from typing import TypedDict
 
-from opencode_pipelines.core.artifact.models import ArtifactRecord
-from opencode_pipelines.core.artifact.serialization import (
+from swale.core.artifact.models import ArtifactRecord
+from swale.core.artifact.serialization import (
     artifact_record_to_markdown,
     parse_artifact_record_from_markdown,
 )
-from opencode_pipelines.core.interfaces.serialization import DictConvertibleProtocol
+from swale.core.interfaces.serialization import DictConvertibleProtocol
 
 
 class TestResult(TypedDict):

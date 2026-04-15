@@ -2,10 +2,10 @@
 from typing import TypeVar
 
 if __name__ != "__main__":
-    from opencode_pipelines.core.models import PipelineContext, PipelineMetadata
-    from opencode_pipelines.core.models.execution_result import ExecutionResult
-    from opencode_pipelines.core.pipeline_registry import PipelineRegistry
-    from opencode_pipelines.core.steps.base import BaseStep
+    from swale.core.models import PipelineContext, PipelineMetadata
+    from swale.core.models.execution_result import ExecutionResult
+    from swale.core.pipeline_registry import PipelineRegistry
+    from swale.core.steps.base import BaseStep
 
     T = TypeVar("T", bound=PipelineMetadata)
 

@@ -6,8 +6,8 @@ from unittest.mock import MagicMock
 
 def test_checkpoint_dynamic_fields_type() -> None:
     """Verify CheckpointMiddleware passes correct type to StateCheckpoint."""
-    from opencode_pipelines.core.models import PipelineContext
-    from opencode_pipelines.core.utils.checkpoint_utils import (
+    from swale.core.models import PipelineContext
+    from swale.core.utils.checkpoint_utils import (
         extract_loop_counters_from_context,
     )
 
@@ -37,7 +37,7 @@ def test_checkpoint_dynamic_fields_type() -> None:
 
 def test_checkpoint_metadata_extraction_types() -> None:
     """Verify metadata field extraction preserves types correctly."""
-    from opencode_pipelines.core.domain_types import (
+    from swale.core.domain_types import (
         ImplementationStatus,
         PlanStatus,
         ValidationStatus,
@@ -51,8 +51,8 @@ def test_checkpoint_metadata_extraction_types() -> None:
 
 def test_checkpoint_middleware_type_compatibility() -> None:
     """Verify CheckpointMiddleware type conversions work correctly."""
-    from opencode_pipelines.core.models import PipelineContext
-    from opencode_pipelines.core.utils.checkpoint_utils import (
+    from swale.core.models import PipelineContext
+    from swale.core.utils.checkpoint_utils import (
         extract_loop_counters_from_context,
     )
 

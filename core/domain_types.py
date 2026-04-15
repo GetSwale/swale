@@ -12,7 +12,7 @@ This prevents accidental mixing of, for example, file paths with slugs.
 
 Usage Example:
 -------------
-    >>> from opencode_pipelines.core.domain_types import Slug, PathRel
+    >>> from swale.core.domain_types import Slug, PathRel
 
     >>> step_slug: Slug = "analyze"  # ✅ Valid
     >>> rel_path: PathRel = "src/Foo.php"  # ✅ Valid

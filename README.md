@@ -5,7 +5,7 @@ Python-based orchestration pipelines for agent-driven QA and development workflo
 ## Module Overview
 
 ```
-src/opencode_pipelines/
+src/swale/
 ├── core/                    ← Core utilities (command execution, CLI, plan management)
 │   └── README.md           ← This file
 ├── qa/                      ← Primary QA pipeline logic
@@ -42,17 +42,17 @@ ddev exec pip3 install -e .opencode/pipelines --break-system-packages
 
 **QA Pipeline (primary):**
 ```bash
-ddev exec python3 -m opencode_pipelines.qa.orchestrate web/modules/custom/my_module/src/MyService.php
+ddev exec python3 -m swale.qa.orchestrate web/modules/custom/my_module/src/MyService.php
 ```
 
 **Blueprint Implementer:**
 ```bash
-ddev exec python3 -m opencode_pipelines.blueprint_implementer.orchestrate <blueprint-dir>
+ddev exec python3 -m swale.blueprint_implementer.orchestrate <blueprint-dir>
 ```
 
 **Standards Enforcer:**
 ```bash
-ddev exec python3 -m opencode_pipelines.standards_enforcer.pipeline <target-path>
+ddev exec python3 -m swale.standards_enforcer.pipeline <target-path>
 ```
 
 ### Running Tests

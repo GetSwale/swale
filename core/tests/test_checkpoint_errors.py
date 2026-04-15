@@ -21,16 +21,16 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from opencode_pipelines.core.domain_types import (
+from swale.core.domain_types import (
     ImplementationStatus,
     PlanStatus,
     ValidationStatus,
 )
-from opencode_pipelines.core.models import (
+from swale.core.models import (
     CheckpointMetadata,
     StateCheckpoint,
 )
-from opencode_pipelines.core.utils.checkpoint_utils import (
+from swale.core.utils.checkpoint_utils import (
     apply_loop_counters_to_context,
     extract_loop_counters_from_context,
     filter_non_serializable,
@@ -330,9 +330,9 @@ class TestLoopCounterExtraction:
         ctx.non_integer_iteration = "should_skip"
 
         with (
-            patch("opencode_pipelines.core.utils.checkpoint_utils.dir") as mock_dir,
+            patch("swale.core.utils.checkpoint_utils.dir") as mock_dir,
             patch(
-                "opencode_pipelines.core.utils.checkpoint_utils.getattr"
+                "swale.core.utils.checkpoint_utils.getattr"
             ) as mock_getattr,
         ):
             mock_dir.return_value = [

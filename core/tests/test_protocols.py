@@ -9,12 +9,12 @@ from unittest.mock import Mock
 
 import pytest
 
-from opencode_pipelines.core.execution.gating import GatingManager
-from opencode_pipelines.core.interfaces import (
+from swale.core.execution.gating import GatingManager
+from swale.core.interfaces import (
     CommandRunnerProtocol,
     GatingManagerProtocol,
 )
-from opencode_pipelines.core.tests.conftest import MetadataFixture
+from swale.core.tests.conftest import MetadataFixture
 
 
 class TestProtocolCompliance:
@@ -43,7 +43,7 @@ class TestProtocolCompliance:
         Demonstrates that mock objects can be used for testing when they
         implement the required protocol structure.
         """
-        from opencode_pipelines.core.tests.conftest import FakeRunner
+        from swale.core.tests.conftest import FakeRunner
 
         runner = FakeRunner()  # type: FakeRunner
 
@@ -91,7 +91,7 @@ class TestExplicitDependencyInjection:
         has been removed. If this test passes, we know auto-initialization
         code was successfully eliminated from PipelineContext.__init__.
         """
-        from opencode_pipelines.core.models import PipelineContext
+        from swale.core.models import PipelineContext
 
         runner = Mock()  # type: Mock
 
@@ -111,7 +111,7 @@ class TestExplicitDependencyInjection:
         Shows that gating can be explicitly None as long as there's no
         conflicting start_at requirement.
         """
-        from opencode_pipelines.core.models import PipelineContext
+        from swale.core.models import PipelineContext
 
         runner = Mock()  # type: Mock
 
@@ -132,10 +132,10 @@ class TestExplicitDependencyInjection:
         This is the correct pattern when you need gated execution starting
         from a specific point.
         """
-        from opencode_pipelines.core.execution.gating import (
+        from swale.core.execution.gating import (
             create_gating_manager_from_context,
         )
-        from opencode_pipelines.core.models import PipelineContext
+        from swale.core.models import PipelineContext
 
         runner = Mock()  # type: Mock
         gating = create_gating_manager_from_context("implement")  # type: GatingManager
@@ -163,7 +163,7 @@ class TestTypeAnnotations:
 
     def test_pipeline_context_has_slots(self) -> None:
         """PipelineContext should have __slots__ defined."""
-        from opencode_pipelines.core.models import PipelineContext
+        from swale.core.models import PipelineContext
 
         # __slots__ should be defined on the class
         assert hasattr(PipelineContext, "__slots__")
@@ -194,7 +194,7 @@ class TestTypeAnnotations:
 
     def test_types_module_exists(self) -> None:
         """Verify types.py module exists with NewType definitions."""
-        from opencode_pipelines.core import domain_types as types
+        from swale.core import domain_types as types
 
         # Should have Slug type alias
         assert hasattr(types, "Slug")
@@ -208,7 +208,7 @@ class TestTypeAnnotations:
 
     def test_fake_runner_has_slots(self) -> None:
         """FakeRunner should have __slots__ defined."""
-        from opencode_pipelines.core.tests.conftest import FakeRunner
+        from swale.core.tests.conftest import FakeRunner
 
         # __slots__ should be defined on the class
         assert hasattr(FakeRunner, "__slots__")

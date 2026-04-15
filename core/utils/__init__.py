@@ -1,8 +1,8 @@
 # Utils package exports
 
-"""Public API for utility functions in the opencode_pipelines.core package."""
+"""Public API for utility functions in the swale.core package."""
 
-from opencode_pipelines.core.utils.git import (
+from swale.core.utils.git import (
     _git_changed_files,
     _module_root_from_rel,
     enforce_tests_only_diff,

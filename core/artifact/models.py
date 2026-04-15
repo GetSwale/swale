@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from opencode_pipelines.core.interfaces.serialization import DictConvertibleProtocol
+from swale.core.interfaces.serialization import DictConvertibleProtocol
 
 
 @dataclass(frozen=False)

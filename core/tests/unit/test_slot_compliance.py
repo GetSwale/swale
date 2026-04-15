@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from opencode_pipelines.core.models import PipelineContext
+from swale.core.models import PipelineContext
 
 
 class TestSlotCompliance:
