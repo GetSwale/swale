@@ -19,9 +19,9 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.orchestrator import PipelineOrchestrator
-from opencode_pipelines.core.tests.conftest import MetadataFixture, MockCommandRunner
+from swale.core.models import PipelineContext
+from swale.core.orchestrator import PipelineOrchestrator
+from swale.core.tests.conftest import MetadataFixture, MockCommandRunner
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -215,9 +215,9 @@ def test_step_filtering_via_should_run(
 @pytest.mark.slow
 def test_integration_with_real_registry_config(tmp_path: Path) -> None:
     """Test full integration with real PipelineRegistry and PipelineConfiguration."""
-    from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
-    from opencode_pipelines.core.pipeline_registry import PipelineRegistry
-    from opencode_pipelines.core.steps.fn import FnStep
+    from swale.core.pipeline_configuration import PipelineConfiguration
+    from swale.core.pipeline_registry import PipelineRegistry
+    from swale.core.steps.fn import FnStep
 
     registry: PipelineRegistry[object] = PipelineRegistry()
     config: PipelineConfiguration = PipelineConfiguration(
@@ -298,8 +298,8 @@ def test_orchestrator_default_initialization(tmp_path: Path) -> None:
 
 def test_create_context_missing_runner(tmp_path: Path) -> None:
     """Test context creation when runner is not provided."""
-    from opencode_pipelines.core.pipeline_configuration import PipelineConfiguration
-    from opencode_pipelines.core.pipeline_registry import PipelineRegistry
+    from swale.core.pipeline_configuration import PipelineConfiguration
+    from swale.core.pipeline_registry import PipelineRegistry
 
     registry: PipelineRegistry[object] = PipelineRegistry()
     config = PipelineConfiguration("generic", [], {}, {})

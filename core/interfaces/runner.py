@@ -11,7 +11,7 @@ from typing import (
 )
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.interfaces.step import StepStateProtocol
+    from swale.core.interfaces.step import StepStateProtocol
 
 
 class CommandArgs(TypedDict, total=False):

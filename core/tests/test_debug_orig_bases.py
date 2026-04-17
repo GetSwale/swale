@@ -2,14 +2,14 @@
 
 from pathlib import Path
 
-from opencode_pipelines.core.interfaces.execution import (
+from swale.core.interfaces.execution import (
     extract_metadata_type_from_context,
     extract_metadata_type_from_step,
     validate_metadata_compatibility,
 )
-from opencode_pipelines.core.models import PipelineContext, PipelineMetadata
-from opencode_pipelines.core.steps.fn import FnStep
-from opencode_pipelines.core.tests.conftest import MetadataFixture, MockCommandRunner
+from swale.core.models import PipelineContext, PipelineMetadata
+from swale.core.steps.fn import FnStep
+from swale.core.tests.conftest import MetadataFixture, MockCommandRunner
 
 
 class DifferentMetadata(PipelineMetadata):

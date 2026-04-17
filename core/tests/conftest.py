@@ -10,17 +10,17 @@ from typing import TYPE_CHECKING, TypeVar
 
 import pytest
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.fn import FnStep
+from swale.core.models import PipelineContext
+from swale.core.steps.fn import FnStep
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models.error import Error
+    from swale.core.models.error import Error
 
-from opencode_pipelines.core.interfaces import (
+from swale.core.interfaces import (
     CommandRunnerProtocol,
     GatingManagerProtocol,
 )
-from opencode_pipelines.core.models import (
+from swale.core.models import (
     ImplementationStatus,
     PipelineMetadata,
     PlanStatus,
@@ -439,7 +439,7 @@ def create_test_context(
     runner = MockCommandRunner()
 
     if gating is None:
-        from opencode_pipelines.core.execution.gating import (
+        from swale.core.execution.gating import (
             create_gating_manager_from_context,
         )
 

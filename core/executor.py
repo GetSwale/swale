@@ -18,19 +18,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from opencode_pipelines.core.execution.base import (
+from swale.core.execution.base import (
     StrategyRegistry,
     get_strategy_registry,
 )
-from opencode_pipelines.core.execution.middleware import MiddlewareChain
-from opencode_pipelines.core.interfaces.execution import (
+from swale.core.execution.middleware import MiddlewareChain
+from swale.core.interfaces.execution import (
     validate_metadata_compatibility,
 )
-from opencode_pipelines.core.steps import LoopSequence, StepSequence
+from swale.core.steps import LoopSequence, StepSequence
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models import PipelineContext
-    from opencode_pipelines.core.steps.base import BaseStep
+    from swale.core.context import PipelineContext
+    from swale.core.steps.base import BaseStep
 
 
 @dataclass
@@ -136,7 +136,7 @@ class PipelineExecutor:
         Checkpoints are created after steps where should_create_checkpoint() returns True,
         providing resilience without modifying executor core logic.
         """
-        from opencode_pipelines.core.execution.middleware import CheckpointMiddleware
+        from swale.core.execution.middleware import CheckpointMiddleware
 
         self._middleware_chain.add(CheckpointMiddleware[object]())
 
@@ -193,7 +193,7 @@ class PipelineExecutor:
         validate_metadata_compatibility(blueprint, ctx)
 
         if ctx.gating is None:
-            from opencode_pipelines.core.execution.gating import (
+            from swale.core.execution.gating import (
                 create_gating_manager_from_context,
             )
 
@@ -348,14 +348,15 @@ class PipelineExecutor:
         # Enforce MetadataProtocol contract at runtime for structural reliability
         self._validate_metadata_protocol(ctx.metadata)
 
-        from opencode_pipelines.core.models import PipelineContext, StepResult
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
+        from swale.core.context import PipelineContext
+        from swale.core.models.execution_result import ExecutionResult
+        from swale.core.models.step_result import StepResult
 
         # NEW: Check ExecutionResult FIRST (before PipelineContext/StepResult)
         if isinstance(result, ExecutionResult):
             if not result.success:
                 # Store error in context metadata for pipeline inspection
-                from opencode_pipelines.core.interfaces.metadata import MetadataProtocol
+                from swale.core.interfaces.metadata import MetadataProtocol
 
                 current_meta = ctx.metadata
                 if current_meta is not None and isinstance(

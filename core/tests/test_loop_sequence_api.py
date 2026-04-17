@@ -1,7 +1,7 @@
 """Tests for LoopSequence class to ensure API consistency."""
 
-from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
-from opencode_pipelines.core.steps.fn import FnStep
+from swale.core.steps.composite import LoopSequence, StepSequence
+from swale.core.steps.fn import FnStep
 
 
 class TestLoopSequenceConstructor:

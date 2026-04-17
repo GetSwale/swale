@@ -1,25 +1,25 @@
 # Models package exports
 
-"""Public API for data models in the opencode_pipelines.core package."""
+"""Public API for data models in the swale.core package."""
 
-from opencode_pipelines.core.domain_types import (
-    ImplementationStatus,
-    PlanStatus,
-    ValidationStatus,
-)
-from opencode_pipelines.core.models.checkpoint_data import (
-    CheckpointMetadata,
-    StateCheckpoint,
-)
-from opencode_pipelines.core.models.context import (
+from swale.core.context import (
     PipelineContext,
     PipelineMetadata,
     PipelineState,
 )
-from opencode_pipelines.core.models.error import Error, ErrorCategory
-from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.models.step_result import Step, StepResult
-from opencode_pipelines.core.models.step_state import (
+from swale.core.domain_types import (
+    ImplementationStatus,
+    PlanStatus,
+    ValidationStatus,
+)
+from swale.core.models.checkpoint_data import (
+    CheckpointMetadata,
+    StateCheckpoint,
+)
+from swale.core.models.error import Error, ErrorCategory
+from swale.core.models.execution_result import ExecutionResult
+from swale.core.models.step_result import Step, StepResult
+from swale.core.models.step_state import (
     AuditEntry,
     StepState,
     StepStateManager,

@@ -15,18 +15,18 @@ from pathlib import Path
 
 import pytest
 
-from opencode_pipelines.core.interfaces.execution import (
+from swale.core.interfaces.execution import (
     extract_metadata_type_from_context,
     extract_metadata_type_from_step,
     get_type_name,
     validate_metadata_compatibility,
 )
-from opencode_pipelines.core.models import (
+from swale.core.models import (
     PipelineContext,
     PipelineMetadata,
 )
-from opencode_pipelines.core.steps.fn import FnStep
-from opencode_pipelines.core.tests.conftest import MetadataFixture, MockCommandRunner
+from swale.core.steps.fn import FnStep
+from swale.core.tests.conftest import MetadataFixture, MockCommandRunner
 
 # ============================================================================
 # FIXTURES
@@ -420,8 +420,8 @@ class TestIntegrationScenarios:
 
     def test_mixed_metadata_types_in_sequence_raises(self) -> None:
         """Sad path: Sequence with mixed metadata types should raise during execution."""
-        from opencode_pipelines.core.executor import PipelineExecutor
-        from opencode_pipelines.core.steps.composite import StepSequence
+        from swale.core.executor import PipelineExecutor
+        from swale.core.steps.composite import StepSequence
 
         # Create executor
         executor = PipelineExecutor()
@@ -466,8 +466,8 @@ class TestIntegrationScenarios:
 
     def test_type_erased_pipeline_with_heterogeneous_steps(self) -> None:
         """Happy path: Type-erased executor handles heterogeneous steps."""
-        from opencode_pipelines.core.executor import PipelineExecutor
-        from opencode_pipelines.core.steps.composite import StepSequence
+        from swale.core.executor import PipelineExecutor
+        from swale.core.steps.composite import StepSequence
 
         executor = PipelineExecutor()
 
@@ -497,7 +497,7 @@ class TestIntegrationScenarios:
 
     def test_validation_error_prevents_execution(self) -> None:
         """Sad path: Validation error should prevent incompatible execution."""
-        from opencode_pipelines.core.executor import PipelineExecutor
+        from swale.core.executor import PipelineExecutor
 
         # Create a different metadata class
         class IncompatibleMetadata(PipelineMetadata):

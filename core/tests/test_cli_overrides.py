@@ -6,7 +6,7 @@ import argparse
 import sys
 
 # Add src to path
-from opencode_pipelines.core.cli import parse_pipeline_args
+from swale.core.cli import parse_pipeline_args
 
 
 class TestCLIOverrideParsing:

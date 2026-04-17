@@ -10,8 +10,8 @@ import json
 from typing import TYPE_CHECKING, TypeVar, cast
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models.error import Error, ErrorCategory
-    from opencode_pipelines.core.models.execution_result import ExecutionResult
+    from swale.core.models.error import Error, ErrorCategory
+    from swale.core.models.execution_result import ExecutionResult
 
 
 # Type variable for enum classes used in deserialization
@@ -77,7 +77,7 @@ def deserialize_error(
     Returns:
         Error instance with reconstructed category (original_exception will be None)
     """
-    from opencode_pipelines.core.models.error import Error
+    from swale.core.models.error import Error
 
     category_key = str(data["category"])
     if hasattr(category_enum, category_key):
@@ -133,8 +133,8 @@ def deserialize_execution_result(
     Returns:
         ExecutionResult instance (original_exception will be None on errors)
     """
-    from opencode_pipelines.core.models.execution_result import ExecutionResult
-    from opencode_pipelines.core.models.metadata import ResultMetadata
+    from swale.core.models.execution_result import ExecutionResult
+    from swale.core.models.metadata import ResultMetadata
 
     # Reconstruct error if present
     error = None

@@ -1,6 +1,6 @@
 """Tests for StepState base class with StepStatus enum."""
 
-from opencode_pipelines.core.models import (
+from swale.core.models import (
     StepState,
     StepStateManager,
     StepStatus,
@@ -28,8 +28,8 @@ class TestFailStep:
 
     def test_fail_step_max_retries_exceeded_category(self) -> None:
         """AC-00.B: Verify MAX_RETRIES_EXCEEDED category when max_retries=0."""
-        from opencode_pipelines.core.models.error import ErrorCategory
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
+        from swale.core.models.error import ErrorCategory
+        from swale.core.models.execution_result import ExecutionResult
 
         manager: StepStateManager[StepState] = StepStateManager(retry_strategy=None)
         state = StepState(step_id="test")
@@ -45,8 +45,8 @@ class TestFailStep:
 
     def test_fail_step_execution_error_category(self) -> None:
         """AC-00.B: Verify STEP_EXECUTION_ERROR category when retry allowed."""
-        from opencode_pipelines.core.models.error import ErrorCategory
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
+        from swale.core.models.error import ErrorCategory
+        from swale.core.models.execution_result import ExecutionResult
 
         manager: StepStateManager[StepState] = StepStateManager(retry_strategy=None)
         state = StepState(

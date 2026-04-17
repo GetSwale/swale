@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from opencode_pipelines.core.models import PipelineContext
+    from swale.core.context import PipelineContext
 
-from opencode_pipelines.core.models.error import ErrorCategory, StepError
-from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.steps.base import BaseStep
+from swale.core.models.error import ErrorCategory, StepError
+from swale.core.models.execution_result import ExecutionResult
+from swale.core.steps.base import BaseStep
 
 T = TypeVar("T")
 

@@ -5,8 +5,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from opencode_pipelines.core.models import PipelineContext, PipelineMetadata
-from opencode_pipelines.core.steps.fn import FnStep
+from swale.core.models import PipelineContext, PipelineMetadata
+from swale.core.steps.fn import FnStep
 
 
 class TestExecutionWithFunctionalErrorHandling:
@@ -28,7 +28,7 @@ class TestExecutionWithFunctionalErrorHandling:
         self, tmp_path: Path
     ) -> None:
         """Verify exceptions are captured with original_exception for isinstance() checks."""
-        from opencode_pipelines.core.steps.fn import FnStep
+        from swale.core.steps.fn import FnStep
 
         def failing_step(
             ctx: PipelineContext[PipelineMetadata],
@@ -59,7 +59,7 @@ class TestExecutionWithFunctionalErrorHandling:
 
     def test_executor_handles_runtime_error_with_metadata(self, tmp_path: Path) -> None:
         """Verify exceptions include metadata for cross-language access."""
-        from opencode_pipelines.core.steps.fn import FnStep
+        from swale.core.steps.fn import FnStep
 
         def failing_step(
             ctx: PipelineContext[PipelineMetadata],
@@ -93,7 +93,7 @@ class TestMiddlewareExceptionHandling:
 
     def test_middleware_exception_handling(self, tmp_path: Path) -> None:
         """Verify middleware errors are logged but don't break execution."""
-        from opencode_pipelines.core.execution.middleware import (
+        from swale.core.execution.middleware import (
             ExecutionMiddleware,
             MiddlewareChain,
         )
@@ -131,7 +131,7 @@ class TestMiddlewareExceptionHandling:
 
 def test_checkpoint_middleware_type_compatibility(tmp_path: Path) -> None:
     """Verify CheckpointMiddleware type conversions work correctly."""
-    from opencode_pipelines.core.utils.checkpoint_utils import (
+    from swale.core.utils.checkpoint_utils import (
         extract_loop_counters_from_context,
     )
 

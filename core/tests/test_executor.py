@@ -3,15 +3,15 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from opencode_pipelines.core.executor import PipelineExecutor
+from swale.core.executor import PipelineExecutor
 
 # Add source directory to path
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.models.error import Error, ErrorCategory
-from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.steps import StepSequence
-from opencode_pipelines.core.steps.fn import FnStep
-from opencode_pipelines.core.tests.conftest import MetadataFixture
+from swale.core.models import PipelineContext
+from swale.core.models.error import Error, ErrorCategory
+from swale.core.models.execution_result import ExecutionResult
+from swale.core.steps import StepSequence
+from swale.core.steps.fn import FnStep
+from swale.core.tests.conftest import MetadataFixture
 
 
 class MockCommandRunner:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from opencode_pipelines.core.interfaces.loop import (
+from swale.core.interfaces.loop import (
     LoopStrategyProtocol,
 )
 
@@ -16,6 +16,6 @@ class TestLoopStrategyProtocolImport:
 
     def test_package_level_import(self) -> None:
         """LoopStrategyProtocol should still be importable from package level (protocol only)."""
-        from opencode_pipelines.core.interfaces import LoopStrategyProtocol
+        from swale.core.interfaces import LoopStrategyProtocol
 
         assert LoopStrategyProtocol is not None

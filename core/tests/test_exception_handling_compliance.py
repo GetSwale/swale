@@ -12,8 +12,8 @@ class TestExceptionHandlingCompliance:
 
     # Define production source files to check (exclude test files)
     PRODUCTION_FILES: ClassVar[list[str]] = [
-        "opencode_pipelines/core/executor.py",
-        "opencode_pipelines/core/execution/middleware.py",
+        "swale/core/executor.py",
+        "swale/core/execution/middleware.py",
     ]
 
     def _get_source(self, filename: str) -> str:

@@ -7,13 +7,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.steps.base import BaseStep
+from swale.core.models.execution_result import ExecutionResult
+from swale.core.steps.base import BaseStep
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from opencode_pipelines.core.models import PipelineContext
+    from swale.core.context import PipelineContext
 
 
 @dataclass(frozen=False)
@@ -233,7 +233,7 @@ class LoopSequence(CompositeStep):
             ExecutionResult containing updated context after all iterations complete
         """
         # Use StrategyRegistry-based executor for gating and visiting
-        from opencode_pipelines.core.executor import PipelineExecutor
+        from swale.core.executor import PipelineExecutor
 
         executor = PipelineExecutor()
         result: PipelineContext[object] = executor.execute(self, ctx)
@@ -310,7 +310,7 @@ class StepSequence(CompositeStep):
             ExecutionResult containing updated context after all steps in sequence execute
         """
         # Use StrategyRegistry-based executor for gating and visiting
-        from opencode_pipelines.core.executor import PipelineExecutor
+        from swale.core.executor import PipelineExecutor
 
         executor = PipelineExecutor()
         result: PipelineContext[object] = executor.execute(self, ctx)

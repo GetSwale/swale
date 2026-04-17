@@ -1,10 +1,10 @@
 from collections.abc import Callable
 from pathlib import Path
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.steps.composite import StepSequence
-from opencode_pipelines.core.steps.fn import FnStep
-from opencode_pipelines.core.tests.conftest import (
+from swale.core.models import PipelineContext
+from swale.core.steps.composite import StepSequence
+from swale.core.steps.fn import FnStep
+from swale.core.tests.conftest import (
     MockCommandRunner,
     MockPipelineContext,
 )

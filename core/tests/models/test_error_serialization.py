@@ -2,8 +2,8 @@
 
 import json
 
-from opencode_pipelines.core.models.error import Error, ErrorCategory, StepError
-from opencode_pipelines.core.models.serialization import PipelineJSONEncoder
+from swale.core.models.error import Error, ErrorCategory, StepError
+from swale.core.models.serialization import PipelineJSONEncoder
 
 
 class TestErrorSerialization:

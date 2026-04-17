@@ -13,7 +13,7 @@ Design Principles:
 from dataclasses import dataclass, field
 from enum import Enum
 
-from opencode_pipelines.core.interfaces import GatingManagerProtocol
+from swale.core.interfaces import GatingManagerProtocol
 
 
 class GatingState(str, Enum):

@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models.execution_result import ExecutionResult
+    from swale.core.models.execution_result import ExecutionResult
 
-from opencode_pipelines.core.models.metadata import ResultMetadata
+from swale.core.models.metadata import ResultMetadata
 
 
 class TestExecutionResultCreation:
@@ -16,7 +16,7 @@ class TestExecutionResultCreation:
 
     def test_execution_result_has_required_fields(self) -> None:
         """AC-01.01.A: ExecutionResult must have success, data, error, metadata fields."""
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
+        from swale.core.models.execution_result import ExecutionResult
 
         result = ExecutionResult(success=True, data="test_data")
 
@@ -29,7 +29,7 @@ class TestExecutionResultCreation:
 
     def test_execution_result_is_frozen(self) -> None:
         """AC-01.01.A: ExecutionResult must be frozen (immutable)."""
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
+        from swale.core.models.execution_result import ExecutionResult
 
         result = ExecutionResult(success=True, data="test")
 
@@ -40,7 +40,7 @@ class TestExecutionResultCreation:
 
     def test_execution_result_replace_creates_new_instance(self) -> None:
         """AC-01.01.A: dataclasses.replace() must create new instance without mutating original."""
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
+        from swale.core.models.execution_result import ExecutionResult
 
         original: ExecutionResult[str] = ExecutionResult(success=True, data="original")
         modified: ExecutionResult[str] = dc_replace(
@@ -61,21 +61,21 @@ class TestExecutionResultShouldRetry:
 
     def test_should_retry_false_when_success(self) -> None:
         """should_retry returns False when step succeeded."""
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
+        from swale.core.models.execution_result import ExecutionResult
 
         result = ExecutionResult(success=True, data="test")
         assert result.should_retry is False
 
     def test_should_retry_false_without_retryable_flag(self) -> None:
         """should_retry returns False when metadata has no retryable flag."""
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
+        from swale.core.models.execution_result import ExecutionResult
 
         result: ExecutionResult[str] = ExecutionResult(success=False, error=None)
         assert result.should_retry is False
 
     def test_should_retry_true_with_retryable_flag(self) -> None:
         """AC-01.01.B: should_retry returns True when metadata.retryable=True."""
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
+        from swale.core.models.execution_result import ExecutionResult
 
         metadata = ResultMetadata.from_dict({"retryable": True})
         result: ExecutionResult[str] = ExecutionResult(
@@ -85,7 +85,7 @@ class TestExecutionResultShouldRetry:
 
     def test_should_retry_false_with_explicit_non_retryable(self) -> None:
         """should_retry returns False when metadata.retryable=False."""
-        from opencode_pipelines.core.models.execution_result import ExecutionResult
+        from swale.core.models.execution_result import ExecutionResult
 
         metadata = ResultMetadata.from_dict({"retryable": False})
         result: ExecutionResult[str] = ExecutionResult(

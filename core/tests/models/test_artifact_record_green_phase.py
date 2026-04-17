@@ -13,7 +13,7 @@ class TestArtifactRecord:
     def test_basic_creation(self) -> None:
         """RED: Verify ArtifactRecord can be instantiated with required fields."""
         # Import will fail initially - this is EXPECTED in RED phase
-        from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+        from swale.core.artifact.models import ArtifactRecord
 
         record = ArtifactRecord(
             artifact_id="test-001",
@@ -28,7 +28,7 @@ class TestArtifactRecord:
 
     def test_default_validated_at(self) -> None:
         """RED: Verify validated_at defaults to current timestamp."""
-        from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+        from swale.core.artifact.models import ArtifactRecord
 
         before = datetime.now()
         record = ArtifactRecord(artifact_id="test-002", artifact_type="utility_class")
@@ -38,7 +38,7 @@ class TestArtifactRecord:
 
     def test_default_dependencies_empty_list(self) -> None:
         """RED: Verify dependencies defaults to empty list."""
-        from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+        from swale.core.artifact.models import ArtifactRecord
 
         record = ArtifactRecord(artifact_id="test-003", artifact_type="api_endpoint")
 
@@ -46,7 +46,7 @@ class TestArtifactRecord:
 
     def test_to_dict_serialization(self) -> None:
         """RED: Verify to_dict() produces serializable dictionary."""
-        from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+        from swale.core.artifact.models import ArtifactRecord
 
         record = ArtifactRecord(
             artifact_id="test-004",
@@ -64,7 +64,7 @@ class TestArtifactRecord:
 
     def test_from_dict_deserialization(self) -> None:
         """RED: Verify from_dict() reconstructs ArtifactRecord correctly."""
-        from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+        from swale.core.artifact.models import ArtifactRecord
 
         data: dict[str, object] = {
             "artifact_id": "test-005",
@@ -85,7 +85,7 @@ class TestArtifactRecord:
 
     def test_from_dict_uses_defaults_for_missing_fields(self) -> None:
         """GREEN: Verify from_dict() uses sensible defaults for missing fields."""
-        from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+        from swale.core.artifact.models import ArtifactRecord
 
         minimal_data: dict[str, object] = {
             "artifact_id": "test-006",
@@ -99,7 +99,7 @@ class TestArtifactRecord:
 
     def test_validation_status_enforcement(self) -> None:
         """RED: Verify validation_status accepts only valid values."""
-        from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+        from swale.core.artifact.models import ArtifactRecord
 
         for status in ["PASS", "FAIL", "PENDING"]:
             record = ArtifactRecord(
@@ -111,7 +111,7 @@ class TestArtifactRecord:
 
     def test_immutability_via_with_methods(self) -> None:
         """RED: Verify replacement methods return new instances (immutability pattern)."""
-        from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+        from swale.core.artifact.models import ArtifactRecord
 
         record1 = ArtifactRecord(artifact_id="test-007", artifact_type="class")
 
@@ -124,7 +124,7 @@ class TestArtifactRecord:
 
     def test_with_dependencies_method(self) -> None:
         """RED: Verify with_dependencies returns new instance."""
-        from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+        from swale.core.artifact.models import ArtifactRecord
 
         record1 = ArtifactRecord(artifact_id="test-008", artifact_type="class")
 
@@ -136,7 +136,7 @@ class TestArtifactRecord:
 
     def test_to_dict_copies_dependencies(self) -> None:
         """RED: Verify to_dict() returns copy of dependencies list."""
-        from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+        from swale.core.artifact.models import ArtifactRecord
 
         original_deps = ["dep-1"]
         record = ArtifactRecord(
@@ -152,7 +152,7 @@ class TestArtifactRecord:
 
     def test_empty_description_default(self) -> None:
         """RED: Verify description defaults to empty string."""
-        from opencode_pipelines.core.models.artifact_record import ArtifactRecord
+        from swale.core.artifact.models import ArtifactRecord
 
         record = ArtifactRecord(artifact_id="test-010", artifact_type="class")
 

@@ -4,9 +4,9 @@ from pathlib import Path
 from typing import NoReturn
 from unittest.mock import MagicMock
 
-from opencode_pipelines.core.models import PipelineContext
-from opencode_pipelines.core.models.execution_result import ExecutionResult
-from opencode_pipelines.core.steps.fn import FnStep
+from swale.core.models import PipelineContext
+from swale.core.models.execution_result import ExecutionResult
+from swale.core.steps.fn import FnStep
 
 
 class TestFnStepBase:
@@ -38,7 +38,7 @@ class TestFnStepCreation(TestFnStepBase):
 
     def test_fn_step_inherits_from_base_step(self) -> None:
         """AC-01.03.A: FnStep must inherit from BaseStep."""
-        from opencode_pipelines.core.steps.base import BaseStep
+        from swale.core.steps.base import BaseStep
 
         assert issubclass(FnStep, BaseStep)
 

@@ -6,14 +6,14 @@ class TestMetadataCreation:
 
     def test_metadata_creation(self) -> None:
         """Test basic instantiation."""
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.metadata import ResultMetadata
 
         meta = ResultMetadata()
         assert meta.get("nonexistent") is None
 
     def test_metadata_replace(self) -> None:
         """Test immutable replacement pattern."""
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.metadata import ResultMetadata
 
         meta1 = ResultMetadata()
         meta2 = meta1.replace(_data={**meta1._data, "key": "value"})
@@ -26,7 +26,7 @@ class TestMetadataErrorTracking:
 
     def test_metadata_default_error_fields(self) -> None:
         """Test that metadata has default empty error_history and None last_error."""
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.metadata import ResultMetadata
 
         meta = ResultMetadata()
         assert meta.error_history == []
@@ -34,8 +34,8 @@ class TestMetadataErrorTracking:
 
     def test_metadata_replace_with_last_error(self) -> None:
         """Test setting last_error via replace()."""
-        from opencode_pipelines.core.models.error import Error, ErrorCategory
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.error import Error, ErrorCategory
+        from swale.core.models.metadata import ResultMetadata
 
         error = Error(
             category=ErrorCategory.STEP_EXECUTION_ERROR, message="Test failure"
@@ -49,8 +49,8 @@ class TestMetadataErrorTracking:
 
     def test_metadata_replace_with_error_history(self) -> None:
         """Test replacing entire error_history via replace()."""
-        from opencode_pipelines.core.models.error import Error, ErrorCategory
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.error import Error, ErrorCategory
+        from swale.core.models.metadata import ResultMetadata
 
         error1 = Error(
             category=ErrorCategory.STEP_EXECUTION_ERROR, message="First error"
@@ -69,8 +69,8 @@ class TestMetadataErrorTracking:
 
     def test_metadata_replace_preserves_error_fields(self) -> None:
         """Test that replace() preserves error fields when not explicitly changed."""
-        from opencode_pipelines.core.models.error import Error, ErrorCategory
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.error import Error, ErrorCategory
+        from swale.core.models.metadata import ResultMetadata
 
         error = Error(
             category=ErrorCategory.STEP_EXECUTION_ERROR, message="Test failure"
@@ -84,8 +84,8 @@ class TestMetadataErrorTracking:
 
     def test_metadata_replace_overwrites_error_fields(self) -> None:
         """Test that replace() can overwrite error fields when explicitly provided."""
-        from opencode_pipelines.core.models.error import Error, ErrorCategory
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.error import Error, ErrorCategory
+        from swale.core.models.metadata import ResultMetadata
 
         error1 = Error(
             category=ErrorCategory.STEP_EXECUTION_ERROR, message="First error"
@@ -102,7 +102,7 @@ class TestMetadataErrorTracking:
 
     def test_metadata_from_dict_ignores_error_fields(self) -> None:
         """Test that from_dict() doesn't set error fields (they're dataclass fields)."""
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.metadata import ResultMetadata
 
         data = {"count": 42, "name": "test"}
         meta = ResultMetadata.from_dict(data)
@@ -117,7 +117,7 @@ class TestTypedAccessors:
 
     def test_get_str_success(self) -> None:
         """Test successful string retrieval."""
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.metadata import ResultMetadata
 
         meta = ResultMetadata()
         meta = meta.replace(_data={**meta._data, "name": "test"})
@@ -125,7 +125,7 @@ class TestTypedAccessors:
 
     def test_get_str_type_error(self) -> None:
         """Test TypeError when value is not string."""
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.metadata import ResultMetadata
 
         meta = ResultMetadata()
         meta = meta.replace(_data={**meta._data, "count": 42})
@@ -134,7 +134,7 @@ class TestTypedAccessors:
 
     def test_get_int_success(self) -> None:
         """Test successful integer retrieval."""
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.metadata import ResultMetadata
 
         meta = ResultMetadata()
         meta = meta.replace(_data={**meta._data, "count": 42})
@@ -142,7 +142,7 @@ class TestTypedAccessors:
 
     def test_get_bool_success(self) -> None:
         """Test successful boolean retrieval."""
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.metadata import ResultMetadata
 
         meta = ResultMetadata()
         meta = meta.replace(_data={**meta._data, "flag": True})
@@ -154,7 +154,7 @@ class TestSerialization:
 
     def test_to_dict_returns_copy(self) -> None:
         """Test that to_dict returns a copy."""
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.metadata import ResultMetadata
 
         meta = ResultMetadata()
         meta = meta.replace(_data={**meta._data, "key": "value"})
@@ -165,7 +165,7 @@ class TestSerialization:
 
     def test_from_dict_roundtrip(self) -> None:
         """Test from_dict creates instance correctly."""
-        from opencode_pipelines.core.models.metadata import ResultMetadata
+        from swale.core.models.metadata import ResultMetadata
 
         data = {"count": 42, "name": "test"}
         meta = ResultMetadata.from_dict(data)

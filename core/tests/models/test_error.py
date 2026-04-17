@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from opencode_pipelines.core.models.error import Error, ErrorCategory, StepError
+from swale.core.models.error import Error, ErrorCategory, StepError
 
 
 class TestErrorCategoryEnum:

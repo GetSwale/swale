@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import inspect
 
-from opencode_pipelines.core.steps.base import BaseStep
+from swale.core.steps.base import BaseStep
 
 
 class TestBaseStepContractUpdate:
@@ -35,6 +35,6 @@ class TestBaseStepImport:
     def test_base_step_imports_without_circular_error(self) -> None:
         """BaseStep must be importable without circular import errors."""
         # This should not raise ImportError or RecursionError
-        from opencode_pipelines.core.steps.base import BaseStep
+        from swale.core.steps.base import BaseStep
 
         assert BaseStep is not None

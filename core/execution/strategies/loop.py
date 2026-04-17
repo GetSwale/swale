@@ -5,13 +5,13 @@ from __future__ import annotations
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
-from opencode_pipelines.core.execution.base import ExecutionStrategy
-from opencode_pipelines.core.steps.composite import LoopSequence, StepSequence
+from swale.core.execution.base import ExecutionStrategy
+from swale.core.steps.composite import LoopSequence, StepSequence
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.executor import PipelineExecutor
-    from opencode_pipelines.core.models import PipelineContext
-    from opencode_pipelines.core.steps.base import BaseStep
+    from swale.core.context import PipelineContext
+    from swale.core.executor import PipelineExecutor
+    from swale.core.steps.base import BaseStep
 
 
 class LoopExecutionStrategy(ExecutionStrategy):
@@ -61,7 +61,7 @@ class LoopExecutionStrategy(ExecutionStrategy):
             and getattr(context.gating, "target", None) != context.start_at
         ):
             with suppress(AttributeError, TypeError):
-                from opencode_pipelines.core.execution.gating import (
+                from swale.core.execution.gating import (
                     create_gating_manager_from_context,
                 )
 
@@ -164,10 +164,10 @@ class LoopExecutionStrategy(ExecutionStrategy):
 
             try:
                 if isinstance(loop_step.steps, list):
-                    from opencode_pipelines.core.execution.strategies.sequence import (
+                    from swale.core.execution.strategies.sequence import (
                         SequenceExecutionStrategy,
                     )
-                    from opencode_pipelines.core.steps.composite import StepSequence
+                    from swale.core.steps.composite import StepSequence
 
                     # Wrap list in StepSequence for type compatibility
                     wrapped_seq = StepSequence()

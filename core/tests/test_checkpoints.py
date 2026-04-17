@@ -10,9 +10,9 @@ import tempfile
 
 import pytest
 
-from opencode_pipelines.core.domain_types import ImplementationStatus
-from opencode_pipelines.core.models import StateCheckpoint
-from opencode_pipelines.core.tests.conftest import (
+from swale.core.domain_types import ImplementationStatus
+from swale.core.models import StateCheckpoint
+from swale.core.tests.conftest import (
     MetadataFixture,
     get_dict_from_checkpoint,
 )
@@ -365,7 +365,7 @@ class TestShouldCreateCheckpoint:
     def test_key_steps_always_checkpoint(self) -> None:
         """Verify checkpoints created after important state-changing steps."""
 
-        from opencode_pipelines.core.utils.checkpoint_utils import (
+        from swale.core.utils.checkpoint_utils import (
             should_create_checkpoint,
         )
 
@@ -378,7 +378,7 @@ class TestShouldCreateCheckpoint:
     def test_miscellaneous_steps_no_checkpoints(self) -> None:
         """Verify no checkpoints created after non-key steps (performance optimization)."""
 
-        from opencode_pipelines.core.utils.checkpoint_utils import (
+        from swale.core.utils.checkpoint_utils import (
             should_create_checkpoint,
         )
 
@@ -394,7 +394,7 @@ class TestCheckpointMetadata:
     """Test checkpoint metadata handling."""
 
     def test_default_metadata_has_timestamp(self) -> None:
-        from opencode_pipelines.core.models import CheckpointMetadata
+        from swale.core.models import CheckpointMetadata
 
         md = CheckpointMetadata()
 
@@ -421,8 +421,8 @@ class TestRehydrationIntegration:
     ) -> None:
         """Verify PipelineContext correctly restores loop counters from checkpoint."""
 
-        from opencode_pipelines.core.models import PipelineContext
-        from opencode_pipelines.core.runner import CommandRunner
+        from swale.core.models import PipelineContext
+        from swale.core.runner import CommandRunner
 
         # Create checkpoint with specific loop state
         cp = StateCheckpoint(
@@ -463,8 +463,8 @@ class TestRehydrationIntegration:
     ) -> None:
         """Verify start_at remains set when no checkpoint exists."""
 
-        from opencode_pipelines.core.models import PipelineContext
-        from opencode_pipelines.core.runner import CommandRunner
+        from swale.core.models import PipelineContext
+        from swale.core.runner import CommandRunner
 
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)
         ctx: PipelineContext[object] = PipelineContext.with_gating(
@@ -499,10 +499,10 @@ class TestExecutorCheckpointIntegration:
     def test_checkpoint_created_after_run_tests_step(self, tmp_dir: Path) -> None:
         """Verify executor creates checkpoint after run_tests step."""
 
-        from opencode_pipelines.core.executor import PipelineExecutor
-        from opencode_pipelines.core.models import PipelineContext
-        from opencode_pipelines.core.runner import CommandRunner
-        from opencode_pipelines.core.steps.fn import FnStep
+        from swale.core.executor import PipelineExecutor
+        from swale.core.models import PipelineContext
+        from swale.core.runner import CommandRunner
+        from swale.core.steps.fn import FnStep
 
         # Create context with TestData
         runner = CommandRunner(PROJECT_ROOT, OC_RUN_PATH)

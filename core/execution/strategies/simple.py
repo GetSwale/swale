@@ -5,12 +5,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.executor import PipelineExecutor
-    from opencode_pipelines.core.models import PipelineContext
-    from opencode_pipelines.core.steps.base import BaseStep
+    from swale.core.context import PipelineContext
+    from swale.core.executor import PipelineExecutor
+    from swale.core.steps.base import BaseStep
 
-from opencode_pipelines.core.execution.base import ExecutionStrategy
-from opencode_pipelines.core.steps.fn import FnStep
+from swale.core.execution.base import ExecutionStrategy
+from swale.core.steps.fn import FnStep
 
 
 class SimpleExecutionStrategy(ExecutionStrategy):

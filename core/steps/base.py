@@ -8,8 +8,8 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Generic, TypeVar
 
 if TYPE_CHECKING:
-    from opencode_pipelines.core.models import PipelineContext
-    from opencode_pipelines.core.models.execution_result import ExecutionResult
+    from swale.core.context import PipelineContext
+    from swale.core.models.execution_result import ExecutionResult
 
 T = TypeVar("T")
 
