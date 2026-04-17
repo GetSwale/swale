@@ -1,177 +1,109 @@
 # Core Module
 
-Core utilities for command execution, CLI argument parsing, and plan management.
+The `core` module contains the foundational primitives for swale pipelines.
 
-## Overview
+> **Status**: _Most stable part of the codebase, but still under active development._
 
-The `core` module provides foundational infrastructure used across all OpenCode pipelines:
+## What's Here
 
-- **Command Execution**: Safe subprocess handling with race-condition detection
-- **CLI Interface**: Argument parsing and command registration (`oc-run`, `qa-run`)
-- **Plan Management**: State tracking for pipeline execution plans
-- **Checkpointing**: Resumable execution via checkpoint files
-- **Gating**: Pre-execution validation hooks
+- **Step primitives**: `BaseStep`, `CompositeStep`, `FnStep` — the building blocks of all workflows
+- **Execution engine**: `PipelineExecutor` with gating, retry, and checkpointing support
+- **PipelineContext**: Mutable state that flows through a pipeline
+- **Protocols**: Dependency injection interfaces (`CommandRunnerProtocol`, etc.)
+- **CLI utilities**: Argument parsing and command registration
 
 ## Directory Structure
 
 ```
 core/
-├── README.md              ← This file
-├── STANDARDS.md           ← Code quality standards reference
 ├── __init__.py
-├── cli.py                 ← CLI argument parsing and command registration
-├── domain_types.py        ← Core type definitions (PlanId, StepIndex, etc.)
-├── exceptions.py          ← Pipeline-specific exception hierarchy
-├── interfaces.py          ← Protocol abstractions for dependency injection
+├── cli.py                 ← CLI argument parsing
+├── context.py             ← PipelineContext dataclass
+├── domain_types.py        ← Core type definitions
+├── exceptions.py          ← Pipeline exception hierarchy
+├── executor.py            ← Pipeline execution engine
+├── pipeline_registry.py   ← Pipeline discovery
+├── runner.py              ← Command execution (Docker/opencode integration)
+├── execution/             ← Execution primitives
+│   ├── base.py            ← Base execution logic
+│   ├── gating.py          ← Pre-step validation gates
+│   ├── middleware.py      ← CheckpointMiddleware
+│   └── strategies/        ← Loop, Sequence, Simple strategies
+├── interfaces/            ← Protocol definitions
+│   └── *.py               ← CommandRunnerProtocol, etc.
 ├── models/                ← Data models
-│   ├── checkpoint_data.py  ← Checkpoint data models (CheckpointMetadata, StateCheckpoint)
-│   ├── step_state.py       ← Step state models (StepState, StepStateManager, AuditEntry)
-│   └── ...
-├── orchestrator.py        ← High-level pipeline orchestration logic
-├── pipeline_configuration.py  ← Pipeline configuration management
-├── pipeline_manager.py    ← Pipeline lifecycle management
-├── pipeline_registry.py   ← Pipeline discovery and registration
-├── plan/                  ← Plan-specific utilities
-│   ├── *.py
-│   └── py.typed
-├── race_condition_detector.py  ← File system race condition detection
-├── runner.py              ← Command execution wrapper
-├── steps/                 ← Step abstractions and implementations
-│   ├── base.py            ← BaseStep abstract class
-│   ├── composite.py       ← Composite step types
-│   └── fn.py             ← Functional step wrapper
-├── tests/                 ← Unit tests (same structure as production)
-│   ├── test_*.py
-│   └── conftest.py
-└── utils/                 ← Utility functions
-    ├── checkpoint_manager.py  ← Checkpoint file I/O operations
-    ├── checkpoint_utils.py    ← Checkpoint orchestration helpers
-    └── ...
+│   ├── checkpoint_data.py ← Checkpoint models
+│   └── step_state.py      ← StepState, StepStateManager
+├── steps/                 ← Step abstractions
+│   ├── base.py            ← BaseStep[T] (ABC)
+│   ├── composite.py       ← CompositeStep, StepSequence
+│   └── simple.py          ← Simple step implementations
+├── utils/                 ← Utility functions
+│   └── checkpoint_manager.py  ← Checkpoint persistence
+└── tests/                 ← Unit tests
 ```
 
-## Key Components
+## Key Classes
 
-### Execution Layer
+### BaseStep
 
-| Module | Purpose | Key Classes |
-|--------|---------|-------------|
-| `runner.py` | Command execution wrapper | `CommandRunner` |
-| `executor.py` | Async executor with retry logic | `PipelineExecutor` |
-| `race_condition_detector.py` | Detect file system races | `RaceConditionDetector` |
-| `fixture_isolation_validator.py` | Validate test fixture isolation | `FixtureIsolationValidator` |
-
-### Pipeline Management
-
-| Module | Purpose | Key Classes |
-|--------|---------|-------------|
-| `orchestrator.py` | High-level orchestration logic | `PipelineOrchestrator` |
-| `pipeline_manager.py` | Lifecycle management | `PipelineManager` |
-| `pipeline_registry.py` | Pipeline discovery | `PipelineRegistry` |
-| `pipeline_configuration.py` | Config loading/validation | `PipelineConfig` |
-
-### Step System
-
-| Module | Purpose | Key Classes |
-|--------|---------|-------------|
-| `steps/base.py` | Abstract step definition | `BaseStep[T]` (ABC) |
-| `steps/composite.py` | Composite step types | `CompositeStep`, `StepSequence`, `LoopSequence` |
-| `steps/fn.py` | Functional wrapper | `FnStep` |
-
-### CLI & Interfaces
-
-| Module | Purpose | Key Classes/Functions |
-|--------|---------|----------------------|
-| `cli.py` | Argument parsing, command registration | `create_cli()`, `register_command()` |
-| `interfaces.py` | Protocol abstractions | `CommandRunnerProtocol`, `GatingManagerProtocol` |
-| `domain_types.py` | Core type definitions | `PlanId`, `StepIndex`, `LoopCount` |
-
-## Usage Patterns
-
-### Defining a Custom Step
+The abstract base class for all steps. Implement `_execute()` to define step behavior:
 
 ```python
 from swale.core.steps.base import BaseStep
-from swale.core.models import PipelineContext
-from swale.core.models.execution_result import ExecutionResult
+from swale.core.context import PipelineContext
+from swale.core.models import ExecutionResult
 
-
-class MyCustomStep(BaseStep[object]):
-    """Example custom step."""
-
-    def _execute(self, ctx: PipelineContext[object]) -> ExecutionResult[PipelineContext[object]]:
-        # Implementation here
+class MyStep(BaseStep[dict]):
+    def _execute(self, ctx: PipelineContext[dict]) -> ExecutionResult[PipelineContext[dict]]:
+        # Do work
         return ExecutionResult(success=True, data=ctx)
 ```
 
-### Registering a Pipeline Command
+### PipelineContext
+
+The mutable state container that flows through a pipeline:
 
 ```python
-from swale.core.cli import create_cli
+from swale.core.context import PipelineContext
 
-def main():
-    cli = create_cli()
-    
-    @cli.command("my-pipeline")
-    def run_pipeline(path: str):
-        # Pipeline logic here
-        pass
-    
-    cli()
+ctx = PipelineContext[dict](
+    config={"key": "value"},
+    dynamic_fields={"intermediate": "data"}
+)
 ```
 
-### Using Checkpointing
+### PipelineExecutor
+
+Runs steps with gating, retry, and checkpointing:
 
 ```python
-from swale.core.utils.checkpoint_manager import CheckpointManager
-from swale.core.models import StateCheckpoint, StepState
+from swale.core.executor import PipelineExecutor
 
-checkpoint = CheckpointManager(plan_id="my-plan")
-
-# Resume from checkpoint if exists
-if checkpoint.has_checkpoint():
-    state: StateCheckpoint = checkpoint.load()
-else:
-    # Run pipeline, save checkpoints
-    checkpoint.save(current_state)
+executor = PipelineExecutor(steps=[step1, step2, step3])
+result = executor.run(ctx)
 ```
+
+## Protocols
+
+Core uses protocols for dependency injection. Key protocols:
+
+- `CommandRunnerProtocol`: Abstracts command execution
+- `GatingManagerProtocol`: Pre-step validation
+
+See `core/interfaces/` for full definitions.
 
 ## Testing
 
-All core tests follow the same structure as production code:
-
 ```bash
 # Run all core tests
-ddev exec python3 -m pytest src/swale/core/tests/ -v
+pytest src/swale/core/tests/ -v
 
-# Run specific test module
-ddev exec python3 -m pytest src/swale/core/tests/test_runner.py -v
+# Run specific test file
+pytest src/swale/core/tests/test_executor.py -v
 ```
 
-## Type Safety
+## See Also
 
-Core module enforces strict typing:
-
-- No `Any` types allowed
-- Full annotations on all functions/methods
-- Protocols for dependency injection interfaces
-- TypedDict for configuration structures
-
-See [STANDARDS.md](./STANDARDS.md) for complete type policy.
-
-## Architecture Principles
-
-1. **Protocol-Based Design**: All external dependencies injected via protocols (`CommandRunnerProtocol`, etc.)
-2. **Race-Safe Operations**: EAFY (Existence-And-Then-Fork) pattern prevents file system races
-3. **Composable Steps**: `BaseStep` ABC enables arbitrary step composition
-4. **Resumable Execution**: Checkpoint system allows pipeline interruption and resume
-
-## Integration with QA Pipeline
-
-The core module is consumed by the QA pipeline (`src/swale/qa/`) for:
-
-- Step execution orchestration
-- Plan validation and tracking
-- Command runner abstraction
-- CLI interface for `qa-run` command
-
-See [QA Pipeline README](../qa/README.md) for integration details.
+- [Main swale README](../README.md) — Framework overview
+- [Agent Harness](../agent_harness/README.md) — Agent invocation
