@@ -69,7 +69,7 @@ The ledger system exists first; execution features build on top of auditability.
 
 > **⚠️ Active Development** — All APIs are unstable and subject to change.
 
-The framework is undergoing significant architectural overhaul. See the [roadmap](../plans/roadmap/roadmap_agnostic_pipelines/00.00.00_roadmap-overview.md) for the target state and implementation phases.
+The framework is undergoing significant architectural overhaul and usage is not yet recommended for production.
 
 ---
 
@@ -180,17 +180,3 @@ pytest
 - [ ] `mypy` passes with zero errors
 - [ ] Tests pass
 - [ ] No unjustified `# type: ignore`
-
----
-
-## Resources
-
-- [Core Module Docs](core/README.md)
-- [Agent Harness Docs](agent_harness/README.md)
-- [Ledger Docs](ledger/README.md)
-- [Full Roadmap](../plans/roadmap/roadmap_agnostic_pipelines/00.00.00_roadmap-overview.md)
-- [Vision & Philosophy](../plans/roadmap/roadmap_agnostic_pipelines/00.01.00_vision-cluster-overview.md)
-
----
-
-**Note**: This framework is under active architectural development. See the roadmap for planned changes and the vision documents for design philosophy.
